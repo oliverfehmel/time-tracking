@@ -2,7 +2,7 @@
 
 namespace App;
 
-use DateTimeZone;
+use App\Service\UserTimeZone;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
@@ -20,7 +20,7 @@ class Kernel extends BaseKernel
         parent::boot();
 
         $zone = (string) $this->getContainer()->getParameter('app.timezone');
-        if (!in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+        if (!UserTimeZone::isIdentifier($zone)) {
             throw new \InvalidArgumentException(sprintf('APP_TIMEZONE "%s" is not a time zone identifier; use one like "Europe/Berlin" or "UTC".', $zone));
         }
 

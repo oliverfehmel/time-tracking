@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\UserRepository;
+use App\Validator\TimeZoneIdentifier;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -40,7 +41,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     /** Personal time zone (IANA identifier); null = the organisation's default (APP_TIMEZONE), see UserTimeZone */
     #[ORM\Column(length: 64, nullable: true)]
-    #[Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC)]
+    #[TimeZoneIdentifier]
     private ?string $timeZone = null;
 
     /**

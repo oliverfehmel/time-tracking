@@ -1,6 +1,7 @@
 password_reset.password.first.blank: Please enter a password
 password_reset.email_field.blank: Please enter an email address
 settings.logo.invalid_type: Please upload a valid image (PNG, JPG, WEBP, or SVG).
+user.time_zone.invalid: This is not a valid time zone.
 user.password_min_length: "The password must be at least {{ limit }} characters long."
 "Your password should be at least {{ limit }} characters": "Your password should be at least {{ limit }} characters long."
 absence.quota.half_day_steps: Please enter whole or half days only (e.g. 27.5).

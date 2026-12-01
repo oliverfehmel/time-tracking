@@ -3,6 +3,7 @@
 namespace App\Api\Dto;
 
 use App\Entity\User;
+use App\Validator\TimeZoneIdentifier;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -27,7 +28,7 @@ final class UserInput
     #[OA\Property(description: 'Grant administrator rights')]
     public bool $admin = false;
 
-    #[Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC)]
+    #[TimeZoneIdentifier]
     #[OA\Property(description: 'Personal time zone (IANA identifier); null = the organisation default', example: 'America/New_York')]
     public ?string $timeZone = null;
 

@@ -35,8 +35,7 @@ final class PersonalTimeZoneType extends AbstractType
 
         $resolver->setNormalizer('choice_loader', function (Options $options, mixed $loader): mixed {
             $current = $options['current'];
-            if ($current === null || in_array($current, DateTimeZone::listIdentifiers(), true)
-                || !in_array($current, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+            if ($current === null || in_array($current, DateTimeZone::listIdentifiers(), true) || !UserTimeZone::isIdentifier($current)) {
                 return $loader;
             }
 

@@ -37,7 +37,20 @@ final readonly class UserTimeZone
     {
         $zone = $user?->getTimeZone();
 
-        return $zone !== null && in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true) ? $zone : $this->defaultZone;
+        return $zone !== null && self::isIdentifier($zone) ? $zone : $this->defaultZone;
+    }
+
+    /**
+     * Whether PHP knows $zone as a time zone identifier — also a legacy alias such as Europe/Kiev, but no offset or
+     * abbreviation. Deliberately not DateTimeZone::listIdentifiers(): its legacy entries differ between PHP builds.
+     */
+    public static function isIdentifier(string $zone): bool
+    {
+        try {
+            return (new DateTimeZone($zone))->__serialize()['timezone_type'] === 3;
+        } catch (\Exception) {
+            return false;
+        }
     }
 
     public function apply(?User $user): void
