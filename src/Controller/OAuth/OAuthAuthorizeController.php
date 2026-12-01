@@ -3,7 +3,6 @@
 namespace App\Controller\OAuth;
 
 use App\Entity\User;
-use App\Security\OAuth\AuthorizationRedirectError;
 use App\Security\OAuth\AuthorizationRequest;
 use App\Security\OAuth\OAuthError;
 use App\Security\OAuth\OAuthMetadata;
@@ -43,9 +42,8 @@ final class OAuthAuthorizeController extends AbstractController
         try {
             $authRequest = $this->server->validateAuthorizationRequest($params, $this->metadata->acceptedResources());
         } catch (OAuthError $error) {
-            return $this->failure('oauth.error.invalid_request', Response::HTTP_BAD_REQUEST, $error->description);
-        } catch (AuthorizationRedirectError $redirect) {
-            return $this->redirectToClient($redirect->redirectUri, $redirect->state, $redirect->error->toArray());
+            // Never redirected, see OAuthServer::validateAuthorizationRequest()
+            return $this->failure('oauth.error.invalid_request', Response::HTTP_BAD_REQUEST, $error->error . ': ' . $error->description);
         }
 
         if (!$this->accessPolicy->allowsMcp($user)) {
@@ -58,10 +56,10 @@ final class OAuthAuthorizeController extends AbstractController
         }
 
         if ($request->isMethod('GET')) {
-            return $this->render('oauth/authorize.html.twig', [
+            return self::denyFraming($this->render('oauth/authorize.html.twig', [
                 'authRequest'  => $authRequest,
                 'redirectHost' => self::describeRedirect($authRequest->redirectUri),
-            ]);
+            ]));
         }
 
         if (!$this->isCsrfTokenValid('oauth_authorize', (string) $request->request->get('_token'))) {
@@ -109,6 +107,17 @@ final class OAuthAuthorizeController extends AbstractController
 
     private function failure(string $messageKey, int $status, ?string $detail = null): Response
     {
-        return $this->render('oauth/error.html.twig', ['messageKey' => $messageKey, 'detail' => $detail], new Response(status: $status));
+        return self::denyFraming($this->render('oauth/error.html.twig', ['messageKey' => $messageKey, 'detail' => $detail], new Response(status: $status)));
+    }
+
+    /**
+     * The consent page must not be embedded by other sites (clickjacking, RFC 6749 §10.13).
+     */
+    private static function denyFraming(Response $response): Response
+    {
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none'");
+
+        return $response;
     }
 }

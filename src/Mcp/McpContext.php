@@ -162,7 +162,7 @@ final readonly class McpContext
         }
 
         if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1
-            && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60) {
+            && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
             return $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
         }
 
@@ -178,6 +178,15 @@ final readonly class McpContext
         }
 
         throw new ToolCallException($this->trans('mcp.error.invalid_time', ['%value%' => $value]));
+    }
+
+    /**
+     * Times within a minute of now mean "now": models often send the current HH:MM they got from get_status, which
+     * must neither count as a change of past times nor fail as "in the future".
+     */
+    public function earlierTimeOrNull(?DateTimeImmutable $at): ?DateTimeImmutable
+    {
+        return $at === null || abs($this->now()->getTimestamp() - $at->getTimestamp()) < 60 ? null : $at;
     }
 
     public static function formatDateTime(?DateTimeImmutable $value): ?string

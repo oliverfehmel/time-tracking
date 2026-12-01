@@ -570,6 +570,7 @@ oauth:
     revoke: Disconnect
     confirm_revoke: Really disconnect? The app loses access immediately.
     revoked: App disconnected.
+    unnamed: Unnamed app
     mcp_url: "MCP address for your AI assistant:"
 
 api_guide:

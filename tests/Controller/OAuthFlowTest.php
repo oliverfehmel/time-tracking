@@ -192,15 +192,65 @@ final class OAuthFlowTest extends FunctionalTestCase
         $this->client->request('GET', $this->authorizeUrl($client['client_id'], ['redirect_uri' => 'https://evil.example/cb']));
         self::assertResponseStatusCodeSame(400);
 
-        // Without PKCE: error redirect to the client
-        $this->client->request('GET', $this->authorizeUrl($client['client_id'], ['code_challenge_method' => 'plain']));
-        self::assertStringContainsString('error=invalid_request', (string) $this->client->getResponse()->headers->get('Location'));
+        // Other errors are shown, too, never redirected: registration is open, so a redirect would be an open redirect
+        foreach ([
+            ['code_challenge_method' => 'plain'],
+            ['scope' => 'admin'],
+            ['resource' => 'https://other.example/mcp'],
+            ['response_type' => 'token'],
+        ] as $override) {
+            $this->client->request('GET', $this->authorizeUrl($client['client_id'], $override));
+            self::assertResponseStatusCodeSame(400, json_encode($override));
+            self::assertFalse($this->client->getResponse()->headers->has('Location'));
+            self::assertSame('DENY', $this->client->getResponse()->headers->get('X-Frame-Options'));
+        }
+    }
 
-        $this->client->request('GET', $this->authorizeUrl($client['client_id'], ['scope' => 'admin']));
-        self::assertStringContainsString('error=invalid_scope', (string) $this->client->getResponse()->headers->get('Location'));
+    public function testConsentPageCannotBeFramed(): void
+    {
+        $this->loginAs($this->factory->user());
+        $client = $this->register();
 
-        $this->client->request('GET', $this->authorizeUrl($client['client_id'], ['resource' => 'https://other.example/mcp']));
-        self::assertStringContainsString('error=invalid_target', (string) $this->client->getResponse()->headers->get('Location'));
+        $this->client->request('GET', $this->authorizeUrl($client['client_id']));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('DENY', $this->client->getResponse()->headers->get('X-Frame-Options'));
+        self::assertSame("frame-ancestors 'none'", $this->client->getResponse()->headers->get('Content-Security-Policy'));
+    }
+
+    public function testConnectionsCanOnlyBeRevokedByTheirOwnerOrAnAdmin(): void
+    {
+        $owner = $this->factory->user();
+        $other = $this->factory->user();
+        $admin = $this->factory->admin();
+        $this->loginAs($owner);
+        $client = $this->register();
+        $this->token(['grant_type' => 'authorization_code', 'code' => $this->consent($client['client_id']), 'client_id' => $client['client_id'], 'code_verifier' => $this->verifier]);
+        $grantId = $this->em->getRepository(OAuthGrant::class)->findOneBy([])->getId();
+
+        // Another user: the connection does not exist for them
+        $this->loginAs($other);
+        $this->client->request('POST', '/profile/api-tokens/connections/' . $grantId . '/revoke', ['_token' => 'x']);
+        self::assertResponseStatusCodeSame(404);
+
+        // Regular users cannot use the admin route
+        $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => 'x']);
+        self::assertResponseStatusCodeSame(403);
+
+        // An admin sees the connection on the user page and disconnects it there
+        $this->loginAs($admin);
+        $crawler = $this->client->request('GET', '/admin/users/' . $owner->getId() . '/edit');
+        self::assertSelectorTextContains('[data-testid="oauth-grants"]', 'Claude Test');
+        $token = (string) $crawler->filter(sprintf('form[action="/admin/users/oauth-grants/%d/revoke"] input[name="_token"]', $grantId))->attr('value');
+
+        $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => 'wrong']);
+        self::assertResponseRedirects('/admin/users/' . $owner->getId() . '/edit');
+        self::assertSame(1, $this->em->getRepository(OAuthGrant::class)->count([]));
+
+        $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => $token]);
+        self::assertResponseRedirects('/admin/users/' . $owner->getId() . '/edit');
+        $this->em->clear();
+        self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]));
     }
 
     public function testRegistrationValidatesRedirectUris(): void

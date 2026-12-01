@@ -120,7 +120,7 @@ final readonly class AbsenceTools
     public function list(
         #[Schema(description: 'Year; default current year', minimum: 1970, maximum: 2999)]
         ?int $year = null,
-        #[Schema(description: 'Only this status', enum: self::STATUSES)]
+        #[Schema(description: 'Only this status', enum: [...self::STATUSES, null])]
         ?string $status = null,
         #[Schema(description: 'Admins only: another user\'s id')]
         ?int $userId = null,

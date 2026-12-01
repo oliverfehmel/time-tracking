@@ -16,7 +16,7 @@
             <tbody>
             {% for grant in grants %}
                 <tr>
-                    <td>{{ grant.client.name }}</td>
+                    <td>{{ grant.client.name ?: 'oauth.connections.unnamed'|trans }}</td>
                     <td>
                         {% if grant.allowsWrite %}
                             <span class="badge text-bg-warning">{{ 'api_token.scope_read_write'|trans }}</span>

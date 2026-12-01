@@ -10,8 +10,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
  * Every operation can answer 403 when the organisation has switched the REST API off (for everybody or for regular
- * users, see the general settings). Operations that do not document a 403 of their own get it here — repeating
- * #[ProblemResponse(403)] on every method would clash with the method-specific descriptions.
+ * users, see the general settings). Operations without a 403 of their own get it here, the others get the reason
+ * appended — repeating #[ProblemResponse(403)] on every method would clash with the method-specific descriptions.
  *
  * Runs after the route describer (priority -400), which collects the operations.
  */
@@ -27,7 +27,13 @@ final class AccessDisabledDescriber implements DescriberInterface
         foreach ($api->paths as $path) {
             foreach (Util::OPERATIONS as $method) {
                 $operation = $path->{$method};
-                if (!$operation instanceof OA\Operation || self::documents403($operation)) {
+                if (!$operation instanceof OA\Operation) {
+                    continue;
+                }
+
+                $existing = self::find403($operation);
+                if ($existing !== null) {
+                    $existing->description .= '; or the REST API is disabled for this user (api_disabled)';
                     continue;
                 }
 
@@ -42,18 +48,18 @@ final class AccessDisabledDescriber implements DescriberInterface
         }
     }
 
-    private static function documents403(OA\Operation $operation): bool
+    private static function find403(OA\Operation $operation): ?OA\Response
     {
         if (Generator::UNDEFINED === $operation->responses) {
-            return false;
+            return null;
         }
 
         foreach ($operation->responses as $response) {
             if ((string) $response->response === '403') {
-                return true;
+                return $response;
             }
         }
 
-        return false;
+        return null;
     }
 }

@@ -14,6 +14,7 @@ use App\Service\TimeTrackingCalculator;
 use App\Service\WorktimeSollCalculator;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
+use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
 
 /**
@@ -113,12 +114,24 @@ final readonly class TimerTools
         $this->context->assertCanWrite();
         $user = $this->context->user();
         $at   = $startTime === null || trim($startTime) === '' ? null : $this->context->parseDateTime($startTime, $this->context->today());
+        $at   = $this->context->earlierTimeOrNull($at);
+
+        $hasLocation = $workLocation !== null && trim($workLocation) !== '';
+        if ($hasLocation) {
+            $this->locationTools->findType($workLocation); // an unknown location fails before the timer starts
+        }
+        $this->editPolicy->isEditingAllowed(); // loads the settings row before the entity is touched
 
         $entry  = $this->context->run(fn() => $this->entryService->start($user, $at, $this->context->enforceLocks()));
         $result = ['timer' => $this->timer($entry, $this->context->now())];
 
-        if ($workLocation !== null && trim($workLocation) !== '') {
-            $result['workLocation'] = $this->locationTools->set($workLocation, $entry->getStartedAt()->format('Y-m-d'));
+        if ($hasLocation) {
+            // The timer runs either way; report a refused location (e.g. edit lock) without failing the whole call
+            try {
+                $result['workLocation'] = $this->locationTools->set($workLocation, $entry->getStartedAt()->format('Y-m-d'));
+            } catch (ToolCallException $e) {
+                $result['workLocationError'] = $e->getMessage();
+            }
         }
 
         return $result;
@@ -132,7 +145,8 @@ final readonly class TimerTools
         title: 'Stop timer',
         description: 'Stops the running timer now, or at an earlier time when the user forgot to stop it ("I left at 17:15"). '
             . 'A bare time refers to the day the timer was started, so a timer forgotten overnight is stopped on its start day. '
-            . 'Entries recorded in the meantime are cut away.',
+            . 'If other entries were recorded within the timer\'s period, the timer keeps only the part before them '
+            . '(adjusted = true) — tell the user and offer to add the rest with create_time_entry.',
         annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
     )]
     public function stop(
@@ -145,12 +159,15 @@ final readonly class TimerTools
         $at      = null;
 
         if ($running !== null && $endTime !== null && trim($endTime) !== '') {
-            $at = $this->context->parseDateTime($endTime, $running->getStartedAt()->setTime(0, 0));
+            $at = $this->context->earlierTimeOrNull($this->context->parseDateTime($endTime, $running->getStartedAt()->setTime(0, 0)));
         }
+        $originalStart = $running?->getStartedAt();
+        $this->editPolicy->isEditingAllowed(); // loads the settings row before the entity is touched
 
-        $entry = $this->context->run(fn() => $this->entryService->stop($user, $at, $this->context->enforceLocks()));
+        $entry    = $this->context->run(fn() => $this->entryService->stop($user, $at, $this->context->enforceLocks()));
+        $adjusted = $at !== null && ($entry->getStoppedAt() != $at || $entry->getStartedAt() != $originalStart);
 
-        return ['stopped' => TimeEntryTools::entry($entry, $this->context), 'todayWorked' => $this->status()['today']['worked']];
+        return ['stopped' => TimeEntryTools::entry($entry, $this->context), 'adjusted' => $adjusted, 'todayWorked' => $this->status()['today']['worked']];
     }
 
     /**
@@ -176,7 +193,7 @@ final readonly class TimerTools
             $this->context->assertCanWrite();
 
             return true;
-        } catch (\Mcp\Exception\ToolCallException) {
+        } catch (ToolCallException) {
             return false;
         }
     }

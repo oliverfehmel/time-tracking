@@ -3,10 +3,11 @@
 namespace App\Tests\Security\OAuth;
 
 use App\Entity\ExternalAccess;
+use App\Entity\OAuthAuthorizationCode;
 use App\Entity\OAuthClient;
 use App\Entity\OAuthGrant;
 use App\Entity\User;
-use App\Security\OAuth\AuthorizationRedirectError;
+use App\Repository\OAuthAuthorizationCodeRepository;
 use App\Security\OAuth\OAuthError;
 use App\Security\OAuth\OAuthServer;
 use App\Tests\Support\DatabaseTestCase;
@@ -51,21 +52,47 @@ final class OAuthServerTest extends DatabaseTestCase
         self::assertNull($this->server->findValidAccessToken('tt_not_an_oauth_token'));
     }
 
-    public function testRotatedRefreshTokenHasAShortGracePeriod(): void
+    public function testParallelRefreshWithinTheGracePeriodGetsTheSameCurrentToken(): void
+    {
+        [$client, $code] = $this->authorize();
+        $first  = $this->exchange($client, $code);
+        $second = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
+        self::assertNotSame($first['refresh_token'], $second['refresh_token']);
+
+        // A parallel request with the old token gets a fresh access token and the same current refresh token,
+        // so whichever response the client keeps stays valid
+        self::mockTime('2026-11-05 10:00:30');
+        $parallel = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
+        self::assertSame($second['refresh_token'], $parallel['refresh_token']);
+        self::assertNotSame($second['access_token'], $parallel['access_token']);
+
+        self::mockTime('2026-11-05 10:05:00');
+        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $second['refresh_token']]));
+    }
+
+    public function testReuseOfARotatedRefreshTokenRevokesTheConnection(): void
     {
         [$client, $code] = $this->authorize();
         $first  = $this->exchange($client, $code);
         $second = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
 
-        // A parallel request with the old token within the grace period still succeeds
-        self::mockTime('2026-11-05 10:00:30');
-        $parallel = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
-        self::assertArrayHasKey('access_token', $parallel);
-
+        // After the grace period the old token can only be a copy (e.g. stolen): the whole connection is revoked
         self::mockTime('2026-11-05 10:02:00');
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]))->error);
-        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $parallel['refresh_token']]));
-        self::assertNotSame($first['refresh_token'], $second['refresh_token']);
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $second['refresh_token']]))->error);
+        self::assertNull($this->server->findValidAccessToken($second['access_token']));
+    }
+
+    public function testAuthorizationCodeIsClaimedOnlyOnce(): void
+    {
+        [$client, $code] = $this->authorize();
+        $stored = $this->em->getRepository(OAuthAuthorizationCode::class)->findOneBy([]);
+
+        // Another request claimed the code between our read and our write
+        self::assertTrue($this->service(OAuthAuthorizationCodeRepository::class)->claim($stored, new \DateTimeImmutable()));
+        $this->em->clear();
+
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->exchange($this->em->find(OAuthClient::class, $client->getId()), $code))->error);
     }
 
     public function testRefreshTokenExpiresAfter90DaysWithoutUse(): void
@@ -93,20 +120,18 @@ final class OAuthServerTest extends DatabaseTestCase
 
         self::assertSame('client_secret_basic', $response['token_endpoint_auth_method']);
         self::assertStringStartsWith('tts_', $response['client_secret']);
-        self::assertSame('MCP client', $response['client_name']);
+        self::assertSame('', $response['client_name']);
         self::assertSame('invalid_client_metadata', $this->catchError(fn() => $this->server->register(['redirect_uris' => ['https://example.org/cb'], 'grant_types' => ['client_credentials']]))->error);
+        self::assertSame('invalid_client_metadata', $this->catchError(fn() => $this->server->register(['redirect_uris' => ['https://example.org/cb'], 'grant_types' => ['authorization_code', ['x']]]))->error);
     }
 
     public function testResourceParameterMustNameThisServer(): void
     {
         $client = $this->client();
 
-        try {
-            $this->server->validateAuthorizationRequest($this->params($client) + ['resource' => 'https://other.example/mcp'], ['http://localhost/mcp']);
-            self::fail('Expected a redirect error');
-        } catch (AuthorizationRedirectError $e) {
-            self::assertSame('invalid_target', $e->error->error);
-        }
+        self::assertSame('invalid_target', $this->catchError(
+            fn() => $this->server->validateAuthorizationRequest($this->params($client) + ['resource' => 'https://other.example/mcp'], ['http://localhost/mcp']),
+        )->error);
 
         $request = $this->server->validateAuthorizationRequest($this->params($client) + ['resource' => 'http://localhost/mcp/'], ['http://localhost/mcp']);
         self::assertSame('http://localhost/mcp/', $request->resource);

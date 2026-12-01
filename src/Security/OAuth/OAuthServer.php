@@ -17,6 +17,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Minimal OAuth 2.1 authorization server for MCP clients (see ADR 0002): dynamic client registration (RFC 7591),
@@ -39,8 +40,6 @@ final readonly class OAuthServer
     public const array AUTH_METHODS            = ['none', 'client_secret_basic', 'client_secret_post'];
     public const array GRANT_TYPES             = ['authorization_code', 'refresh_token'];
 
-    private const string DEFAULT_CLIENT_NAME = 'MCP client';
-
     public function __construct(
         private EntityManagerInterface $em,
         private OAuthClientRepository $clientRepo,
@@ -49,6 +48,9 @@ final readonly class OAuthServer
         private OAuthAuthorizationCodeRepository $codeRepo,
         private ClockInterface $clock,
         private ExternalAccessPolicy $accessPolicy,
+        #[Autowire('%kernel.secret%')]
+        #[SensitiveParameter]
+        private string $secret,
     ) {}
 
     public static function hash(#[SensitiveParameter] string $plain): string
@@ -84,7 +86,8 @@ final readonly class OAuthServer
         }
 
         $grantTypes = $metadata['grant_types'] ?? ['authorization_code'];
-        if (!is_array($grantTypes) || !in_array('authorization_code', $grantTypes, true) || array_diff($grantTypes, self::GRANT_TYPES) !== []) {
+        if (!is_array($grantTypes) || !in_array('authorization_code', $grantTypes, true)
+            || array_filter($grantTypes, static fn(mixed $type) => !in_array($type, self::GRANT_TYPES, true)) !== []) {
             throw new OAuthError('invalid_client_metadata', sprintf('grant_types must contain authorization_code and may only contain: %s.', implode(', ', self::GRANT_TYPES)));
         }
 
@@ -137,10 +140,14 @@ final readonly class OAuthServer
     /**
      * Validates the parameters of an authorization request.
      *
+     * Every error is shown to the user instead of being redirected to the client (RFC 6749 §4.1.2.1 would allow the
+     * latter once the redirect URI is valid): with open dynamic registration anybody can register any redirect URI, so
+     * an automatic error redirect would make this server an open redirector (RFC 9700 §4.11.2). Only the user's own
+     * decision on the consent page redirects.
+     *
      * @param array<string,mixed> $params query (GET) or form (POST) parameters
      * @param list<string>        $resources the MCP endpoint URL(s) a "resource" parameter (RFC 8707) may name
-     * @throws OAuthError                 when the client or redirect URI is invalid (shown to the user)
-     * @throws AuthorizationRedirectError for all other errors (reported to the client)
+     * @throws OAuthError
      */
     public function validateAuthorizationRequest(array $params, array $resources): AuthorizationRequest
     {
@@ -159,30 +166,23 @@ final readonly class OAuthServer
             throw OAuthError::invalidRequest('The redirect_uri is missing or not registered for this client.');
         }
 
-        $state = self::stringParam($params, 'state');
-        $fail  = static fn(OAuthError $error) => new AuthorizationRedirectError($error, $redirectUri, $state);
-
         if (self::stringParam($params, 'response_type') !== 'code') {
-            throw $fail(new OAuthError('unsupported_response_type', 'Only response_type=code is supported.'));
+            throw new OAuthError('unsupported_response_type', 'Only response_type=code is supported.');
         }
 
         $challenge = self::stringParam($params, 'code_challenge');
         if (self::stringParam($params, 'code_challenge_method') !== 'S256' || $challenge === null || preg_match('/^[A-Za-z0-9_-]{43,128}$/', $challenge) !== 1) {
-            throw $fail(OAuthError::invalidRequest('PKCE is required: send code_challenge with code_challenge_method=S256.'));
+            throw OAuthError::invalidRequest('PKCE is required: send code_challenge with code_challenge_method=S256.');
         }
 
-        try {
-            $scopes = OAuthScope::parse(self::stringParam($params, 'scope'));
-        } catch (OAuthError $e) {
-            throw $fail($e);
-        }
+        $scopes = OAuthScope::parse(self::stringParam($params, 'scope'));
 
         $resource = self::stringParam($params, 'resource');
         if ($resource !== null && !in_array(rtrim($resource, '/'), array_map(static fn(string $r) => rtrim($r, '/'), $resources), true)) {
-            throw $fail(new OAuthError('invalid_target', 'The requested resource is not served by this authorization server.'));
+            throw new OAuthError('invalid_target', 'The requested resource is not served by this authorization server.');
         }
 
-        return new AuthorizationRequest($client, $redirectUri, $state, $challenge, $scopes, $resource);
+        return new AuthorizationRequest($client, $redirectUri, self::stringParam($params, 'state'), $challenge, $scopes, $resource);
     }
 
     /**
@@ -289,28 +289,41 @@ final readonly class OAuthServer
         }
 
         $this->assertMcpAllowed($code->getUser());
-        $this->grantRepo->deleteForUserAndClient($code->getUser(), $client);
 
-        $refreshToken = self::REFRESH_TOKEN_PREFIX . bin2hex(random_bytes(32));
-        $grant        = new OAuthGrant(
-            user: $code->getUser(),
-            client: $client,
-            scope: $code->getScope(),
-            refreshTokenHash: self::hash($refreshToken),
-            refreshTokenExpiresAt: $now->modify(sprintf('+%d days', self::REFRESH_TOKEN_TTL_DAYS)),
-            createdAt: $now,
-        );
-        $grant->markUsed($now);
-        $this->em->persist($grant);
+        // Claim the code atomically: of two parallel exchanges only one wins (single use, RFC 6749 §4.1.2).
+        if (!$this->codeRepo->claim($code, $now)) {
+            throw OAuthError::invalidGrant('The authorization code was already used.');
+        }
 
-        $code->markUsed($grant, $now);
-        $client->markUsed($now);
+        return $this->em->wrapInTransaction(function () use ($code, $client, $now): array {
+            $this->grantRepo->deleteForUserAndClient($code->getUser(), $client);
 
-        return $this->issueAccessToken($grant, $refreshToken, $now);
+            $grant = new OAuthGrant(
+                user: $code->getUser(),
+                client: $client,
+                scope: $code->getScope(),
+                refreshTokenSalt: bin2hex(random_bytes(16)),
+                createdAt: $now,
+            );
+            $refreshToken = $this->advanceRefreshToken($grant, $now, null);
+            $grant->markUsed($now);
+            $this->em->persist($grant);
+
+            $code->markUsed($grant, $now);
+            $client->markUsed($now);
+
+            return $this->issueAccessToken($grant, $refreshToken, $now);
+        });
     }
 
     /**
      * grant_type=refresh_token: rotates the refresh token and issues a new access token.
+     *
+     * - The current token rotates to the next generation.
+     * - The previous token within the grace period (a parallel refresh of the same client) gets the current token
+     *   again instead of forking the rotation, so whichever response the client keeps stays valid.
+     * - The previous token after the grace period means it was used twice — possibly stolen: the connection is
+     *   revoked (OAuth 2.1 §4.3.1, RFC 9700 §4.14.2).
      *
      * @param array<string,mixed> $params
      * @return array<string,int|string> the token response
@@ -326,26 +339,50 @@ final readonly class OAuthServer
         $now   = $this->now();
         $hash  = self::hash($plain);
         $grant = $this->grantRepo->findOneByRefreshTokenHash($hash);
-        if ($grant === null || $grant->getClient()->getId() !== $client->getId() || !$grant->acceptsRefreshTokenHash($hash, $now) || $grant->isExpired($now)) {
+        if ($grant === null || $grant->getClient()->getId() !== $client->getId() || $grant->isExpired($now)) {
             throw OAuthError::invalidGrant('The refresh token is invalid or expired.');
         }
+
+        $isCurrent = $grant->isCurrentRefreshToken($hash);
+        if (!$isCurrent && !$grant->isInGracePeriod($now)) {
+            $this->revokeGrant($grant);
+            throw OAuthError::invalidGrant('The refresh token was already used; the connection has been revoked.');
+        }
+
         $this->assertMcpAllowed($grant->getUser());
 
         if (self::stringParam($params, 'scope') !== null && OAuthScope::wantsWrite(OAuthScope::parse(self::stringParam($params, 'scope'))) && !$grant->allowsWrite()) {
             throw new OAuthError('invalid_scope', 'The connection was only granted read access.');
         }
 
-        $refreshToken = self::REFRESH_TOKEN_PREFIX . bin2hex(random_bytes(32));
-        $grant->rotateRefreshToken(
-            self::hash($refreshToken),
-            $now->modify(sprintf('+%d days', self::REFRESH_TOKEN_TTL_DAYS)),
-            $now->modify(sprintf('+%d seconds', self::REFRESH_GRACE_SECONDS)),
-        );
+        $refreshToken = $isCurrent
+            ? $this->advanceRefreshToken($grant, $now, $now->modify(sprintf('+%d seconds', self::REFRESH_GRACE_SECONDS)))
+            : $this->refreshTokenOf($grant, $grant->getRefreshTokenGeneration());
         $grant->markUsed($now);
         $client->markUsed($now);
         $this->accessTokenRepo->deleteExpired($now, $grant);
 
         return $this->issueAccessToken($grant, $refreshToken, $now);
+    }
+
+    /**
+     * The plain refresh token of a generation: an HMAC of the grant's salt and the generation under the app secret.
+     * Unguessable without the secret, and reproducible for the grace period without storing the plain token.
+     */
+    private function refreshTokenOf(OAuthGrant $grant, int $generation): string
+    {
+        return self::REFRESH_TOKEN_PREFIX . hash_hmac('sha256', 'oauth-refresh:' . $grant->getRefreshTokenSalt() . ':' . $generation, $this->secret);
+    }
+
+    /**
+     * @return string the plain refresh token of the new generation
+     */
+    private function advanceRefreshToken(OAuthGrant $grant, DateTimeImmutable $now, ?DateTimeImmutable $graceUntil): string
+    {
+        $token = $this->refreshTokenOf($grant, $grant->getRefreshTokenGeneration() + 1);
+        $grant->advanceRefreshToken(self::hash($token), $now->modify(sprintf('+%d days', self::REFRESH_TOKEN_TTL_DAYS)), $graceUntil);
+
+        return $token;
     }
 
     /**
@@ -452,7 +489,7 @@ final readonly class OAuthServer
     {
         $name = is_string($name) ? trim((string) preg_replace('/[\p{C}]+/u', ' ', $name)) : '';
 
-        return $name === '' ? self::DEFAULT_CLIENT_NAME : mb_substr($name, 0, 100);
+        return mb_substr($name, 0, 100);
     }
 
     /**

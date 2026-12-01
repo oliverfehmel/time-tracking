@@ -43,6 +43,10 @@ local `YYYY-MM-DD HH:MM` times; `get_status` tells the model the current date, t
 
 `TimeEntryService::start()`/`stop()` gained an optional point in time for this ("I started at 8:00", "I left at
 17:15"). Earlier times change recorded time, so the edit locks apply to regular users, exactly like editing an entry.
+A time within a minute of now counts as "now" (models repeat the current time from `get_status`). If entries were
+recorded inside the timer's period, an earlier stop keeps only the part before them and `stop_timer` reports
+`adjusted: true`. The REST API v1 timer endpoints do not offer the earlier time yet; adding an optional field there
+would be a non-breaking follow-up.
 
 ### 2. Tools
 
@@ -78,21 +82,27 @@ well-specified subset:
 | `GET /.well-known/oauth-protected-resource[/mcp]` | RFC 9728 | resource = `/mcp`, authorization server = the app |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 | |
 | `POST /oauth/register` | RFC 7591 | open registration; public (`none`) or confidential clients (secret shown once, hashed) |
-| `GET/POST /oauth/authorize` | OAuth 2.1 | login + consent page; PKCE S256 required; `resource` (RFC 8707) must name this server; `iss` in the response (RFC 9207) |
+| `GET/POST /oauth/authorize` | OAuth 2.1 | login + consent page; PKCE S256 required; `resource` (RFC 8707) must name this server; `iss` in the response (RFC 9207); errors are shown, never redirected |
 | `POST /oauth/token` | OAuth 2.1 | `authorization_code`, `refresh_token` |
 | `POST /oauth/revoke` | RFC 7009 | refresh token revokes the connection, access token only itself |
 
 Security properties:
 
 - Codes, access tokens, refresh tokens and client secrets are random (256 bit) and stored only as SHA-256 hashes.
-- Codes live 5 minutes and are single-use; a replayed code revokes the connection created with it.
+- Codes live 5 minutes and are single-use (claimed with one conditional `UPDATE`, so parallel exchanges cannot both
+  win); a replayed code revokes the connection created with it.
 - Access tokens are opaque, live 1 hour and are only accepted by `/mcp` (not by `/api/v1`).
-- Refresh tokens rotate on every use and expire after 90 days without use; the previous token stays valid for
-  60 seconds so parallel refreshes of one client do not fail.
+- Refresh tokens rotate on every use and expire after 90 days without use. Their plain value is an HMAC of a per-grant
+  salt and a generation counter under `APP_SECRET`, so only the hash is stored, yet a parallel refresh with the
+  previous token within 60 seconds receives the *current* token again instead of forking the rotation. The previous
+  token after that window means reuse (possibly theft): the connection is revoked (OAuth 2.1 §4.3.1).
 - Redirect URIs: https, http on loopback addresses (port may vary, RFC 8252) or private-use schemes; exact match
-  otherwise. Errors before the redirect URI is validated are shown to the user, never redirected.
-- The consent page shows the (unverified, self-declared) client name and where the code is sent. The user can grant
-  read-only access by unticking "Allow changes". Connecting while impersonating is forbidden, like creating API tokens.
+  otherwise. Because registration is open, no authorization error is redirected to the client (that would make the
+  server an open redirector, RFC 9700 §4.11.2); only the user's decision on the consent page redirects.
+- The consent page shows the (unverified, self-declared) client name and where the code is sent, and cannot be framed
+  (`X-Frame-Options: DENY`, `frame-ancestors 'none'`). The user can grant read-only access by unticking "Allow
+  changes". Connecting while impersonating is forbidden, like creating API tokens.
+- Client registration is rate-limited per IP address (20 per hour, `config/packages/rate_limiter.yaml`).
 - Re-authorising the same client replaces the previous connection.
 - Every user sees and disconnects their connected apps under Profile → API tokens; admins on the user edit page.
 - Housekeeping is opportunistic (expired access tokens on refresh, abandoned registrations on registration) and
@@ -126,7 +136,11 @@ has to be switched on deliberately.
   `nyholm/psr7`).
 - The OAuth server is security-sensitive code maintained in this repository; it is limited to the flows MCP needs and
   covered by tests (`tests/Security/OAuth`, `tests/Controller/OAuthFlowTest.php`).
-- MCP sessions are stored as files in `var/mcp-sessions` (outside the cache, so deployments do not end them). Several
-  app servers behind a load balancer would need a shared session store (bundle option `session.store: cache`).
-- Registration is open by design (RFC 7591, required by claude.ai). Abandoned registrations are cleaned up after
-  7 days; there is no rate limit yet.
+- MCP sessions are stored as files in `var/data/mcp-sessions` (outside the cache and in the Docker data volume, so
+  deployments do not end them). Several app servers behind a load balancer would need a shared session store (bundle
+  option `session.store: cache`).
+- Registration is open by design (RFC 7591, required by claude.ai). It is rate-limited per IP, and abandoned
+  registrations are cleaned up after 7 days.
+- The issuer is the app's root URL. Running the app under a path prefix (`X-Forwarded-Prefix`) is not supported for
+  MCP: clients look for the metadata at `/.well-known/oauth-authorization-server/<prefix>` on the host.
+- Changing `APP_SECRET` does not invalidate connections, but a parallel refresh right after the change may fail once.

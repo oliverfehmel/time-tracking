@@ -11,6 +11,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -40,9 +41,18 @@ final class OAuthController extends AbstractController
     }
 
     #[Route('/oauth/register', name: '_oauth_register', methods: ['POST'])]
-    public function register(Request $request): Response
+    public function register(Request $request, RateLimiterFactoryInterface $oauthRegisterLimiter): Response
     {
         $this->assertEnabled();
+
+        $limit = $oauthRegisterLimiter->create((string) $request->getClientIp())->consume();
+        if (!$limit->isAccepted()) {
+            return $this->json(
+                ['error' => 'temporarily_unavailable', 'error_description' => 'Too many client registrations from this address, try again later.'],
+                Response::HTTP_TOO_MANY_REQUESTS,
+                ['Retry-After' => (string) max(1, $limit->getRetryAfter()->getTimestamp() - time())],
+            );
+        }
 
         try {
             try {

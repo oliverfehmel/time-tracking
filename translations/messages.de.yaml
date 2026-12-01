@@ -570,6 +570,7 @@ oauth:
     revoke: Trennen
     confirm_revoke: Verbindung wirklich trennen? Die App verliert sofort den Zugriff.
     revoked: Verbindung getrennt.
+    unnamed: Unbenannte App
     mcp_url: "MCP-Adresse für deinen KI-Assistenten:"
 
 api_guide:

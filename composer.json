@@ -45,6 +45,7 @@
         "symfony/process": "*",
         "symfony/property-access": "*",
         "symfony/property-info": "*",
+        "symfony/rate-limiter": "*",
         "symfony/runtime": "*",
         "symfony/security-bundle": "*",
         "symfony/serializer": "*",

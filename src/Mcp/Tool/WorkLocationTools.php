@@ -96,7 +96,7 @@ final readonly class WorkLocationTools
         return ['date' => $day->format('Y-m-d'), 'removed' => $removed, 'fallback' => $this->typeRepo->findDefault()?->getName()];
     }
 
-    private function findType(string $value): WorkLocationType
+    public function findType(string $value): WorkLocationType
     {
         $needle = mb_strtolower(trim($value));
         foreach ($this->typeRepo->findActive() as $type) {

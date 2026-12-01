@@ -19,5 +19,6 @@ mcp:
                 allowed_hosts: false
             session:
                 store: file
-                # Outside the cache directory, so deployments (cache:clear) do not end the sessions of connected clients
-                directory: '%kernel.project_dir%/var/mcp-sessions'
+                # Outside the cache directory, so deployments (cache:clear, new Docker image — var/data is a volume)
+                # do not end the sessions of connected clients
+                directory: '%kernel.project_dir%/var/data/mcp-sessions'

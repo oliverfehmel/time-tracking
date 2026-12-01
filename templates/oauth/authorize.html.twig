@@ -8,7 +8,7 @@
             <div class="card-body">
                 <div class="mb-3">
                     <h1 class="h4 mb-1">
-                        <i class="fa-solid fa-plug me-1"></i>{{ 'oauth.authorize.heading'|trans({'%client%': authRequest.client.name}) }}
+                        <i class="fa-solid fa-plug me-1"></i>{{ 'oauth.authorize.heading'|trans({'%client%': authRequest.client.name ?: 'oauth.connections.unnamed'|trans}) }}
                     </h1>
                     <p class="text-muted mb-0">{{ 'oauth.authorize.intro'|trans({'%user%': app.user.name}) }}</p>
                 </div>

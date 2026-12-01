@@ -101,6 +101,54 @@ final class TimeToolsTest extends McpTestCase
         self::assertSame('2026-11-05 17:00', $this->callTool('stop_timer', ['endTime' => '17:00'])['stopped']['end']);
     }
 
+    public function testTheCurrentTimeIsNotAChangeOfPastTimes(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->actAs($me);
+
+        // The model repeats the HH:MM it got from get_status
+        self::assertSame('2026-11-05 18:00', $this->callTool('stop_timer', ['endTime' => '18:00'])['stopped']['end']);
+        self::assertTrue($this->callTool('start_timer', ['startTime' => '18:00'])['timer']['running']);
+    }
+
+    public function testStopReportsWhenTheTimerWasShortened(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($me, '2026-11-05 12:00', '2026-11-05 13:00');
+        $this->actAs($me);
+
+        $result = $this->callTool('stop_timer', ['endTime' => '17:00']);
+
+        self::assertTrue($result['adjusted']);
+        self::assertSame('2026-11-05 12:00', $result['stopped']['end']);
+        self::assertFalse($this->callTool('get_status')['timer']['running']);
+    }
+
+    public function testUnknownWorkLocationDoesNotStartTheTimer(): void
+    {
+        $this->actAs($this->factory->user());
+
+        self::assertStringContainsString('Unbekannter Arbeitsort', $this->toolError('start_timer', ['workLocation' => 'Mond']));
+        self::assertFalse($this->callTool('get_status')['timer']['running']);
+    }
+
+    public function testRefusedWorkLocationStillStartsTheTimer(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $me   = $this->factory->user();
+        $home = $this->factory->workLocationType('mcp-home');
+        $this->actAs($me);
+
+        $result = $this->callTool('start_timer', ['workLocation' => $home->getName()]);
+
+        self::assertTrue($result['timer']['running']);
+        self::assertStringContainsString('time_editing_disabled', $result['workLocationError']);
+        self::assertArrayNotHasKey('workLocation', $result);
+    }
+
     public function testStartTimerWithEarlierStartAndWorkLocation(): void
     {
         $me   = $this->factory->user();
