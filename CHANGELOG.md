@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.0] - 2026-12-01
 
 ### Added
 - **Personal time zone**: Every user can choose a time zone in their profile — "Default" (the organisation's, new setting `APP_TIMEZONE`, default `Europe/Berlin`; Docker: `TT_TIMEZONE`) or a zone from the list; admins can also set it in the user administration. Useful for teams across several countries; see "Time zones" under Fixed. The REST API reports the zone in `/me`, and admins can read and set a user's personal zone (`timeZone` in user views and `PATCH /users/{id}`); MCP results for another user name its zone.
