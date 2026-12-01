@@ -5,7 +5,7 @@
 <p>{{ 'email.absence_rejected.intro'|trans }}</p>
 
 <ul>
-    <li><strong>{{ 'email.period'|trans }}:</strong> {{ absence.startDate|date('d.m.Y') }} - {{ absence.endDate|date('d.m.Y') }}</li>
+    <li><strong>{{ 'email.period'|trans }}:</strong> {{ absence.startDate|date('d.m.Y', false) }} - {{ absence.endDate|date('d.m.Y', false) }}</li>
     <li><strong>{{ 'general.days'|trans }}:</strong> {{ days|days }}{% if absence.halfDay %} ({{ 'general.half_day'|trans }}){% endif %}</li>
     <li><strong>{{ 'general.type'|trans }}:</strong> {{ absence.type.name }}</li>
 </ul>

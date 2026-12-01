@@ -8,6 +8,7 @@ use App\Mcp\RoleAwareRegistry;
 use App\Repository\AbsenceRequestRepository;
 use App\Repository\UserRepository;
 use App\Service\AbsenceRequestService;
+use App\Service\UserTimeZone;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
 use Mcp\Schema\ToolAnnotations;
@@ -25,6 +26,7 @@ final readonly class AdminTools
         private AbsenceRequestRepository $requestRepo,
         private AbsenceRequestService $service,
         private AbsenceTools $absenceTools,
+        private UserTimeZone $userTimeZone,
     ) {}
 
     /**
@@ -33,7 +35,7 @@ final readonly class AdminTools
     #[McpTool(
         name: 'admin_list_users',
         title: 'List users (admin)',
-        description: 'All users with id, name, email, admin flag and daily target minutes. Use the ids as userId in the other tools.',
+        description: 'All users with id, name, email, admin flag, daily target minutes and time zone. Use the ids as userId in the other tools; their times are then in that user\'s time zone.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function users(): array
@@ -46,12 +48,13 @@ final readonly class AdminTools
             ->getQuery()
             ->getResult();
 
-        return ['users' => array_map(static fn(User $u) => [
+        return ['users' => array_map(fn(User $u) => [
             'id'               => $u->getId(),
             'name'             => $u->getName(),
             'email'            => $u->getEmail(),
             'admin'            => in_array('ROLE_ADMIN', $u->getRoles(), true),
             'dailyWorkMinutes' => $u->getDailyWorkMinutes(),
+            'timeZone'         => $this->userTimeZone->zoneOf($u),
         ], $users)];
     }
 

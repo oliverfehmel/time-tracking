@@ -356,7 +356,7 @@ user:
     placeholder: e.g. 8.0
   time_zone:
     title: Time zone
-    hint: Times are shown and entered in this time zone, and your day starts at its midnight — in the app, the API and the AI assistant.
+    hint: Times are shown and entered in this time zone, and days start at its midnight — in the app, the API and the AI assistant.
     default: "Default (%zone%)"
   daily_target: Target / day
   roles:

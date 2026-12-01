@@ -62,19 +62,27 @@ abstract class AbstractApiController extends AbstractController
             throw ApiProblem::forbidden('foreign_user');
         }
 
-        // The target user's days are their local days
-        $user = $this->findUser($userId);
-        $this->container->get(UserTimeZone::class)->apply($user);
+        return $this->findUser($userId);
+    }
+
+    /**
+     * A user from the path: unknown or not accessible users are reported as 404. Switches to that user's time zone.
+     */
+    protected function findUser(int $id): User
+    {
+        $user = $this->ensureAccess($this->container->get(UserRepository::class)->find($id));
+        $this->switchToOwner($user);
 
         return $user;
     }
 
     /**
-     * A user from the path: unknown or not accessible users are reported as 404.
+     * Works in the time zone of the user whose data the request handles, so their days are their local days and
+     * returned times carry their offset. Call it before loading their data (loaded values keep their zone).
      */
-    protected function findUser(int $id): User
+    protected function switchToOwner(User $owner): void
     {
-        return $this->ensureAccess($this->container->get(UserRepository::class)->find($id));
+        $this->container->get(UserTimeZone::class)->apply($owner);
     }
 
     /**

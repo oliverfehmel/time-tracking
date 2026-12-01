@@ -97,11 +97,36 @@ final readonly class McpContext
             throw new ToolCallException($this->trans('mcp.error.foreign_user'));
         }
 
-        // The target user's days are their local days (times in the result are in their time zone)
         $user = $this->ensureAccess($this->userRepo->find($userId));
-        $this->userTimeZone->apply($user);
+        $this->switchToOwner($user);
 
         return $user;
+    }
+
+    /**
+     * Works in the time zone of the user whose data a tool handles — for an admin working on another user's record,
+     * that user's zone, so their days are their local days and times in the result are theirs ({@see timeZoneName()}).
+     * Values loaded before keep their zone: convert them with {@see local()}.
+     */
+    public function switchToOwner(User $owner): void
+    {
+        $this->userTimeZone->apply($owner);
+    }
+
+    /**
+     * The name of the zone times are currently read and reported in.
+     */
+    public static function timeZoneName(): string
+    {
+        return date_default_timezone_get();
+    }
+
+    /**
+     * A loaded point in time in the current zone (hydrated values keep the zone they were read in).
+     */
+    public static function local(DateTimeImmutable $value): DateTimeImmutable
+    {
+        return $value->setTimezone(self::timeZone());
     }
 
     /**
@@ -159,7 +184,7 @@ final readonly class McpContext
     }
 
     /**
-     * A point in time in the app time zone (APP_TIMEZONE): "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
+     * A point in time in the current zone (the caller's, or the target user's for admins): "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
      * RFC 3339 with offset. Seconds are dropped for the short forms.
      */
     public function parseDateTime(string $value, DateTimeImmutable $day): DateTimeImmutable

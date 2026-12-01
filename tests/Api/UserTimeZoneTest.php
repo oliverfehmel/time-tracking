@@ -39,4 +39,19 @@ final class UserTimeZoneTest extends ApiTestCase
 
         self::assertSame(['2026-11-05T08:30:00+09:00'], array_column($entries, 'startedAt'));
     }
+
+    public function testAdminsReadAnotherUsersReportAndEntriesInTheirZone(): void
+    {
+        $tokyo = $this->factory->user();
+        $tokyo->setTimeZone('Asia/Tokyo');
+        $entry = $this->factory->timeEntry($tokyo, '2026-11-04 23:30', '2026-11-05 03:30'); // 08:30–12:30 on the 5th in Tokyo
+        $this->actAs($this->factory->admin());
+
+        $days = array_column($this->api('GET', '/api/v1/users/' . $tokyo->getId() . '/time-report/2026')['data']['months'][10]['days'], null, 'date');
+        self::assertSame(14400, $days['2026-11-05']['istSeconds'], 'the whole entry on the 5th');
+        self::assertSame(0, $days['2026-11-04']['istSeconds']);
+
+        self::assertSame('2026-11-05T08:30:00+09:00', $this->api('GET', '/api/v1/time-entries/' . $entry->getId())['data']['startedAt']);
+        self::assertSame('Asia/Tokyo', $this->api('GET', '/api/v1/users/' . $tokyo->getId())['data']['timeZone']);
+    }
 }

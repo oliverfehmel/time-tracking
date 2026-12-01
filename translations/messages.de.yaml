@@ -356,7 +356,7 @@ user:
     placeholder: z.B. 8.0
   time_zone:
     title: Zeitzone
-    hint: Uhrzeiten werden in dieser Zeitzone angezeigt und eingegeben, und dein Tag beginnt um ihre Mitternacht – in der App, der API und beim KI-Assistenten.
+    hint: Uhrzeiten werden in dieser Zeitzone angezeigt und eingegeben, und die Tage beginnen um ihre Mitternacht – in der App, der API und beim KI-Assistenten.
     default: "Standard (%zone%)"
   daily_target: Soll / Tag
   roles:

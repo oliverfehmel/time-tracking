@@ -57,4 +57,56 @@ final class UserTimeZoneTest extends McpTestCase
         self::assertSame('Asia/Tokyo', $this->callTool('get_status')['timeZone']);
         self::assertSame('UTC', date_default_timezone_get(), 'reset after the response was sent');
     }
+
+    public function testReportAndTimerUseTheUsersDayEvenWhenTheClockRunsElsewhere(): void
+    {
+        // 01:00 UTC on the 6th is still Thursday the 5th, 20:00, in New York
+        self::mockTime(new DateTimeImmutable('2026-11-06 01:00:00', new DateTimeZone('UTC')));
+        $me = $this->factory->user();
+        $me->setTimeZone('America/New_York');
+        $home = $this->factory->workLocationType('mcp-ny-home');
+        $this->actAs($me);
+
+        $report = $this->callTool('get_time_report', ['year' => 2026, 'month' => 11]);
+        self::assertSame('America/New_York', $report['timeZone']);
+        // Mon 2nd – Thu 5th, 8 h each: Friday the 6th has not begun in New York
+        self::assertSame('32:00', $report['months'][10]['target']);
+        $days = array_column($report['days'], null, 'date');
+        self::assertSame('8:00', $days['2026-11-05']['target']);
+        self::assertSame('0:00', $days['2026-11-06']['target']);
+
+        $started = $this->callTool('start_timer', ['workLocation' => $home->getName()]);
+        self::assertSame('2026-11-05 20:00', $started['timer']['startedAt']);
+        self::assertSame('2026-11-05', $started['workLocation']['date']);
+    }
+
+    public function testAdminsEditAnotherUsersEntryInTheirZone(): void
+    {
+        $tokyo = $this->factory->user();
+        $tokyo->setTimeZone('Asia/Tokyo');
+        $entry = $this->factory->timeEntry($tokyo, '2026-11-04 23:30', '2026-11-05 03:30'); // 08:30–12:30 on the 5th in Tokyo
+        $this->actAs($this->factory->admin());
+
+        $updated = $this->callTool('update_time_entry', ['id' => $entry->getId(), 'start' => '09:00']);
+        self::assertSame('Asia/Tokyo', $updated['timeZone']);
+        self::assertSame('2026-11-05 09:00', $updated['entry']['start']);
+        self::assertSame('3:30', $updated['entry']['duration']);
+        self::assertSame('2026-11-05 00:00:00', $this->em->getConnection()->fetchOne('SELECT started_at FROM time_entry WHERE id = ?', [$entry->getId()]));
+
+        $deleted = $this->callTool('delete_time_entry', ['id' => $entry->getId()]);
+        self::assertSame('2026-11-05 09:00', $deleted['deleted']['start']);
+    }
+
+    public function testAdminListOfUsersNamesTheirZones(): void
+    {
+        $tokyo = $this->factory->user();
+        $tokyo->setTimeZone('Asia/Tokyo');
+        $plain = $this->factory->user();
+        $this->actAs($this->factory->admin());
+
+        $zones = array_column($this->callTool('admin_list_users')['users'], 'timeZone', 'id');
+
+        self::assertSame('Asia/Tokyo', $zones[$tokyo->getId()]);
+        self::assertSame('UTC', $zones[$plain->getId()], 'the default');
+    }
 }

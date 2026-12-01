@@ -39,7 +39,7 @@ attributes, one registry decorator, the bundle config), which keeps upgrades che
 Tool input is tailored to language models: times as `HH:MM` relative to the obvious day (for `stop_timer` the day
 the timer was started, so a timer forgotten overnight stops on its start day) or `YYYY-MM-DD HH:MM`, days as
 `YYYY-MM-DD`/`today`/`yesterday`, locations and absence types by name, key or id. Output uses `H:MM` durations and
-local `YYYY-MM-DD HH:MM` times in the user's time zone (personal or `APP_TIMEZONE`, the same as in the web UI; for an admin's `userId` the target user's); `get_status` tells the model the current date, time zone and permissions.
+local `YYYY-MM-DD HH:MM` times in the user's time zone (personal or `APP_TIMEZONE`, the same as in the web UI; for an admin's `userId` or another user's record the owner's, named as `timeZone` in the result); `get_status` tells the model the current date, time zone and permissions.
 
 `TimeEntryService::start()` gained an optional earlier point in time ("I started at 8:00"), and
 `TimeEntryService::stopEarlier()` stops the timer in the past ("I left at 17:15"). Earlier times change recorded time,

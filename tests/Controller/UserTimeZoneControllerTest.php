@@ -3,6 +3,8 @@
 namespace App\Tests\Controller;
 
 use App\Tests\Support\FunctionalTestCase;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Choosing a personal time zone in the profile and the user administration, and the admin year report in the user's
@@ -57,5 +59,46 @@ final class UserTimeZoneControllerTest extends FunctionalTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Asia/Tokyo');
+    }
+
+    public function testPagesShowAndTakeTheUsersLocalTimes(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-05 18:00:00', new DateTimeZone('UTC')));
+        $user = $this->factory->user();
+        $user->setTimeZone('America/New_York'); // UTC-5 in November
+        $this->factory->timeEntry($user, '2026-11-05 14:00', '2026-11-05 15:00');
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/time-tracking/day/2026-11-05');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', '09:00');
+        self::assertSelectorTextContains('body', '10:00');
+
+        $form = $this->client->request('GET', '/time-tracking/entry/new/2026-11-05')->filter('form[name="time_entry"]')->form();
+        $form['time_entry[startTime]'] = '2026-11-05T11:00';
+        $form['time_entry[endTime]']   = '2026-11-05T12:00';
+        $this->client->submit($form);
+
+        self::assertSame(
+            ['2026-11-05 14:00:00', '2026-11-05 16:00:00'],
+            $this->em->getConnection()->fetchFirstColumn('SELECT started_at FROM time_entry WHERE user_id = ? ORDER BY started_at', [$user->getId()]),
+        );
+    }
+
+    public function testAdminYearReportListsTheUsersLocalDays(): void
+    {
+        $user = $this->factory->user();
+        $user->setTimeZone('Asia/Tokyo');
+        // 16:30–17:30 UTC on the 5th is 01:30–02:30 on the 6th in Tokyo
+        $this->factory->timeEntry($user, '2026-11-05 16:30', '2026-11-05 17:30');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/time-tracking/' . $user->getId() . '/2026');
+
+        self::assertResponseIsSuccessful();
+        $row = $crawler->filter('tr')->reduce(fn($tr) => str_contains($tr->text(), '06.11.2026'));
+        self::assertCount(1, $row);
+        self::assertStringContainsString('01:30', $row->text());
+        self::assertStringContainsString('02:30', $row->text());
     }
 }
