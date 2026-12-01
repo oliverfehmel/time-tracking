@@ -32,6 +32,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
+          coverage: pcov
 
       - name: Install Dependencies
         run: composer install
@@ -42,7 +43,28 @@ jobs:
           php bin/console doctrine:migrations:migrate --no-interaction --env=test
 
       - name: Run Tests
-        run: php bin/phpunit
+        run: php bin/phpunit --colors=never --coverage-text=var/coverage/coverage.txt --coverage-html=var/coverage/html
+
+      - name: Coverage summary
+        if: success() || failure()
+        run: |
+          if [ -f var/coverage/coverage.txt ]; then
+            {
+              echo '## Code coverage'
+              echo '```'
+              cat var/coverage/coverage.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-html
+          path: var/coverage/html
+          if-no-files-found: ignore
+          retention-days: 14
 
   docker:
     runs-on: ubuntu-latest

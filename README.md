@@ -173,6 +173,10 @@ php bin/phpunit
 
 Each test runs in a transaction that is rolled back (`dama/doctrine-test-bundle`).
 
+For a coverage report, enable [pcov](https://github.com/krakjoe/pcov) (or Xdebug) and run
+`php bin/phpunit --coverage-text` (or `--coverage-html var/coverage/html`). CI publishes the summary on the run page and
+the HTML report as the `coverage-html` artifact.
+
 ## Configuration
 
 Adjust .env or create .env.local:
