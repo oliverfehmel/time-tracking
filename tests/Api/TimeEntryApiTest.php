@@ -44,6 +44,20 @@ final class TimeEntryApiTest extends ApiTestCase
         $this->assertProblem(409, 'no_running_timer');
     }
 
+    public function testStoppingTheTimerSplitsItAroundEntriesRecordedMeanwhile(): void
+    {
+        $me = $this->actAs($this->factory->user());
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($me, '2026-11-05 09:00', '2026-11-05 09:30');
+        self::mockTime('2026-11-05 10:00:00');
+
+        $stopped = $this->api('POST', '/api/v1/timer/stop');
+
+        $this->assertStatus(200);
+        self::assertSame(3600, $stopped['data']['durationSeconds'], 'the former timer is its first part, 08:00-09:00');
+        self::assertCount(3, $this->api('GET', '/api/v1/time-entries?from=2026-11-05&to=2026-11-05')['data']);
+    }
+
     public function testListOwnEntriesInRange(): void
     {
         $me    = $this->actAs($this->factory->user());

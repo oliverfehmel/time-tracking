@@ -30,6 +30,13 @@ final class RedirectUriPolicyTest extends TestCase
         yield 'no scheme' => ['/relative/cb', false];
         yield 'whitespace' => ['https://claude.ai/c b', false];
         yield 'empty' => ['', false];
+        yield 'backslash host spoofing' => ['https://evil.com\\.claude.ai/cb', false];
+        yield 'backslash in path' => ['https://claude.ai/a\\b', false];
+        yield 'homoglyph host' => ["https://\u{0441}laude.ai/cb", false];
+        yield 'non-ascii custom scheme' => ["cursor://\u{0441}ursor/cb", false];
+        yield 'percent-encoded host' => ['https://evil.com%2F.claude.ai/cb', false];
+        yield 'ip literal' => ['https://192.0.2.10/cb', true];
+        yield 'punycode host' => ['https://xn--mnchen-3ya.de/cb', true];
     }
 
     #[DataProvider('uris')]

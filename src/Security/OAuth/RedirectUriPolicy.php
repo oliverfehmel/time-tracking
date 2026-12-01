@@ -8,11 +8,17 @@ namespace App\Security\OAuth;
  * Allowed: https URLs (web clients such as claude.ai), http on a loopback address (local clients such as Claude Code,
  * RFC 8252 §7.3) and private-use schemes of native apps (RFC 8252 §7.1, e.g. "cursor://…"). URLs with fragments and
  * schemes a browser would execute or that make no sense as callback are rejected.
+ *
+ * The consent page shows the host, so it must be the host a browser actually uses: only printable ASCII without
+ * backslashes (browsers read "https://evil.com\.claude.ai" as host evil.com, and IDN homoglyphs such as a Cyrillic "с"
+ * look like claude.ai), and web hosts must be plain DNS names or IP literals.
  */
 final class RedirectUriPolicy
 {
     private const int MAX_LENGTH       = 2000;
     private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+    /** DNS name of LDH labels (punycode for IDNs), IPv4 or a bracketed IPv6 literal */
+    private const string WEB_HOST = '/^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?|\[[0-9a-f:.]+\])$/i';
     /** Schemes a browser executes, that make no sense as callback, or OS handlers that fetch or run what follows */
     private const array FORBIDDEN = [
         'javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'filesystem', 'ftp', 'ws', 'wss', 'mailto', 'tel',
@@ -24,7 +30,9 @@ final class RedirectUriPolicy
 
     public static function isAllowed(string $uri): bool
     {
-        if ($uri === '' || strlen($uri) > self::MAX_LENGTH || str_contains($uri, '#') || preg_match('/\s/', $uri) === 1) {
+        // printable ASCII only (no whitespace, no IDN homoglyphs), no fragment, no backslash
+        if ($uri === '' || strlen($uri) > self::MAX_LENGTH || preg_match('/^[\x21-\x7e]+$/', $uri) !== 1
+            || str_contains($uri, '#') || str_contains($uri, '\\')) {
             return false;
         }
 
@@ -44,7 +52,8 @@ final class RedirectUriPolicy
         }
 
         return match ($scheme) {
-            'https' => isset($parts['host']) && $parts['host'] !== '' && !isset($parts['user']) && !isset($parts['pass']),
+            'https' => isset($parts['host']) && preg_match(self::WEB_HOST, (string) $parts['host']) === 1
+                && !isset($parts['user']) && !isset($parts['pass']),
             'http'  => self::isLoopback($parts),
             default => true,
         };

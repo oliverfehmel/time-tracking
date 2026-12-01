@@ -60,17 +60,27 @@ final readonly class TimeEntryService
     }
 
     /**
-     * Stops the running timer now.
+     * Stops the running timer now. Entries recorded inside the timer's period (e.g. a meeting entered in advance) are
+     * kept and the timer is split around them, as in {@see stopEarlier()}.
      *
+     * @return list<TimeEntry> the former timer first, then the additional parts, in chronological order
      * @throws DomainRuleViolation if no timer is running
      */
-    public function stop(User $user): TimeEntry
+    public function stop(User $user): array
     {
         $running = $this->findRunning($user);
-        $running->setStoppedAt($this->now());
+        $now     = $this->now();
+        $entries = $this->split($user, $running, $now, $now);
+
+        if ($entries === null) {
+            // Only possible if other entries cover the whole period — stopping must not fail, so just end the timer.
+            $running->setStoppedAt($now);
+            $entries = [$running];
+        }
+
         $this->em->flush();
 
-        return $running;
+        return $entries;
     }
 
     /**
@@ -99,9 +109,25 @@ final readonly class TimeEntryService
             $this->policy->assertCanEdit($start->setTime(0, 0), $at->setTime(0, 0));
         }
 
-        $segments = $this->overlapResolver->freeSegments($start, $at, $this->repo->findOverlappingForUser($user, $start, $at, $running), $now, $running);
+        $entries = $this->split($user, $running, $at, $now)
+            ?? throw new DomainRuleViolation('time_range_fully_overlaps', 'flash.time_range_fully_overlaps', propertyPath: 'at');
+        $this->em->flush();
+
+        return $entries;
+    }
+
+    /**
+     * Ends the running timer at $end around the entries recorded inside its period: the timer becomes the first free
+     * part, every further free part a new entry. Does not flush.
+     *
+     * @return list<TimeEntry>|null the parts in chronological order, or null if the period is completely covered
+     */
+    private function split(User $user, TimeEntry $running, DateTimeImmutable $end, DateTimeImmutable $now): ?array
+    {
+        $start    = $running->getStartedAt();
+        $segments = $this->overlapResolver->freeSegments($start, $end, $this->repo->findOverlappingForUser($user, $start, $end, $running), $now, $running);
         if ($segments === []) {
-            throw new DomainRuleViolation('time_range_fully_overlaps', 'flash.time_range_fully_overlaps', propertyPath: 'at');
+            return null;
         }
 
         [$firstStart, $firstEnd] = array_shift($segments);
@@ -117,8 +143,6 @@ final readonly class TimeEntryService
             $this->em->persist($part);
             $entries[] = $part;
         }
-
-        $this->em->flush();
 
         return $entries;
     }

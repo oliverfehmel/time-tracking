@@ -31,8 +31,11 @@ final readonly class OAuthServer
     public const int CODE_TTL_SECONDS          = 300;
     public const int ACCESS_TOKEN_TTL_SECONDS  = 3600;
     public const int REFRESH_TOKEN_TTL_DAYS    = 90;
-    /** A rotated refresh token stays valid this long, so parallel refresh requests of one client do not fail */
-    public const int REFRESH_GRACE_SECONDS     = 60;
+    /**
+     * A rotated refresh token stays valid this long, so parallel refresh requests of one client do not fail. Kept
+     * short: within it, whoever holds the previous token receives the current one without triggering reuse detection.
+     */
+    public const int REFRESH_GRACE_SECONDS     = 10;
     /** Registrations that never obtained a token are removed after this many days */
     public const int UNUSED_CLIENT_TTL_DAYS    = 7;
     public const int MAX_REDIRECT_URIS         = 10;
@@ -163,7 +166,8 @@ final readonly class OAuthServer
         $redirectUri = $requested !== null
             ? RedirectUriPolicy::match($registered, $requested)
             : (count($registered) === 1 ? $registered[0] : null);
-        if ($redirectUri === null) {
+        // Re-checked so that clients registered under older, looser rules cannot use URIs the policy now rejects
+        if ($redirectUri === null || !RedirectUriPolicy::isAllowed($redirectUri)) {
             throw OAuthError::invalidRequest('The redirect_uri is missing or not registered for this client.');
         }
 

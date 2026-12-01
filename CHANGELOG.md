@@ -10,6 +10,9 @@
 - **Access outside the app in the settings**: Two new settings decide who may use the REST API and AI assistants (MCP): disabled, admins only or all users. The REST API stays available to all users after the update; MCP is disabled until an admin switches it on. While access is switched off, existing tokens and connected apps stop working but are kept.
 - **Timer with earlier start or end**: The service behind the timer accepts an earlier start or end time (used by the AI assistant). Earlier times count as a change of recorded time, so regular users need the permission to change time entries. If entries were recorded while the timer was running (e.g. a meeting entered in advance), stopping it afterwards splits the timer around them, so no worked time is lost.
 
+### Changed
+- **Stopping the timer keeps entries recorded meanwhile**: If an entry was recorded inside the period of the running timer (e.g. a meeting entered in advance), stopping the timer — on the dashboard, via the REST API or the AI assistant — now splits the timer around it instead of counting that time twice. The REST API returns the former timer (its first part).
+
 ### Fixed
 - **License detection**: The MIT license text was missing the phrase "to whom the Software is furnished", so GitHub showed the license as "Other". The wording is now the standard MIT text; the terms are unchanged.
 - **README installation**: The clone instructions changed into a non-existent `time-tracking-app` directory, and the step to create the first admin account was missing.

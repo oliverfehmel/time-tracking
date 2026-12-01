@@ -61,7 +61,7 @@ final class OAuthServerTest extends DatabaseTestCase
 
         // A parallel request with the old token gets a fresh access token and the same current refresh token,
         // so whichever response the client keeps stays valid
-        self::mockTime('2026-11-05 10:00:30');
+        self::mockTime('2026-11-05 10:00:09');
         $parallel = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
         self::assertSame($second['refresh_token'], $parallel['refresh_token']);
         self::assertNotSame($second['access_token'], $parallel['access_token']);
@@ -77,7 +77,7 @@ final class OAuthServerTest extends DatabaseTestCase
         $second = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
 
         // After the grace period the old token can only be a copy (e.g. stolen): the whole connection is revoked
-        self::mockTime('2026-11-05 10:02:00');
+        self::mockTime('2026-11-05 10:00:11');
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]))->error);
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $second['refresh_token']]))->error);
         self::assertNull($this->server->findValidAccessToken($second['access_token']));
@@ -169,6 +169,15 @@ final class OAuthServerTest extends DatabaseTestCase
 
         $request = $this->server->validateAuthorizationRequest($this->params($client) + ['resource' => 'http://localhost/mcp/'], ['http://localhost/mcp']);
         self::assertSame('http://localhost/mcp/', $request->resource);
+    }
+
+    public function testRedirectUrisRegisteredUnderOlderRulesAreRejected(): void
+    {
+        $client = new OAuthClient(clientId: 'legacy', name: 'Legacy', redirectUris: ['https://evil.com\.claude.ai/cb'], createdAt: new \DateTimeImmutable());
+        $this->em->persist($client);
+        $this->em->flush();
+
+        self::assertSame('invalid_request', $this->catchError(fn() => $this->server->validateAuthorizationRequest($this->params($client), ['http://localhost/mcp']))->error);
     }
 
     public function testPurgeRemovesExpiredDataAndAbandonedRegistrations(): void

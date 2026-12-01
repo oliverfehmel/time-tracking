@@ -31,7 +31,7 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         self::assertTrue($entry->isRunning());
 
         self::mockTime('2026-11-05 12:30:00');
-        $stopped = $this->service->stop($this->user);
+        [$stopped] = $this->service->stop($this->user);
 
         self::assertSame($entry->getId(), $stopped->getId());
         self::assertSame('2026-11-05 12:30:00', $stopped->getStoppedAt()->format('Y-m-d H:i:s'));
@@ -128,6 +128,31 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         self::assertSame($timer, $entries[0]);
         self::assertNotNull($entries[2]->getId());
         self::assertCount(5, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $this->user]));
+    }
+
+    public function testStopNowSplitsTheTimerAroundEntriesRecordedMeanwhile(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 09:00', '2026-11-05 09:30');
+
+        $entries = $this->service->stop($this->user);
+
+        self::assertSame(
+            ['08:00-09:00', '09:30-10:00'],
+            array_map(static fn(TimeEntry $e) => $e->getStartedAt()->format('H:i') . '-' . $e->getStoppedAt()->format('H:i'), $entries),
+        );
+        self::assertSame($timer, $entries[0]);
+    }
+
+    public function testStopNowStillStopsWhenOtherEntriesCoverThePeriod(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 09:00', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 08:00', '2026-11-05 10:00');
+
+        [$stopped] = $this->service->stop($this->user);
+
+        self::assertSame($timer, $stopped);
+        self::assertSame('2026-11-05 10:00', $stopped->getStoppedAt()->format('Y-m-d H:i'));
     }
 
     public function testStopEarlierRejectsAPeriodCoveredByOtherEntries(): void

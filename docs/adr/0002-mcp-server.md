@@ -45,7 +45,7 @@ local `YYYY-MM-DD HH:MM` times; `get_status` tells the model the current date, t
 `TimeEntryService::stopEarlier()` stops the timer in the past ("I left at 17:15"). Earlier times change recorded time,
 so the edit locks apply to regular users, exactly like editing an entry; they are checked before anything changes. If
 entries were recorded inside the timer's period (e.g. a meeting entered in advance), `stopEarlier()` splits the timer
-around them, so no worked time is lost (`stop_timer` reports `split` and all parts). A bare stop time means the start
+around them, so no worked time is lost (`stop_timer` reports `split` and all parts); stopping now splits the same way. A bare stop time means the start
 day of the timer, or the next day if that would be before the start (night shift). A time from the last three minutes
 counts as "now": `get_status` reports minutes, and the model needs a moment before it calls the next tool. The REST API
 v1 timer endpoints do not offer the earlier time yet; adding an optional field there would be a non-breaking follow-up.
@@ -97,12 +97,19 @@ Security properties:
 - Refresh tokens rotate on every use and expire after 90 days without use. A token names its family (the grant) and
   generation and is signed with `APP_SECRET`: `ttr_<family>.<generation>.<HMAC-SHA256>`. The database stores only
   family and generation — nothing that works as a token without the secret. A parallel refresh with the previous
-  generation within 60 seconds receives the *current* token again instead of forking the rotation; a token of any
+  generation within 10 seconds receives the *current* token again instead of forking the rotation; a token of any
   older generation means reuse (possibly theft), and the connection is revoked (OAuth 2.1 §4.3.1). Because the token
   carries its generation, reuse is detected however many rotations happened in between.
+  *Accepted risk:* within those 10 seconds after a rotation, someone holding the previous token also receives the
+  current one, and the reuse goes unnoticed. The window only opens when the legitimate client has just refreshed,
+  and without it parallel refreshes of one client (several tool calls after the access token expired) would revoke
+  the connection. A narrower `scope` on refresh is ignored; the response states the actual scope (RFC 6749 §3.3).
 - Redirect URIs: https, http on loopback addresses (port may vary, RFC 8252) or private-use schemes of apps; exact
   match otherwise. Schemes a browser executes and OS handlers that fetch or run what follows (`ms-*`, `search-ms`,
-  `smb`, …) are rejected. Because registration is open, no authorization error is redirected to the client (that
+  `smb`, …) are rejected. The shown host must be the one a browser uses: URIs are printable ASCII without backslashes
+  (browsers read `https://evil.com\.claude.ai` as host `evil.com`; IDN homoglyphs would look like claude.ai), and
+  https hosts are DNS names (punycode for IDNs) or IP literals. The rules are re-checked on every authorization, so
+  clients registered under older rules cannot use rejected URIs. Because registration is open, no authorization error is redirected to the client (that
   would make the server an open redirector, RFC 9700 §4.11.2); only the user's decision on the consent page redirects.
 - The consent page shows the (unverified, self-declared) client name and where the code is sent — the host for https,
   otherwise always with its scheme, so `evil://claude.ai/cb` does not look like claude.ai — and cannot be framed
@@ -157,6 +164,10 @@ has to be switched on deliberately.
 - MCP sessions are stored as files in `var/data/mcp-sessions` (outside the cache and in the Docker data volume, so
   deployments do not end them). Several app servers behind a load balancer would need a shared session store (bundle
   option `session.store: cache`).
+- MCP sessions are not bound to a user. They hold only protocol state (client info, capabilities, protocol version,
+  log level); every request authenticates with its own bearer token, and the tools read the user from that. Session
+  ids are random UUIDs. Once a tool uses server-to-client requests (sampling, elicitation) or subscriptions, whose
+  answers are stored in the session, sessions must be bound to the user who opened them.
 - Registration is open by design (RFC 7591, required by claude.ai). It is rate-limited per IP, and abandoned
   registrations are cleaned up after 7 days.
 - The issuer is the app's root URL. Running the app under a path prefix (`X-Forwarded-Prefix`) is not supported for

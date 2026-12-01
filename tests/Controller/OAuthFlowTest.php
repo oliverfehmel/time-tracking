@@ -6,6 +6,7 @@ use App\Entity\ExternalAccess;
 use App\Entity\OAuthGrant;
 use App\Entity\User;
 use App\Tests\Support\FunctionalTestCase;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * The OAuth flow an MCP client such as claude.ai goes through: discovery, dynamic client registration, login and
@@ -36,6 +37,28 @@ final class OAuthFlowTest extends FunctionalTestCase
 
         $this->register();
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testRegistrationIsRateLimitedPerAddress(): void
+    {
+        $ip = '192.0.2.' . random_int(1, 254);
+        /** @var RateLimiterFactoryInterface $factory */
+        $factory = self::getContainer()->get('limiter.oauth_register');
+        $limiter = $factory->create($ip);
+        $limiter->reset();
+        $limiter->consume($limiter->consume(0)->getRemainingTokens());
+
+        try {
+            $this->client->request('POST', '/oauth/register', [], [], ['CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => $ip], json_encode([
+                'redirect_uris' => [self::REDIRECT], 'token_endpoint_auth_method' => 'none',
+            ], JSON_THROW_ON_ERROR));
+
+            self::assertResponseStatusCodeSame(429);
+            self::assertSame('temporarily_unavailable', $this->json()['error']);
+            self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+        } finally {
+            $limiter->reset();
+        }
     }
 
     public function testDiscoveryDocuments(): void

@@ -190,6 +190,65 @@ final class TimeToolsTest extends McpTestCase
         self::assertStringContainsString('timer_already_running', $this->toolError('start_timer'));
     }
 
+    public function testStopNowSplitsTheTimerAroundAnEntryRecordedMeanwhile(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($me, '2026-11-05 12:00', '2026-11-05 13:00');
+        $this->actAs($me);
+
+        $result = $this->callTool('stop_timer');
+
+        self::assertTrue($result['split']);
+        self::assertSame(['2026-11-05 12:00', '2026-11-05 18:00'], array_column($result['entries'], 'end'));
+        self::assertSame('10:00', $result['todayWorked'], 'the meeting is not counted twice');
+    }
+
+    public function testUsersWhoMayChangePastTimesGetTheStatedStopTime(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => true]);
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->actAs($me);
+
+        self::assertSame('2026-11-05 17:58', $this->callTool('stop_timer', ['endTime' => '17:58'])['stopped']['end']);
+    }
+
+    public function testBareStartTimeInTheFutureMeansYesterday(): void
+    {
+        self::mockTime('2026-11-05 00:10:00');
+        $this->actAs($this->factory->user());
+
+        self::assertSame('2026-11-04 23:30', $this->callTool('start_timer', ['startTime' => '23:30'])['timer']['startedAt']);
+    }
+
+    public function testBareEndBeforeStartMeansANightShiftOnTheNextDay(): void
+    {
+        $me = $this->factory->user();
+        $this->actAs($me);
+
+        $created = $this->callTool('create_time_entry', ['date' => '2026-11-03', 'start' => '22:00', 'end' => '06:00']);
+        self::assertSame('2026-11-04 06:00', $created['entry']['end']);
+
+        $updated = $this->callTool('update_time_entry', ['id' => $created['entry']['id'], 'end' => '05:30']);
+        self::assertSame('2026-11-04 05:30', $updated['entry']['end']);
+
+        // More than 12 hours is a typo, not a shift
+        self::assertStringContainsString('Ende', $this->toolError('create_time_entry', ['date' => '2026-11-02', 'start' => '12:00', 'end' => '10:00']));
+    }
+
+    public function testDefaultWorkLocationOnlyAppliesToDaysWithEntries(): void
+    {
+        $this->actAs($this->factory->user()); // the migrations seed a default location type
+
+        self::assertNull($this->callTool('get_status')['today']['workLocation']);
+
+        $this->callTool('start_timer');
+        $today = $this->callTool('get_status')['today'];
+        self::assertNotNull($today['workLocation']);
+        self::assertTrue($today['workLocationIsDefault']);
+    }
+
     public function testTimeEntryLifecycle(): void
     {
         $me = $this->factory->user();
@@ -203,6 +262,7 @@ final class TimeToolsTest extends McpTestCase
 
         $list = $this->callTool('list_time_entries', ['from' => '2026-11-04']);
         self::assertCount(2, $list['entries']);
+        self::assertFalse($list['truncated']);
 
         $updated = $this->callTool('update_time_entry', ['id' => $created['entry']['id'], 'end' => '16:00']);
         self::assertSame('2026-11-04 16:00', $updated['entry']['end']);

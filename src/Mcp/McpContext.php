@@ -7,6 +7,7 @@ use App\Repository\UserRepository;
 use App\Security\BearerCredential;
 use App\Security\Voter\DataAccessVoter;
 use App\Service\DomainRuleViolation;
+use App\Service\TimeEditPolicy;
 use App\Service\TimeTrackingCalculator;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -35,13 +36,14 @@ final readonly class McpContext
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private TimeTrackingCalculator $calc,
+        private TimeEditPolicy $editPolicy,
     ) {}
 
     public function user(): User
     {
         $user = $this->security->getUser();
         if (!$user instanceof User) {
-            throw new ToolCallException('Not authenticated.');
+            throw new ToolCallException($this->trans('mcp.error.not_authenticated'));
         }
 
         return $user;
@@ -185,9 +187,10 @@ final readonly class McpContext
     private const int NOW_TOLERANCE_FUTURE_SECONDS = 60;
 
     /**
-     * Times from the last three minutes (or less than a minute ahead) mean "now": models often send the current HH:MM
-     * they got from get_status a little earlier, which must neither count as a change of past times nor fail as "in the
-     * future".
+     * Times less than a minute ahead mean "now" — they must not fail as "in the future". For callers who may not change
+     * past times, times from the last three minutes mean "now", too: models often send the current HH:MM they got from
+     * get_status a little earlier, which must not be refused as a change of past times. Everybody else gets the time
+     * they asked for.
      */
     public function earlierTimeOrNull(?DateTimeImmutable $at): ?DateTimeImmutable
     {
@@ -196,8 +199,19 @@ final readonly class McpContext
         }
 
         $secondsAgo = $this->now()->getTimestamp() - $at->getTimestamp();
+        if ($secondsAgo <= 0) {
+            return $secondsAgo > -self::NOW_TOLERANCE_FUTURE_SECONDS ? null : $at;
+        }
 
-        return $secondsAgo < self::NOW_TOLERANCE_PAST_SECONDS && $secondsAgo > -self::NOW_TOLERANCE_FUTURE_SECONDS ? null : $at;
+        return $secondsAgo < self::NOW_TOLERANCE_PAST_SECONDS && !$this->canChangePastTimes() ? null : $at;
+    }
+
+    /**
+     * Whether the caller may change past times (admins always, regular users while the settings allow it).
+     */
+    public function canChangePastTimes(): bool
+    {
+        return !$this->enforceLocks() || $this->editPolicy->isEditingAllowed();
     }
 
     /**

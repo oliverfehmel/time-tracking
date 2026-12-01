@@ -73,14 +73,24 @@ final class McpContextTest extends DatabaseTestCase
         $this->context->parseDate('2026-13-01');
     }
 
-    public function testTimesFromTheLastThreeMinutesMeanNow(): void
+    public function testTimesFromTheLastThreeMinutesMeanNowForUsersWhoMayNotChangePastTimes(): void
     {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
         self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:00:00')));
         self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:57:01')));
         self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:00:45')));
         self::assertNotNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:57:00')));
         self::assertNotNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:01:00')));
         self::assertNull($this->context->earlierTimeOrNull(null));
+    }
+
+    public function testUsersWhoMayChangePastTimesGetTheStatedTime(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => true]);
+
+        self::assertNotNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:58:00')));
+        self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:00:00')));
+        self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:00:45')), 'slightly ahead still means now');
     }
 
     public function testIsBareTime(): void

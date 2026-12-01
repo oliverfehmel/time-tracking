@@ -697,6 +697,7 @@ api_guide:
 
 mcp:
   error:
+    not_authenticated: Nicht angemeldet.
     read_only: Diese Verbindung darf nur lesen. Erlaube Änderungen, indem du die App neu verbindest, oder nutze ein Token mit Schreibrecht.
     admin_only: Nur Admins dürfen das.
     foreign_user: Nur Admins dürfen auf Daten anderer Benutzer zugreifen.

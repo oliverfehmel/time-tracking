@@ -54,8 +54,9 @@ final readonly class TimerTools
         $today    = $now->setTime(0, 0);
         $tomorrow = $today->modify('+1 day');
 
-        $todayNet = $this->calc->applyDailyBreakRuleSeconds(
-            $this->calc->workedSecondsInRange($this->entryRepo->findForUserBetween($user, $today, $tomorrow), $today, $tomorrow, $now),
+        $todayEntries = $this->entryRepo->findForUserBetween($user, $today, $tomorrow);
+        $todayNet     = $this->calc->applyDailyBreakRuleSeconds(
+            $this->calc->workedSecondsInRange($todayEntries, $today, $tomorrow, $now),
             $settings,
         );
 
@@ -80,13 +81,15 @@ final readonly class TimerTools
             'permissions' => [
                 'write' => $this->canWrite(),
                 // Regular users may only change past times (entries, earlier start/stop) while this is allowed
-                'changePastTimes' => $this->context->isAdmin() || $this->editPolicy->isEditingAllowed(),
+                'changePastTimes' => $this->context->canChangePastTimes(),
             ],
             'timer'    => $this->timer($running, $now),
             'today'    => [
                 'date'         => $today->format('Y-m-d'),
                 'worked'       => $this->context->duration($todayNet),
-                'workLocation' => $location?->getLocationType()->getName() ?? $this->locationTypeRepo->findDefault()?->getName(),
+                // Like the year report: the default location only applies to days with time entries
+                'workLocation' => $location?->getLocationType()->getName()
+                    ?? ($todayEntries !== [] ? $this->locationTypeRepo->findDefault()?->getName() : null),
                 'workLocationIsDefault' => $location === null,
             ],
             'week'     => $period($weekStart, $weekStart->modify('+7 days')),
@@ -102,18 +105,19 @@ final readonly class TimerTools
         name: 'start_timer',
         title: 'Start timer',
         description: 'Starts the timer now, or at an earlier time today/on a given day when the user forgot to clock in '
-            . '("I started at 8:00"). Optionally sets today\'s work location at the same time. Fails if a timer is already running.',
+            . '("I started at 8:00"). A bare time that would lie in the future means yesterday (shortly after midnight). '
+            . 'Optionally sets today\'s work location at the same time. Fails if a timer is already running.',
         annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
     )]
     public function start(
-        #[Schema(description: 'Earlier start: "HH:MM" (today) or "YYYY-MM-DD HH:MM". Omit to start now. Earlier times count as a change of past times (see get_status permissions).')]
+        #[Schema(description: 'Earlier start: "HH:MM" (today, or yesterday if that would be in the future) or "YYYY-MM-DD HH:MM". Omit to start now. Earlier times count as a change of past times (see get_status permissions).')]
         ?string $startTime = null,
         #[Schema(description: 'Work location for today, by name, key or id (see list_work_location_types), e.g. "Home Office".')]
         ?string $workLocation = null,
     ): array {
         $this->context->assertCanWrite();
         $user = $this->context->user();
-        $at   = $startTime === null || trim($startTime) === '' ? null : $this->context->parseDateTime($startTime, $this->context->today());
+        $at   = $startTime === null || trim($startTime) === '' ? null : $this->startOfTimer($startTime);
         $at   = $this->context->earlierTimeOrNull($at);
 
         $hasLocation = $workLocation !== null && trim($workLocation) !== '';
@@ -163,7 +167,7 @@ final readonly class TimerTools
         }
 
         $entries = $this->context->run(fn() => $at === null
-            ? [$this->entryService->stop($user)]
+            ? $this->entryService->stop($user)
             : $this->entryService->stopEarlier($user, $at, $this->context->enforceLocks()));
 
         return [
@@ -189,6 +193,20 @@ final readonly class TimerTools
         }
 
         return $end;
+    }
+
+    /**
+     * A bare "HH:MM" means today — or yesterday if today's time would lie in the future ("I started at 23:30", said
+     * shortly after midnight). Times less than a minute ahead mean "now" and stay as they are.
+     */
+    private function startOfTimer(string $value): \DateTimeImmutable
+    {
+        $start = $this->context->parseDateTime($value, $this->context->today());
+        if (McpContext::isBareTime($value) && $start > $this->context->now() && $this->context->earlierTimeOrNull($start) !== null) {
+            return $start->modify('-1 day');
+        }
+
+        return $start;
     }
 
     /**

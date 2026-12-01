@@ -20,6 +20,8 @@ final readonly class TimeEntryTools
 {
     private const int MAX_DAYS    = 93;
     private const int MAX_ENTRIES = 500;
+    /** A bare end time before the start means the next day only up to this entry length */
+    private const int MAX_NIGHT_SHIFT_HOURS = 12;
 
     public function __construct(
         private McpContext $context,
@@ -53,7 +55,7 @@ final readonly class TimeEntryTools
         name: 'list_time_entries',
         title: 'List time entries',
         description: 'Time entries touching the days from…to (inclusive, at most 93 days), oldest first, with gross durations. '
-            . 'Defaults to today. Use get_time_report for net worked time after break deductions and balances.',
+            . 'Defaults to today. At most 500 entries (truncated = true if there are more; ask for a shorter period). Use get_time_report for net worked time after break deductions and balances.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function list(
@@ -77,15 +79,16 @@ final readonly class TimeEntryTools
             ->andWhere('t.startedAt < :to')->setParameter('to', $toDay->modify('+1 day'))
             ->orderBy('t.startedAt', SortDirection::Ascending)
             ->addOrderBy('t.id', SortDirection::Ascending)
-            ->setMaxResults(self::MAX_ENTRIES)
+            ->setMaxResults(self::MAX_ENTRIES + 1)
             ->getQuery()
             ->getResult();
 
         return [
-            'userId'  => $user->getId(),
-            'from'    => $fromDay->format('Y-m-d'),
-            'to'      => $toDay->format('Y-m-d'),
-            'entries' => array_map(fn(TimeEntry $e) => self::entry($e, $this->context), $entries),
+            'userId'    => $user->getId(),
+            'from'      => $fromDay->format('Y-m-d'),
+            'to'        => $toDay->format('Y-m-d'),
+            'entries'   => array_map(fn(TimeEntry $e) => self::entry($e, $this->context), array_slice($entries, 0, self::MAX_ENTRIES)),
+            'truncated' => count($entries) > self::MAX_ENTRIES,
         ];
     }
 
@@ -95,7 +98,8 @@ final readonly class TimeEntryTools
     #[McpTool(
         name: 'create_time_entry',
         title: 'Add a time entry',
-        description: 'Records a finished work period, e.g. "add 13:00–17:30 yesterday". Overlaps with existing entries are cut away '
+        description: 'Records a finished work period, e.g. "add 13:00–17:30 yesterday". A bare end time not after the start '
+            . 'means the next day if the entry stays within 12 hours (night shift "22:00–06:00"). Overlaps with existing entries are cut away '
             . '(adjusted = true); a period that is completely covered is rejected. Regular users can only change the current and '
             . 'previous month, and only while changing past times is allowed.',
         annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
@@ -103,7 +107,7 @@ final readonly class TimeEntryTools
     public function create(
         #[Schema(description: 'Start: "HH:MM" (on date) or "YYYY-MM-DD HH:MM"')]
         string $start,
-        #[Schema(description: 'End: "HH:MM" (on date) or "YYYY-MM-DD HH:MM"; must be after start')]
+        #[Schema(description: 'End: "HH:MM" (on date, or the next day for a night shift of up to 12 hours) or "YYYY-MM-DD HH:MM"; must be after start')]
         string $end,
         #[Schema(description: 'Day for bare times, "YYYY-MM-DD", "today" or "yesterday"; default today')]
         ?string $date = null,
@@ -116,8 +120,9 @@ final readonly class TimeEntryTools
 
         $entry = new TimeEntry();
         $entry->setUser($user);
-        $entry->setStartedAt($this->context->parseDateTime($start, $day));
-        $entry->setStoppedAt($this->context->parseDateTime($end, $day));
+        $startAt = $this->context->parseDateTime($start, $day);
+        $entry->setStartedAt($startAt);
+        $entry->setStoppedAt(self::endAfter($startAt, $end, $this->context->parseDateTime($end, $day)));
         $this->assertOrder($entry);
         $this->editPolicy->isEditingAllowed(); // loads the settings row before the entity is touched
 
@@ -132,9 +137,10 @@ final readonly class TimeEntryTools
     #[McpTool(
         name: 'update_time_entry',
         title: 'Change a time entry',
-        description: 'Changes start and/or end of a finished entry (ids from list_time_entries). Bare times refer to the entry\'s day. '
-            . 'Same rules as create_time_entry. A running timer can only be stopped with stop_timer.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        description: 'Changes start and/or end of a finished entry (ids from list_time_entries). Bare times refer to the entry\'s day; '
+            . 'a bare end time not after the start means the next day (night shift of up to 12 hours). Same rules as create_time_entry. A running timer can only '
+            . 'be stopped with stop_timer.',
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function update(
         int $id,
@@ -152,7 +158,7 @@ final readonly class TimeEntryTools
         $day           = $entry->getStartedAt()->setTime(0, 0);
         $originalStart = $entry->getStartedAt();
         $newStart      = $start === null || trim($start) === '' ? $entry->getStartedAt() : $this->context->parseDateTime($start, $day);
-        $newEnd        = $end === null || trim($end) === '' ? $entry->getStoppedAt() : $this->context->parseDateTime($end, $day);
+        $newEnd        = $end === null || trim($end) === '' ? $entry->getStoppedAt() : self::endAfter($newStart, $end, $this->context->parseDateTime($end, $day));
         $this->editPolicy->isEditingAllowed();
 
         if ($newEnd !== null && $newEnd <= $newStart) {
@@ -185,6 +191,21 @@ final readonly class TimeEntryTools
         $this->context->run(fn() => $this->service->delete($entry, $this->context->enforceLocks()));
 
         return ['deleted' => $deleted];
+    }
+
+    /**
+     * A bare end time that is not after the start means the next day if that makes a plausible shift (night shift
+     * "22:00–06:00"); otherwise it stays as it is and fails as "end before start" — a typo must not become a 22-hour entry.
+     */
+    private static function endAfter(\DateTimeImmutable $start, string $input, \DateTimeImmutable $end): \DateTimeImmutable
+    {
+        if (!McpContext::isBareTime($input) || $end > $start) {
+            return $end;
+        }
+
+        $nextDay = $end->modify('+1 day');
+
+        return $nextDay->getTimestamp() - $start->getTimestamp() <= self::MAX_NIGHT_SHIFT_HOURS * 3600 ? $nextDay : $end;
     }
 
     private function assertOrder(TimeEntry $entry): void
