@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\WorkLocationType;
+use App\Tests\Support\FunctionalTestCase;
+
+final class WorkLocationTypeAdminControllerTest extends FunctionalTestCase
+{
+    public function testIndexListsTypes(): void
+    {
+        $type = $this->factory->workLocationType(icon: 'fa-solid fa-house');
+        $this->loginAs($this->factory->admin());
+
+        $this->client->request('GET', '/admin/work-location-types');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('table', $type->getName());
+    }
+
+    public function testCreateTypeWithIcon(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/work-location-types/new');
+        $form    = $crawler->filter('form[name="work_location_type"]')->form([
+            'work_location_type[name]'    => 'Customer site',
+            'work_location_type[keyName]' => 'customer',
+            'work_location_type[icon]'    => 'fa-solid fa-handshake',
+        ]);
+        self::assertTrue($form['work_location_type[isActive]']->hasValue(), 'New types start active');
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/admin/work-location-types');
+        $this->assertFlash('success', 'flash.work_location_type_saved');
+        $type = $this->em->getRepository(WorkLocationType::class)->findOneBy(['keyName' => 'customer']);
+        self::assertSame('Customer site', $type->getName());
+        self::assertSame('fa-solid fa-handshake', $type->getIcon());
+        self::assertTrue($type->isActive());
+        self::assertFalse($type->isDefault());
+    }
+
+    public function testMarkingATypeAsDefaultUnmarksThePreviousDefault(): void
+    {
+        $office = $this->factory->workLocationType(default: true);
+        $home   = $this->factory->workLocationType();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/work-location-types/' . $home->getId() . '/edit');
+        $form    = $crawler->filter('form[name="work_location_type"]')->form();
+        $form['work_location_type[isDefault]']->tick();
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/admin/work-location-types');
+        self::assertTrue($this->reload($home)->isDefault());
+        self::assertFalse($this->reload($office)->isDefault());
+        self::assertCount(1, $this->em->getRepository(WorkLocationType::class)->findBy(['isDefault' => true]));
+    }
+
+    public function testSavingTheDefaultTypeKeepsIt(): void
+    {
+        $office = $this->factory->workLocationType(default: true);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/work-location-types/' . $office->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="work_location_type"]')->form(['work_location_type[name]' => 'Head office']));
+
+        self::assertResponseRedirects('/admin/work-location-types');
+        $office = $this->reload($office);
+        self::assertSame('Head office', $office->getName());
+        self::assertTrue($office->isDefault());
+    }
+
+    public function testDeactivateTypeAndClearIcon(): void
+    {
+        $type = $this->factory->workLocationType(icon: 'fa-solid fa-plane');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/work-location-types/' . $type->getId() . '/edit');
+        $form    = $crawler->filter('form[name="work_location_type"]')->form(['work_location_type[icon]' => '']);
+        $form['work_location_type[isActive]']->untick();
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/admin/work-location-types');
+        $type = $this->reload($type);
+        self::assertFalse($type->isActive());
+        self::assertNull($type->getIcon());
+    }
+}

@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\ExternalAccess;
+use App\Entity\Settings;
+use App\Repository\SettingsRepository;
+use App\Service\BrandingManager;
+use App\Tests\Support\FunctionalTestCase;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\String\Slugger\SluggerInterface;
+
+final class SettingsControllerTest extends FunctionalTestCase
+{
+    private ?string $projectDir = null;
+
+    protected function tearDown(): void
+    {
+        if ($this->projectDir !== null) {
+            (new Filesystem())->remove($this->projectDir);
+        }
+
+        parent::tearDown();
+    }
+
+    public function testSaveAllSettings(): void
+    {
+        $this->factory->settings([
+            'autoPauseAfterSixHours'             => 30,
+            'autoPauseAfterNineHours'            => 45,
+            'usersAreAllowedToChangeTimeEntries' => false,
+            'halfDaysEnabled'                    => false,
+            'apiAccess'                          => ExternalAccess::Everyone,
+            'mcpAccess'                          => ExternalAccess::Disabled,
+        ]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $form    = $crawler->filter('form[name="settings"]')->form([
+            'settings[autoPauseAfterSixHours]'  => '20',
+            'settings[autoPauseAfterNineHours]' => '50',
+            'settings[apiAccess]'               => ExternalAccess::Admins->value,
+            'settings[mcpAccess]'               => ExternalAccess::Everyone->value,
+        ]);
+        $form['settings[usersAreAllowedToChangeTimeEntries]']->tick();
+        $form['settings[halfDaysEnabled]']->tick();
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/settings');
+        $settings = $this->storedSettings();
+        self::assertSame(20, $settings->getAutoPauseAfterSixHours());
+        self::assertSame(50, $settings->getAutoPauseAfterNineHours());
+        self::assertTrue($settings->isUsersAreAllowedToChangeTimeEntries());
+        self::assertTrue($settings->isHalfDaysEnabled());
+        self::assertSame(ExternalAccess::Admins, $settings->getApiAccess());
+        self::assertSame(ExternalAccess::Everyone, $settings->getMcpAccess());
+        self::assertNull($settings->getLogoFilename());
+    }
+
+    public function testPauseMinutesMustNotBeNegative(): void
+    {
+        $this->factory->settings(['autoPauseAfterSixHours' => 30]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $this->client->submit($crawler->filter('form[name="settings"]')->form(['settings[autoPauseAfterSixHours]' => '-5']));
+
+        self::assertSelectorExists('#settings_autoPauseAfterSixHours.is-invalid');
+        self::assertSame(30, $this->storedSettings()->getAutoPauseAfterSixHours());
+    }
+
+    public function testUploadSvgLogo(): void
+    {
+        $this->useTemporaryBrandingDirectory();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $form    = $crawler->filter('form[name="settings"]')->form();
+        $form['settings[logoFile]']->upload($this->file('company.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><rect width="10" height="10"/></svg>'));
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/settings');
+        $settings = $this->storedSettings();
+        self::assertMatchesRegularExpression('/^logo-company-[0-9a-f]+\.svg$/', (string) $settings->getLogoFilename());
+        self::assertNotNull($settings->getFaviconVersion());
+        $stored = (string) file_get_contents($this->projectDir . '/public/uploads/branding/' . $settings->getLogoFilename());
+        self::assertStringContainsString('<rect', $stored);
+        self::assertStringNotContainsString('<script', $stored);
+        self::assertFileExists($this->projectDir . '/public/favicon/favicon.svg');
+    }
+
+    public function testLogoMustBeAnImage(): void
+    {
+        $this->useTemporaryBrandingDirectory();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $form    = $crawler->filter('form[name="settings"]')->form();
+        $form['settings[logoFile]']->upload($this->file('notes.txt', 'just text'));
+        $this->client->submit($form);
+
+        self::assertSelectorExists('#settings_logoFile.is-invalid');
+        self::assertNull($this->storedSettings()->getLogoFilename());
+        self::assertDirectoryDoesNotExist($this->projectDir . '/public/uploads/branding');
+    }
+
+    /**
+     * The settings as stored in the database (the request's entity manager may still hold unsaved form values).
+     */
+    private function storedSettings(): Settings
+    {
+        static::getContainer()->get(EntityManagerInterface::class)->clear();
+
+        return static::getContainer()->get(SettingsRepository::class)->getOrCreate();
+    }
+
+    /**
+     * Lets uploads land in a temporary project directory instead of the real public/ folder. The kernel must not
+     * reboot between requests, otherwise the replaced service is gone.
+     */
+    private function useTemporaryBrandingDirectory(): void
+    {
+        $this->projectDir = sys_get_temp_dir() . '/tt-branding-' . bin2hex(random_bytes(4));
+        $this->client->disableReboot();
+        $container = static::getContainer();
+        $container->set(BrandingManager::class, new BrandingManager($this->projectDir, $container->get(SluggerInterface::class)));
+    }
+
+    private function file(string $name, string $content): string
+    {
+        $dir = $this->projectDir . '/upload';
+        (new Filesystem())->dumpFile($dir . '/' . $name, $content);
+
+        return $dir . '/' . $name;
+    }
+}
