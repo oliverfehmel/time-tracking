@@ -113,18 +113,45 @@ final class TimeToolsTest extends McpTestCase
         self::assertTrue($this->callTool('start_timer', ['startTime' => '18:00'])['timer']['running']);
     }
 
-    public function testStopReportsWhenTheTimerWasShortened(): void
+    public function testStopSplitsTheTimerAroundAnEntryRecordedMeanwhile(): void
     {
         $me = $this->factory->user();
         $this->factory->timeEntry($me, '2026-11-05 08:00', null);
         $this->factory->timeEntry($me, '2026-11-05 12:00', '2026-11-05 13:00');
         $this->actAs($me);
 
-        $result = $this->callTool('stop_timer', ['endTime' => '17:00']);
+        $result = $this->callTool('stop_timer', ['endTime' => '17:15']);
 
-        self::assertTrue($result['adjusted']);
-        self::assertSame('2026-11-05 12:00', $result['stopped']['end']);
-        self::assertFalse($this->callTool('get_status')['timer']['running']);
+        self::assertTrue($result['split']);
+        self::assertSame(['2026-11-05 08:00', '2026-11-05 13:00'], array_column($result['entries'], 'start'));
+        self::assertSame(['2026-11-05 12:00', '2026-11-05 17:15'], array_column($result['entries'], 'end'));
+        // 4:00 + 1:00 meeting + 4:15, nothing lost
+        self::assertSame('9:15', $result['todayWorked']);
+    }
+
+    public function testTheCurrentTimeFromAnEarlierStatusStillMeansNow(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->actAs($me);
+
+        // get_status said 18:00 a little earlier (minute precision + round trip)
+        self::mockTime('2026-11-05 18:02:30');
+        self::assertSame('2026-11-05 18:02', $this->callTool('stop_timer', ['endTime' => '18:00'])['stopped']['end']);
+    }
+
+    public function testNightShiftIsStoppedOnTheNextMorning(): void
+    {
+        self::mockTime('2026-11-05 06:30:00');
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-04 22:00', null);
+        $this->actAs($me);
+
+        $result = $this->callTool('stop_timer', ['endTime' => '06:00']);
+
+        self::assertSame('2026-11-05 06:00', $result['stopped']['end']);
+        self::assertSame('8:00', $result['stopped']['duration']);
     }
 
     public function testUnknownWorkLocationDoesNotStartTheTimer(): void

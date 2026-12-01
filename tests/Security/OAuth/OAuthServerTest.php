@@ -83,6 +83,39 @@ final class OAuthServerTest extends DatabaseTestCase
         self::assertNull($this->server->findValidAccessToken($second['access_token']));
     }
 
+    public function testReuseOfARefreshTokenSeveralGenerationsOldRevokesTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $stolen = $this->exchange($client, $code);
+
+        // The thief rotates twice, so the stolen token is neither the current nor the previous one
+        $second = $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]);
+        self::mockTime('2026-11-05 10:00:10');
+        $third = $this->server->refresh($client, ['refresh_token' => $second['refresh_token']]);
+
+        self::mockTime('2026-11-05 11:00:00');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]))->error);
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $third['refresh_token']]))->error, 'the thief lost access, too');
+        self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]));
+    }
+
+    public function testRefreshTokensAreSignedAndCarryNoSecretInTheDatabase(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+        self::assertMatchesRegularExpression('/^ttr_[0-9a-f]{32}\.1\.[0-9a-f]{64}$/', $tokens['refresh_token']);
+
+        [$family, , $signature] = explode('.', substr($tokens['refresh_token'], 4));
+        $grant = $this->em->getRepository(OAuthGrant::class)->findOneBy([]);
+        self::assertSame($family, $grant->getRefreshTokenFamily());
+
+        // A forged generation or signature is not accepted and does not count as reuse
+        foreach (['ttr_' . $family . '.2.' . $signature, 'ttr_' . $family . '.1.' . str_repeat('0', 64), 'ttr_garbage'] as $forged) {
+            self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $forged]))->error);
+        }
+        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token']]));
+    }
+
     public function testAuthorizationCodeIsClaimedOnlyOnce(): void
     {
         [$client, $code] = $this->authorize();
@@ -119,6 +152,7 @@ final class OAuthServerTest extends DatabaseTestCase
         $response = $this->server->register(['redirect_uris' => ['https://example.org/cb']]);
 
         self::assertSame('client_secret_basic', $response['token_endpoint_auth_method']);
+        self::assertSame(['authorization_code', 'refresh_token'], $response['grant_types'], 'refresh tokens are always issued');
         self::assertStringStartsWith('tts_', $response['client_secret']);
         self::assertSame('', $response['client_name']);
         self::assertSame('invalid_client_metadata', $this->catchError(fn() => $this->server->register(['redirect_uris' => ['https://example.org/cb'], 'grant_types' => ['client_credentials']]))->error);

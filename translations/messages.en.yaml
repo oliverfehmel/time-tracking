@@ -561,6 +561,7 @@ oauth:
     invalid_request: The app's request is invalid. Restart the connection in the app.
     mcp_disabled: Your organisation has disabled connecting AI assistants for you.
     impersonation: While you are logged in as another user, you cannot connect apps.
+    technical_details: "Technical details (for the app's developers):"
   connections:
     title: Connected apps
     subtitle: AI assistants such as Claude that may access your time tracking via MCP.

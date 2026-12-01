@@ -73,12 +73,20 @@ final class McpContextTest extends DatabaseTestCase
         $this->context->parseDate('2026-13-01');
     }
 
-    public function testTimesWithinAMinuteOfNowMeanNow(): void
+    public function testTimesFromTheLastThreeMinutesMeanNow(): void
     {
         self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:00:00')));
-        self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:59:30')));
+        self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:57:01')));
         self::assertNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:00:45')));
-        self::assertNotNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:58:59')));
+        self::assertNotNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 17:57:00')));
+        self::assertNotNull($this->context->earlierTimeOrNull(new DateTimeImmutable('2026-11-05 18:01:00')));
         self::assertNull($this->context->earlierTimeOrNull(null));
+    }
+
+    public function testIsBareTime(): void
+    {
+        self::assertTrue(McpContext::isBareTime('6:00'));
+        self::assertTrue(McpContext::isBareTime(' 17.15 '));
+        self::assertFalse(McpContext::isBareTime('2026-11-05 06:00'));
     }
 }

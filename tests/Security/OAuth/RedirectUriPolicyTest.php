@@ -22,6 +22,9 @@ final class RedirectUriPolicyTest extends TestCase
         yield 'fragment' => ['https://claude.ai/cb#x', false];
         yield 'credentials' => ['https://user:pw@claude.ai/cb', false];
         yield 'javascript' => ['javascript:alert(1)', false];
+        yield 'office handler' => ['ms-excel:ofv|u|https://evil.example/c', false];
+        yield 'windows search' => ['search-ms:query=x&crumb=location:\\\\evil.example\\share', false];
+        yield 'smb share' => ['smb://evil.example/share', false];
         yield 'data' => ['data:text/html,hi', false];
         yield 'file' => ['file:///etc/passwd', false];
         yield 'no scheme' => ['/relative/cb', false];

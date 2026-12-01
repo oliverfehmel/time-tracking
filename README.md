@@ -148,9 +148,11 @@ absences, quotas and holidays; admins additionally users and absence approvals.
    `claude mcp add --transport http time-tracking https://your-host/mcp`.
 3. Connected apps are listed (and can be disconnected) under **Profile → API tokens**.
 
-The server must be reachable over HTTPS from the internet for claude.ai (behind a reverse proxy set
-`TRUSTED_PROXIES`). Authentication uses a built-in OAuth 2.1 authorization server; clients without OAuth can send a
-personal API token as `Authorization` header. Optional housekeeping for a daily cron job: `php bin/console
+The server must be reachable over HTTPS from the internet for claude.ai. Behind a reverse proxy set
+`TRUSTED_PROXIES` — otherwise links point to the wrong scheme and the rate limit for client registration counts every
+request for the proxy's address. Restricting the accepted host names with Symfony's `trusted_hosts` is recommended for
+public installations. Authentication uses a built-in OAuth 2.1 authorization server; clients without OAuth can send a
+personal API token as `Authorization` header. Changing `APP_SECRET` disconnects all connected apps. Optional housekeeping for a daily cron job: `php bin/console
 app:oauth:purge`. Design decisions: [`docs/adr/0002-mcp-server.md`](docs/adr/0002-mcp-server.md).
 
 ## Development

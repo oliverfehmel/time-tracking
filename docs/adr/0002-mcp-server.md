@@ -41,12 +41,14 @@ the timer was started, so a timer forgotten overnight stops on its start day) or
 `YYYY-MM-DD`/`today`/`yesterday`, locations and absence types by name, key or id. Output uses `H:MM` durations and
 local `YYYY-MM-DD HH:MM` times; `get_status` tells the model the current date, time zone and permissions.
 
-`TimeEntryService::start()`/`stop()` gained an optional point in time for this ("I started at 8:00", "I left at
-17:15"). Earlier times change recorded time, so the edit locks apply to regular users, exactly like editing an entry.
-A time within a minute of now counts as "now" (models repeat the current time from `get_status`). If entries were
-recorded inside the timer's period, an earlier stop keeps only the part before them and `stop_timer` reports
-`adjusted: true`. The REST API v1 timer endpoints do not offer the earlier time yet; adding an optional field there
-would be a non-breaking follow-up.
+`TimeEntryService::start()` gained an optional earlier point in time ("I started at 8:00"), and
+`TimeEntryService::stopEarlier()` stops the timer in the past ("I left at 17:15"). Earlier times change recorded time,
+so the edit locks apply to regular users, exactly like editing an entry; they are checked before anything changes. If
+entries were recorded inside the timer's period (e.g. a meeting entered in advance), `stopEarlier()` splits the timer
+around them, so no worked time is lost (`stop_timer` reports `split` and all parts). A bare stop time means the start
+day of the timer, or the next day if that would be before the start (night shift). A time from the last three minutes
+counts as "now": `get_status` reports minutes, and the model needs a moment before it calls the next tool. The REST API
+v1 timer endpoints do not offer the earlier time yet; adding an optional field there would be a non-breaking follow-up.
 
 ### 2. Tools
 
@@ -92,17 +94,24 @@ Security properties:
 - Codes live 5 minutes and are single-use (claimed with one conditional `UPDATE`, so parallel exchanges cannot both
   win); a replayed code revokes the connection created with it.
 - Access tokens are opaque, live 1 hour and are only accepted by `/mcp` (not by `/api/v1`).
-- Refresh tokens rotate on every use and expire after 90 days without use. Their plain value is an HMAC of a per-grant
-  salt and a generation counter under `APP_SECRET`, so only the hash is stored, yet a parallel refresh with the
-  previous token within 60 seconds receives the *current* token again instead of forking the rotation. The previous
-  token after that window means reuse (possibly theft): the connection is revoked (OAuth 2.1 §4.3.1).
-- Redirect URIs: https, http on loopback addresses (port may vary, RFC 8252) or private-use schemes; exact match
-  otherwise. Because registration is open, no authorization error is redirected to the client (that would make the
-  server an open redirector, RFC 9700 §4.11.2); only the user's decision on the consent page redirects.
-- The consent page shows the (unverified, self-declared) client name and where the code is sent, and cannot be framed
+- Refresh tokens rotate on every use and expire after 90 days without use. A token names its family (the grant) and
+  generation and is signed with `APP_SECRET`: `ttr_<family>.<generation>.<HMAC-SHA256>`. The database stores only
+  family and generation — nothing that works as a token without the secret. A parallel refresh with the previous
+  generation within 60 seconds receives the *current* token again instead of forking the rotation; a token of any
+  older generation means reuse (possibly theft), and the connection is revoked (OAuth 2.1 §4.3.1). Because the token
+  carries its generation, reuse is detected however many rotations happened in between.
+- Redirect URIs: https, http on loopback addresses (port may vary, RFC 8252) or private-use schemes of apps; exact
+  match otherwise. Schemes a browser executes and OS handlers that fetch or run what follows (`ms-*`, `search-ms`,
+  `smb`, …) are rejected. Because registration is open, no authorization error is redirected to the client (that
+  would make the server an open redirector, RFC 9700 §4.11.2); only the user's decision on the consent page redirects.
+- The consent page shows the (unverified, self-declared) client name and where the code is sent — the host for https,
+  otherwise always with its scheme, so `evil://claude.ai/cb` does not look like claude.ai — and cannot be framed
   (`X-Frame-Options: DENY`, `frame-ancestors 'none'`). The user can grant read-only access by unticking "Allow
   changes". Connecting while impersonating is forbidden, like creating API tokens.
-- Client registration is rate-limited per IP address (20 per hour, `config/packages/rate_limiter.yaml`).
+- Client registration is rate-limited per IP address (200 per hour, `config/packages/rate_limiter.yaml`). Hosted
+  clients such as claude.ai register from their own servers, so the users of an installation may share one address;
+  the limit only stops floods.
+- The registration response always reports both grant types, because refresh tokens are always issued.
 - Re-authorising the same client replaces the previous connection.
 - Every user sees and disconnects their connected apps under Profile → API tokens; admins on the user edit page.
 - Housekeeping is opportunistic (expired access tokens on refresh, abandoned registrations on registration) and
@@ -114,6 +123,15 @@ client; they answer with CORS headers for browser-based clients.
 
 DNS rebinding protection of the SDK is switched off (`allowed_hosts: false`): it protects unauthenticated local
 servers, while this endpoint is public under the app's host name and requires a bearer token on every request.
+
+The discovery documents are built from the request's host (behind trusted proxies). They are sent with
+`Cache-Control: private` and `Vary: Host`, so a shared cache cannot be poisoned with a forged `Host` header.
+Restricting the accepted host names (`framework.trusted_hosts`) is deployment configuration and not set by the app.
+
+`RoleAwareRegistry` decorates the SDK registry to hide the admin tools. It is not the SDK's `Registry` class, so the
+change events fired while the tools are registered on each request are not suppressed. That is harmless while the
+subscription bus stays at its default `none` (noted in `mcp.yaml`), and list change notifications would be wrong
+anyway, because the tool list differs per user.
 
 ### 4. Organisation settings: who may use the REST API and the MCP server
 
@@ -143,4 +161,5 @@ has to be switched on deliberately.
   registrations are cleaned up after 7 days.
 - The issuer is the app's root URL. Running the app under a path prefix (`X-Forwarded-Prefix`) is not supported for
   MCP: clients look for the metadata at `/.well-known/oauth-authorization-server/<prefix>` on the host.
-- Changing `APP_SECRET` does not invalidate connections, but a parallel refresh right after the change may fail once.
+- Refresh tokens are signed with `APP_SECRET`: changing it disconnects all MCP apps (users connect them again). Access
+  tokens stay valid until they expire.

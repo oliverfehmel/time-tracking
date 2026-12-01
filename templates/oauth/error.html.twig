@@ -10,7 +10,10 @@
                 <div class="alert alert-danger mb-0" data-testid="oauth-error">
                     {{ messageKey|trans }}
                     {% if detail %}
-                        <div class="small mt-2"><code>{{ detail }}</code></div>
+                        <div class="small mt-2">
+                            {{ 'oauth.error.technical_details'|trans }}
+                            <code>{{ detail }}</code>
+                        </div>
                     {% endif %}
                 </div>
             </div>

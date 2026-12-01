@@ -144,13 +144,13 @@ final readonly class TimerTools
         name: 'stop_timer',
         title: 'Stop timer',
         description: 'Stops the running timer now, or at an earlier time when the user forgot to stop it ("I left at 17:15"). '
-            . 'A bare time refers to the day the timer was started, so a timer forgotten overnight is stopped on its start day. '
-            . 'If other entries were recorded within the timer\'s period, the timer keeps only the part before them '
-            . '(adjusted = true) — tell the user and offer to add the rest with create_time_entry.',
+            . 'A bare time refers to the day the timer was started; if that would be before the start (night shift), the next '
+            . 'day is meant. If other entries were recorded within the timer\'s period, the timer is split around them, so no '
+            . 'time is lost (split = true, all parts in "entries").',
         annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
     )]
     public function stop(
-        #[Schema(description: 'Earlier end: "HH:MM" (on the start day of the timer) or "YYYY-MM-DD HH:MM". Omit to stop now. Earlier times count as a change of past times (see get_status permissions).')]
+        #[Schema(description: 'Earlier end: "HH:MM" (on the start day of the timer, or the next day for a night shift) or "YYYY-MM-DD HH:MM". Omit to stop now. Earlier times count as a change of past times (see get_status permissions).')]
         ?string $endTime = null,
     ): array {
         $this->context->assertCanWrite();
@@ -159,15 +159,36 @@ final readonly class TimerTools
         $at      = null;
 
         if ($running !== null && $endTime !== null && trim($endTime) !== '') {
-            $at = $this->context->earlierTimeOrNull($this->context->parseDateTime($endTime, $running->getStartedAt()->setTime(0, 0)));
+            $at = $this->context->earlierTimeOrNull($this->endOfRunningTimer($endTime, $running->getStartedAt()));
         }
-        $originalStart = $running?->getStartedAt();
-        $this->editPolicy->isEditingAllowed(); // loads the settings row before the entity is touched
 
-        $entry    = $this->context->run(fn() => $this->entryService->stop($user, $at, $this->context->enforceLocks()));
-        $adjusted = $at !== null && ($entry->getStoppedAt() != $at || $entry->getStartedAt() != $originalStart);
+        $entries = $this->context->run(fn() => $at === null
+            ? [$this->entryService->stop($user)]
+            : $this->entryService->stopEarlier($user, $at, $this->context->enforceLocks()));
 
-        return ['stopped' => TimeEntryTools::entry($entry, $this->context), 'adjusted' => $adjusted, 'todayWorked' => $this->status()['today']['worked']];
+        return [
+            'stopped'     => TimeEntryTools::entry($entries[0], $this->context),
+            'split'       => count($entries) > 1,
+            'entries'     => array_map(fn(TimeEntry $e) => TimeEntryTools::entry($e, $this->context), $entries),
+            'todayWorked' => $this->status()['today']['worked'],
+        ];
+    }
+
+    /**
+     * A bare "HH:MM" means the start day of the timer — or the next day if that would be before the start (a night
+     * shift stopped in the morning) and the next day is not in the future.
+     */
+    private function endOfRunningTimer(string $value, \DateTimeImmutable $start): \DateTimeImmutable
+    {
+        $end = $this->context->parseDateTime($value, $start->setTime(0, 0));
+        if (McpContext::isBareTime($value) && $end <= $start) {
+            $nextDay = $end->modify('+1 day');
+            if ($this->context->earlierTimeOrNull($nextDay) === null || $nextDay <= $this->context->now()) {
+                return $nextDay;
+            }
+        }
+
+        return $end;
     }
 
     /**

@@ -21,14 +21,13 @@ class OAuthGrantRepository extends ServiceEntityRepository
     }
 
     /**
-     * The grant whose current — or previous (grace period, checked by the caller) — refresh token has this hash.
+     * The grant a refresh token belongs to (the generation is checked by the caller).
      */
-    public function findOneByRefreshTokenHash(string $hash): ?OAuthGrant
+    public function findOneByRefreshTokenFamily(string $family): ?OAuthGrant
     {
         return $this->createQueryBuilder('g')
             ->addSelect('c', 'u')->join('g.client', 'c')->join('g.user', 'u')
-            ->andWhere('g.refreshTokenHash = :hash OR g.previousRefreshTokenHash = :hash')->setParameter('hash', $hash)
-            ->setMaxResults(1)
+            ->andWhere('g.refreshTokenFamily = :family')->setParameter('family', $family)
             ->getQuery()
             ->getOneOrNullResult();
     }

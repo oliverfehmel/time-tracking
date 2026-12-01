@@ -79,14 +79,23 @@ final class OAuthAuthorizeController extends AbstractController
     }
 
     /**
-     * Where the authorization code goes, as shown on the consent page: the host of a web redirect, the scheme of an app.
+     * Where the authorization code goes, as shown on the consent page: the host of an https redirect, otherwise always
+     * with its scheme — "evil://claude.ai/cb" must not look like claude.ai.
      */
     public static function describeRedirect(string $redirectUri): string
     {
         $parts = parse_url($redirectUri);
-        $host  = is_array($parts) ? ($parts['host'] ?? null) : null;
+        if (!is_array($parts) || !isset($parts['scheme'])) {
+            return $redirectUri;
+        }
 
-        return $host !== null && $host !== '' ? $host : (is_array($parts) ? ($parts['scheme'] ?? $redirectUri) . '://' : $redirectUri);
+        $scheme = strtolower($parts['scheme']);
+        $host   = (string) ($parts['host'] ?? '');
+        if ($scheme === 'https' && $host !== '') {
+            return $host;
+        }
+
+        return $host !== '' ? $scheme . '://' . $host . (isset($parts['port']) ? ':' . $parts['port'] : '') : $scheme . ':';
     }
 
     /**

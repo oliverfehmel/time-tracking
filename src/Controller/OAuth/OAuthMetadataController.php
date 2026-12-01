@@ -43,6 +43,7 @@ final class OAuthMetadataController extends AbstractController
             throw new NotFoundHttpException();
         }
 
-        return OAuthController::cors(new JsonResponse($document, headers: ['Cache-Control' => 'public, max-age=3600']));
+        // The URLs come from the request's host: no shared caching, so a forged Host header cannot poison a proxy cache
+        return OAuthController::cors(new JsonResponse($document, headers: ['Cache-Control' => 'private, max-age=3600', 'Vary' => 'Host']));
     }
 }

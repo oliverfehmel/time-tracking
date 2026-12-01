@@ -19,14 +19,34 @@ final class TimeEntryOverlapResolver
             return true;
         }
 
-        if ($end <= $start) {
+        $segments = $this->freeSegments($start, $end, $existingEntries, $now, $entry);
+        if ($segments === []) {
             return false;
+        }
+
+        [$resolvedStart, $resolvedEnd] = $segments[0];
+        $entry->setStartedAt($resolvedStart);
+        $entry->setStoppedAt($resolvedEnd);
+
+        return true;
+    }
+
+    /**
+     * The parts of [$start, $end) not covered by the existing entries (running ones count until $now), in order.
+     *
+     * @param TimeEntry[] $existingEntries
+     * @return list<array{0:DateTimeImmutable,1:DateTimeImmutable}>
+     */
+    public function freeSegments(DateTimeImmutable $start, DateTimeImmutable $end, array $existingEntries, DateTimeImmutable $now, ?TimeEntry $exclude = null): array
+    {
+        if ($end <= $start) {
+            return [];
         }
 
         $segments = [[$start, $end]];
 
         foreach ($existingEntries as $existing) {
-            if ($existing->getId() !== null && $existing->getId() === $entry->getId()) {
+            if ($exclude !== null && ($existing === $exclude || ($existing->getId() !== null && $existing->getId() === $exclude->getId()))) {
                 continue;
             }
 
@@ -38,20 +58,16 @@ final class TimeEntryOverlapResolver
 
             $segments = $this->subtractInterval($segments, $otherStart, $otherEnd);
             if ($segments === []) {
-                return false;
+                return [];
             }
         }
 
-        [$resolvedStart, $resolvedEnd] = $segments[0];
-        $entry->setStartedAt($resolvedStart);
-        $entry->setStoppedAt($resolvedEnd);
-
-        return true;
+        return $segments;
     }
 
     /**
      * @param array<int,array{0:DateTimeImmutable,1:DateTimeImmutable}> $segments
-     * @return array<int,array{0:DateTimeImmutable,1:DateTimeImmutable}>
+     * @return list<array{0:DateTimeImmutable,1:DateTimeImmutable}>
      */
     private function subtractInterval(array $segments, DateTimeImmutable $cutStart, DateTimeImmutable $cutEnd): array
     {

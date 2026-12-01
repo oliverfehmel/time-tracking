@@ -561,6 +561,7 @@ oauth:
     invalid_request: Die Anfrage der App ist ungültig. Starte die Verbindung in der App neu.
     mcp_disabled: Die Organisation hat die Verbindung von KI-Assistenten für dich deaktiviert.
     impersonation: Während du als anderer Benutzer angemeldet bist, kannst du keine Apps verbinden.
+    technical_details: "Technische Details (für die Entwickler der App):"
   connections:
     title: Verbundene Apps
     subtitle: KI-Assistenten wie Claude, die über MCP auf deine Zeiterfassung zugreifen dürfen.

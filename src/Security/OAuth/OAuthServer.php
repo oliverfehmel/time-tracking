@@ -124,7 +124,8 @@ final readonly class OAuthServer
             'client_id_issued_at'        => $now->getTimestamp(),
             'client_name'                => $client->getName(),
             'redirect_uris'              => $client->getRedirectUris(),
-            'grant_types'                => array_values(array_unique($grantTypes)),
+            // Refresh tokens are always issued and accepted, so the actual grant types are reported (RFC 7591 §3.2.1)
+            'grant_types'                => self::GRANT_TYPES,
             'response_types'             => ['code'],
             'token_endpoint_auth_method' => $authMethod,
             'scope'                      => implode(' ', OAuthScope::ALL),
@@ -302,28 +303,29 @@ final readonly class OAuthServer
                 user: $code->getUser(),
                 client: $client,
                 scope: $code->getScope(),
-                refreshTokenSalt: bin2hex(random_bytes(16)),
+                refreshTokenFamily: bin2hex(random_bytes(16)),
+                refreshTokenExpiresAt: $now->modify(sprintf('+%d days', self::REFRESH_TOKEN_TTL_DAYS)),
                 createdAt: $now,
             );
-            $refreshToken = $this->advanceRefreshToken($grant, $now, null);
             $grant->markUsed($now);
             $this->em->persist($grant);
 
             $code->markUsed($grant, $now);
             $client->markUsed($now);
 
-            return $this->issueAccessToken($grant, $refreshToken, $now);
+            return $this->issueAccessToken($grant, $this->refreshTokenOf($grant->getRefreshTokenFamily(), $grant->getRefreshTokenGeneration()), $now);
         });
     }
 
     /**
      * grant_type=refresh_token: rotates the refresh token and issues a new access token.
      *
-     * - The current token rotates to the next generation.
-     * - The previous token within the grace period (a parallel refresh of the same client) gets the current token
-     *   again instead of forking the rotation, so whichever response the client keeps stays valid.
-     * - The previous token after the grace period means it was used twice — possibly stolen: the connection is
-     *   revoked (OAuth 2.1 §4.3.1, RFC 9700 §4.14.2).
+     * - A token of the current generation rotates to the next one.
+     * - A token of the previous generation within the grace period (a parallel refresh of the same client) gets the
+     *   current token again instead of forking the rotation, so whichever response the client keeps stays valid.
+     * - A token of any older generation means it was used twice — possibly stolen: the connection is revoked
+     *   (OAuth 2.1 §4.3.1, RFC 9700 §4.14.2). This works for any age, because the token names its family and
+     *   generation.
      *
      * @param array<string,mixed> $params
      * @return array<string,int|string> the token response
@@ -336,15 +338,20 @@ final readonly class OAuthServer
             throw OAuthError::invalidRequest('refresh_token is required.');
         }
 
-        $now   = $this->now();
-        $hash  = self::hash($plain);
-        $grant = $this->grantRepo->findOneByRefreshTokenHash($hash);
+        $now    = $this->now();
+        $parsed = $this->parseRefreshToken($plain);
+        $grant  = $parsed === null ? null : $this->grantRepo->findOneByRefreshTokenFamily($parsed[0]);
         if ($grant === null || $grant->getClient()->getId() !== $client->getId() || $grant->isExpired($now)) {
             throw OAuthError::invalidGrant('The refresh token is invalid or expired.');
         }
 
-        $isCurrent = $grant->isCurrentRefreshToken($hash);
-        if (!$isCurrent && !$grant->isInGracePeriod($now)) {
+        $generation = $parsed[1];
+        $current    = $grant->getRefreshTokenGeneration();
+        $inGrace    = $generation === $current - 1 && $grant->isPreviousGenerationInGracePeriod($now);
+        if ($generation > $current) {
+            throw OAuthError::invalidGrant('The refresh token is invalid or expired.');
+        }
+        if ($generation < $current && !$inGrace) {
             $this->revokeGrant($grant);
             throw OAuthError::invalidGrant('The refresh token was already used; the connection has been revoked.');
         }
@@ -355,34 +362,43 @@ final readonly class OAuthServer
             throw new OAuthError('invalid_scope', 'The connection was only granted read access.');
         }
 
-        $refreshToken = $isCurrent
-            ? $this->advanceRefreshToken($grant, $now, $now->modify(sprintf('+%d seconds', self::REFRESH_GRACE_SECONDS)))
-            : $this->refreshTokenOf($grant, $grant->getRefreshTokenGeneration());
+        if (!$inGrace) {
+            $grant->rotateRefreshToken(
+                $now->modify(sprintf('+%d days', self::REFRESH_TOKEN_TTL_DAYS)),
+                $now->modify(sprintf('+%d seconds', self::REFRESH_GRACE_SECONDS)),
+            );
+        }
         $grant->markUsed($now);
         $client->markUsed($now);
         $this->accessTokenRepo->deleteExpired($now, $grant);
 
-        return $this->issueAccessToken($grant, $refreshToken, $now);
+        return $this->issueAccessToken($grant, $this->refreshTokenOf($grant->getRefreshTokenFamily(), $grant->getRefreshTokenGeneration()), $now);
     }
 
     /**
-     * The plain refresh token of a generation: an HMAC of the grant's salt and the generation under the app secret.
-     * Unguessable without the secret, and reproducible for the grace period without storing the plain token.
+     * A refresh token names its family and generation and is signed with the app secret:
+     * `ttr_<family>.<generation>.<HMAC-SHA256>`. Nothing secret is stored; the signature makes it unforgeable.
      */
-    private function refreshTokenOf(OAuthGrant $grant, int $generation): string
+    private function refreshTokenOf(string $family, int $generation): string
     {
-        return self::REFRESH_TOKEN_PREFIX . hash_hmac('sha256', 'oauth-refresh:' . $grant->getRefreshTokenSalt() . ':' . $generation, $this->secret);
+        return sprintf('%s%s.%d.%s', self::REFRESH_TOKEN_PREFIX, $family, $generation, $this->refreshTokenSignature($family, $generation));
     }
 
     /**
-     * @return string the plain refresh token of the new generation
+     * @return array{0: string, 1: int}|null family and generation of a validly signed refresh token
      */
-    private function advanceRefreshToken(OAuthGrant $grant, DateTimeImmutable $now, ?DateTimeImmutable $graceUntil): string
+    private function parseRefreshToken(#[SensitiveParameter] string $token): ?array
     {
-        $token = $this->refreshTokenOf($grant, $grant->getRefreshTokenGeneration() + 1);
-        $grant->advanceRefreshToken(self::hash($token), $now->modify(sprintf('+%d days', self::REFRESH_TOKEN_TTL_DAYS)), $graceUntil);
+        if (preg_match('/^' . self::REFRESH_TOKEN_PREFIX . '([0-9a-f]{32})\.([1-9]\d{0,8})\.([0-9a-f]{64})$/', $token, $m) !== 1) {
+            return null;
+        }
 
-        return $token;
+        return hash_equals($this->refreshTokenSignature($m[1], (int) $m[2]), $m[3]) ? [$m[1], (int) $m[2]] : null;
+    }
+
+    private function refreshTokenSignature(string $family, int $generation): string
+    {
+        return hash_hmac('sha256', 'oauth-refresh:' . $family . ':' . $generation, $this->secret);
     }
 
     /**
@@ -403,7 +419,8 @@ final readonly class OAuthServer
             return;
         }
 
-        $grant = $this->grantRepo->findOneByRefreshTokenHash($hash);
+        $parsed = $this->parseRefreshToken($token);
+        $grant  = $parsed === null ? null : $this->grantRepo->findOneByRefreshTokenFamily($parsed[0]);
         if ($grant !== null && $grant->getClient()->getId() === $client->getId()) {
             $this->revokeGrant($grant);
         }

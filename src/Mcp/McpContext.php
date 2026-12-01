@@ -180,13 +180,32 @@ final readonly class McpContext
         throw new ToolCallException($this->trans('mcp.error.invalid_time', ['%value%' => $value]));
     }
 
+    /** How far back a time still means "now" (get_status reports minutes, plus the model's round trip) */
+    private const int NOW_TOLERANCE_PAST_SECONDS   = 180;
+    private const int NOW_TOLERANCE_FUTURE_SECONDS = 60;
+
     /**
-     * Times within a minute of now mean "now": models often send the current HH:MM they got from get_status, which
-     * must neither count as a change of past times nor fail as "in the future".
+     * Times from the last three minutes (or less than a minute ahead) mean "now": models often send the current HH:MM
+     * they got from get_status a little earlier, which must neither count as a change of past times nor fail as "in the
+     * future".
      */
     public function earlierTimeOrNull(?DateTimeImmutable $at): ?DateTimeImmutable
     {
-        return $at === null || abs($this->now()->getTimestamp() - $at->getTimestamp()) < 60 ? null : $at;
+        if ($at === null) {
+            return null;
+        }
+
+        $secondsAgo = $this->now()->getTimestamp() - $at->getTimestamp();
+
+        return $secondsAgo < self::NOW_TOLERANCE_PAST_SECONDS && $secondsAgo > -self::NOW_TOLERANCE_FUTURE_SECONDS ? null : $at;
+    }
+
+    /**
+     * Whether a time input is a bare "HH:MM" (without a date).
+     */
+    public static function isBareTime(string $value): bool
+    {
+        return preg_match('/^\d{1,2}[:.]\d{2}$/', trim($value)) === 1;
     }
 
     public static function formatDateTime(?DateTimeImmutable $value): ?string

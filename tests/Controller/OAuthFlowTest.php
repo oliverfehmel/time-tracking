@@ -92,7 +92,7 @@ final class OAuthFlowTest extends FunctionalTestCase
         self::assertSelectorTextContains('[data-testid="oauth-grants"]', 'Claude Test');
         self::assertSelectorTextContains('[data-testid="mcp-url"]', 'http://localhost/mcp');
 
-        $grant = $this->em->getRepository(OAuthGrant::class)->findOneBy([]);
+        $grant = $this->em->getRepository(OAuthGrant::class)->findOneBy(['user' => $user]);
         $token = $this->csrfTokenFor('/profile/api-tokens', '/profile/api-tokens/connections/' . $grant->getId() . '/revoke');
         $this->client->request('POST', '/profile/api-tokens/connections/' . $grant->getId() . '/revoke', ['_token' => $token]);
         self::assertResponseRedirects('/profile/api-tokens');
@@ -226,12 +226,12 @@ final class OAuthFlowTest extends FunctionalTestCase
         $this->loginAs($owner);
         $client = $this->register();
         $this->token(['grant_type' => 'authorization_code', 'code' => $this->consent($client['client_id']), 'client_id' => $client['client_id'], 'code_verifier' => $this->verifier]);
-        $grantId = $this->em->getRepository(OAuthGrant::class)->findOneBy([])->getId();
+        $grantId = $this->em->getRepository(OAuthGrant::class)->findOneBy(['user' => $owner])->getId();
 
         // Another user: the connection does not exist for them
         $this->loginAs($other);
         $this->client->request('POST', '/profile/api-tokens/connections/' . $grantId . '/revoke', ['_token' => 'x']);
-        self::assertResponseStatusCodeSame(404);
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->headers->get('X-Debug-Exception') . ' ' . $this->client->getResponse()->headers->get('Location'));
 
         // Regular users cannot use the admin route
         $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => 'x']);

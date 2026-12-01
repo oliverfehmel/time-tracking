@@ -60,35 +60,76 @@ final readonly class TimeEntryService
     }
 
     /**
-     * Stops the running timer now — or at an earlier point in time $at ("I forgot to stop, I left at 17:15").
-     * Stopping in the past changes the entry like an edit: for regular users the edit locks apply, and overlaps with
-     * entries recorded in the meantime are cut away like on update.
+     * Stops the running timer now.
      *
-     * @throws DomainRuleViolation if no timer is running, or on an invalid earlier end
+     * @throws DomainRuleViolation if no timer is running
      */
-    public function stop(User $user, ?DateTimeImmutable $at = null, bool $enforceLocks = true): TimeEntry
+    public function stop(User $user): TimeEntry
     {
-        $running = $this->repo->findRunningForUser($user);
-        if (!$running) {
-            throw new DomainRuleViolation('no_running_timer', 'flash.no_running_timer', status: DomainRuleViolation::CONFLICT);
-        }
-
-        if ($at === null) {
-            $running->setStoppedAt($this->now());
-            $this->em->flush();
-
-            return $running;
-        }
-
-        $this->assertNotInFuture($at, $this->now());
-        if ($at <= $running->getStartedAt()) {
-            throw new DomainRuleViolation('timer_stop_before_start', 'flash.timer_stop_before_start', propertyPath: 'at');
-        }
-
-        $running->setStoppedAt($at);
-        $this->update($running, $running->getStartedAt(), $enforceLocks);
+        $running = $this->findRunning($user);
+        $running->setStoppedAt($this->now());
+        $this->em->flush();
 
         return $running;
+    }
+
+    /**
+     * Stops the running timer at an earlier point in time $at ("I forgot to stop, I left at 17:15"). This changes
+     * recorded time like an edit, so for regular users the edit locks apply (checked before anything changes).
+     *
+     * Entries recorded inside the timer's period (e.g. a meeting entered in advance) are kept, and the timer is split
+     * around them: it becomes the first free part, every further free part becomes an entry of its own — no worked
+     * time is lost.
+     *
+     * @return list<TimeEntry> the former timer first, then the additional parts, in chronological order
+     * @throws DomainRuleViolation if no timer is running, on an invalid end, edit locks, or a period that is
+     *                             completely covered by other entries
+     */
+    public function stopEarlier(User $user, DateTimeImmutable $at, bool $enforceLocks = true): array
+    {
+        $running = $this->findRunning($user);
+        $now     = $this->now();
+        $start   = $running->getStartedAt();
+
+        $this->assertNotInFuture($at, $now);
+        if ($at <= $start) {
+            throw new DomainRuleViolation('timer_stop_before_start', 'flash.timer_stop_before_start', propertyPath: 'at');
+        }
+        if ($enforceLocks) {
+            $this->policy->assertCanEdit($start->setTime(0, 0), $at->setTime(0, 0));
+        }
+
+        $segments = $this->overlapResolver->freeSegments($start, $at, $this->repo->findOverlappingForUser($user, $start, $at, $running), $now, $running);
+        if ($segments === []) {
+            throw new DomainRuleViolation('time_range_fully_overlaps', 'flash.time_range_fully_overlaps', propertyPath: 'at');
+        }
+
+        [$firstStart, $firstEnd] = array_shift($segments);
+        $running->setStartedAt($firstStart);
+        $running->setStoppedAt($firstEnd);
+        $entries = [$running];
+
+        foreach ($segments as [$partStart, $partEnd]) {
+            $part = new TimeEntry();
+            $part->setUser($user);
+            $part->setStartedAt($partStart);
+            $part->setStoppedAt($partEnd);
+            $this->em->persist($part);
+            $entries[] = $part;
+        }
+
+        $this->em->flush();
+
+        return $entries;
+    }
+
+    /**
+     * @throws DomainRuleViolation if no timer is running
+     */
+    private function findRunning(User $user): TimeEntry
+    {
+        return $this->repo->findRunningForUser($user)
+            ?? throw new DomainRuleViolation('no_running_timer', 'flash.no_running_timer', status: DomainRuleViolation::CONFLICT);
     }
 
     /**

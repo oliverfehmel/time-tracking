@@ -13,7 +13,14 @@ final class RedirectUriPolicy
 {
     private const int MAX_LENGTH       = 2000;
     private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
-    private const array FORBIDDEN      = ['javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'filesystem', 'ftp', 'ws', 'wss', 'mailto', 'tel'];
+    /** Schemes a browser executes, that make no sense as callback, or OS handlers that fetch or run what follows */
+    private const array FORBIDDEN = [
+        'javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'filesystem', 'ftp', 'ws', 'wss', 'mailto', 'tel',
+        'search', 'search-ms', 'shell', 'res', 'its', 'mk', 'mhtml', 'jar', 'view-source', 'intent', 'chrome', 'resource',
+        'smb', 'nfs', 'ldap', 'telnet', 'ssh', 'sms', 'callto', 'facetime',
+    ];
+    /** Scheme prefixes of OS handlers (e.g. ms-excel:, ms-msdt:, ms-officecmd:) */
+    private const array FORBIDDEN_PREFIXES = ['ms-'];
 
     public static function isAllowed(string $uri): bool
     {
@@ -29,6 +36,11 @@ final class RedirectUriPolicy
         $scheme = strtolower($parts['scheme']);
         if (preg_match('/^[a-z][a-z0-9+.-]*$/', $scheme) !== 1 || in_array($scheme, self::FORBIDDEN, true)) {
             return false;
+        }
+        foreach (self::FORBIDDEN_PREFIXES as $prefix) {
+            if (str_starts_with($scheme, $prefix)) {
+                return false;
+            }
         }
 
         return match ($scheme) {

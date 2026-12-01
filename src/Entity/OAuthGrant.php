@@ -10,14 +10,13 @@ use Doctrine\ORM\Mapping as ORM;
  * A user's consent for an OAuth client — shown as "connected app" in the profile. Owns the refresh token and the
  * short-lived access tokens; revoking deletes the row and with it every token.
  *
- * The refresh token rotates on every use. Its plain value is derived from the server secret, a per-grant salt and the
- * generation (see {@see \App\Security\OAuth\OAuthServer}), so only its hash is stored, yet a parallel refresh within
- * the grace period can be answered with the current token instead of forking the rotation.
+ * The refresh token rotates on every use. It names its family (this grant) and generation and is signed with the app
+ * secret (see {@see \App\Security\OAuth\OAuthServer}), so the database only stores family and generation, and a token
+ * of any older generation is recognised as reuse.
  */
 #[ORM\Entity(repositoryClass: OAuthGrantRepository::class)]
 #[ORM\Table(name: 'oauth_grant')]
-#[ORM\UniqueConstraint(name: 'uniq_oauth_grant_refresh_hash', columns: ['refresh_token_hash'])]
-#[ORM\Index(name: 'idx_oauth_grant_previous_refresh_hash', columns: ['previous_refresh_token_hash'])]
+#[ORM\UniqueConstraint(name: 'uniq_oauth_grant_refresh_family', columns: ['refresh_token_family'])]
 class OAuthGrant
 {
     /** lastUsedAt is written at most this often to avoid a database write per request */
@@ -31,22 +30,13 @@ class OAuthGrant
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?DateTimeImmutable $lastUsedAt = null;
 
+    /** Generation of the current refresh token; starts at 1 and grows with every rotation */
     #[ORM\Column]
-    private int $refreshTokenGeneration = 0;
+    private int $refreshTokenGeneration = 1;
 
-    #[ORM\Column(length: 64)]
-    private string $refreshTokenHash = '';
-
-    #[ORM\Column(type: 'datetime_immutable')]
-    private DateTimeImmutable $refreshTokenExpiresAt;
-
-    /** The refresh token replaced by the last rotation */
-    #[ORM\Column(length: 64, nullable: true)]
-    private ?string $previousRefreshTokenHash = null;
-
-    /** Until then the previous token is answered with the current one (parallel refreshes of one client) */
+    /** Until then the previous generation is answered with the current token (parallel refreshes of one client) */
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
-    private ?DateTimeImmutable $previousRefreshTokenValidUntil = null;
+    private ?DateTimeImmutable $previousGenerationValidUntil = null;
 
     public function __construct(
         #[ORM\ManyToOne(targetEntity: User::class)]
@@ -61,15 +51,16 @@ class OAuthGrant
         #[ORM\Column(length: 20)]
         private string $scope,
 
-        /** Random per grant; input of the refresh token derivation */
+        /** Random identifier of the refresh token family, part of every refresh token of this grant */
         #[ORM\Column(length: 32)]
-        private string $refreshTokenSalt,
+        private string $refreshTokenFamily,
+
+        #[ORM\Column(type: 'datetime_immutable')]
+        private DateTimeImmutable $refreshTokenExpiresAt,
 
         #[ORM\Column(type: 'datetime_immutable')]
         private DateTimeImmutable $createdAt,
-    ) {
-        $this->refreshTokenExpiresAt = $createdAt;
-    }
+    ) {}
 
     public function getId(): ?int
     {
@@ -101,9 +92,9 @@ class OAuthGrant
         return $this->createdAt;
     }
 
-    public function getRefreshTokenSalt(): string
+    public function getRefreshTokenFamily(): string
     {
-        return $this->refreshTokenSalt;
+        return $this->refreshTokenFamily;
     }
 
     public function getRefreshTokenGeneration(): int
@@ -121,37 +112,22 @@ class OAuthGrant
         return $this->refreshTokenExpiresAt <= $now;
     }
 
-    public function isCurrentRefreshToken(string $hash): bool
+    /**
+     * Whether a token of the previous generation is still answered with the current one.
+     */
+    public function isPreviousGenerationInGracePeriod(DateTimeImmutable $now): bool
     {
-        return $this->refreshTokenHash !== '' && hash_equals($this->refreshTokenHash, $hash);
-    }
-
-    public function isPreviousRefreshToken(string $hash): bool
-    {
-        return $this->previousRefreshTokenHash !== null && hash_equals($this->previousRefreshTokenHash, $hash);
-    }
-
-    public function isInGracePeriod(DateTimeImmutable $now): bool
-    {
-        return $this->previousRefreshTokenValidUntil !== null && $this->previousRefreshTokenValidUntil > $now;
+        return $this->previousGenerationValidUntil !== null && $this->previousGenerationValidUntil > $now;
     }
 
     /**
-     * Moves to the next refresh token generation; the replaced token stays recognisable as "previous".
-     *
-     * @param string                 $newHash    hash of the token of generation {@see getRefreshTokenGeneration()} + 1
-     * @param DateTimeImmutable|null $graceUntil until then the replaced token is answered with the new one
+     * Moves to the next generation; tokens of the replaced one are accepted until $graceUntil.
      */
-    public function advanceRefreshToken(string $newHash, DateTimeImmutable $expiresAt, ?DateTimeImmutable $graceUntil): void
+    public function rotateRefreshToken(DateTimeImmutable $expiresAt, DateTimeImmutable $graceUntil): void
     {
-        if ($this->refreshTokenHash !== '') {
-            $this->previousRefreshTokenHash       = $this->refreshTokenHash;
-            $this->previousRefreshTokenValidUntil = $graceUntil;
-        }
-
         ++$this->refreshTokenGeneration;
-        $this->refreshTokenHash      = $newHash;
-        $this->refreshTokenExpiresAt = $expiresAt;
+        $this->refreshTokenExpiresAt        = $expiresAt;
+        $this->previousGenerationValidUntil = $graceUntil;
     }
 
     public function getLastUsedAt(): ?DateTimeImmutable

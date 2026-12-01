@@ -22,3 +22,16 @@ mcp:
                 # Outside the cache directory, so deployments (cache:clear, new Docker image — var/data is a volume)
                 # do not end the sessions of connected clients
                 directory: '%kernel.project_dir%/var/data/mcp-sessions'
+            # Keep "subscriptions.bus" at its default "none": App\Mcp\RoleAwareRegistry is not the SDK's Registry, so the
+            # tool registration on every request is not silenced, and the tool list differs per user anyway — list
+            # change notifications would be wrong.
+
+when@test:
+    mcp:
+        servers:
+            default:
+                registry: 'App\Mcp\'
+                session:
+                    store: file
+                    # Tests must not write into the session directory of the dev server
+                    directory: '%kernel.cache_dir%/mcp-sessions'

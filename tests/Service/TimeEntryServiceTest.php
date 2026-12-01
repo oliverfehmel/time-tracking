@@ -60,18 +60,18 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
         self::mockTime('2026-11-05 19:00:00');
 
-        $stopped = $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 17:15'));
+        [$stopped] = $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 17:15'));
 
         self::assertSame('2026-11-05 17:15:00', $stopped->getStoppedAt()->format('Y-m-d H:i:s'));
         $this->em->refresh($stopped);
         self::assertFalse($stopped->isRunning());
     }
 
-    public function testStopOnTheNextDayForATimerForgottenOvernight(): void
+    public function testStopOnTheStartDayForATimerForgottenOvernight(): void
     {
         $this->factory->timeEntry($this->user, '2026-11-04 08:00', null);
 
-        $stopped = $this->service->stop($this->user, new DateTimeImmutable('2026-11-04 16:30'));
+        [$stopped] = $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-04 16:30'));
 
         self::assertSame('2026-11-04 16:30:00', $stopped->getStoppedAt()->format('Y-m-d H:i:s'));
     }
@@ -80,38 +80,63 @@ final class TimeEntryServiceTest extends DatabaseTestCase
     {
         $entry = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
 
-        $before = $this->catchViolation(fn() => $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 07:59')));
+        $before = $this->catchViolation(fn() => $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 07:59')));
         self::assertSame('timer_stop_before_start', $before->rule);
 
-        $future = $this->catchViolation(fn() => $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 10:01')));
+        $future = $this->catchViolation(fn() => $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 10:01')));
         self::assertSame('time_in_future', $future->rule);
 
         $this->em->refresh($entry);
         self::assertTrue($entry->isRunning());
     }
 
-    public function testStopAtAnEarlierTimeRespectsTheEditLocks(): void
+    public function testStopAtAnEarlierTimeRespectsTheEditLocksBeforeChangingAnything(): void
     {
         $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
         $entry = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
 
-        $violation = $this->catchViolation(fn() => $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 09:00')));
+        $violation = $this->catchViolation(fn() => $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 09:00')));
         self::assertSame('time_editing_disabled', $violation->rule);
-        $this->em->refresh($entry);
-        self::assertTrue($entry->isRunning());
+        self::assertTrue($entry->isRunning(), 'the entity is not touched before the lock check');
 
-        // Stopping now is not an edit, and admins (API/MCP) bypass the locks
-        self::assertSame('2026-11-05 09:00:00', $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 09:00'), enforceLocks: false)->getStoppedAt()->format('Y-m-d H:i:s'));
+        // Admins (API/MCP) bypass the locks
+        [$stopped] = $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 09:00'), enforceLocks: false);
+        self::assertSame('2026-11-05 09:00:00', $stopped->getStoppedAt()->format('Y-m-d H:i:s'));
     }
 
-    public function testStopAtAnEarlierTimeCutsAwayEntriesRecordedMeanwhile(): void
+    public function testStopEarlierChecksTheMonthOfTheStart(): void
     {
-        $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        self::mockTime('2026-12-01 10:00:00');
+        $entry = $this->factory->timeEntry($this->user, '2026-10-31 22:00', null);
+
+        self::assertSame('month_not_editable', $this->catchViolation(fn() => $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-01 06:00')))->rule);
+        self::assertTrue($entry->isRunning());
+    }
+
+    public function testStopAtAnEarlierTimeSplitsTheTimerAroundEntriesRecordedMeanwhile(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
         $this->factory->timeEntry($this->user, '2026-11-05 09:00', '2026-11-05 09:30');
+        $this->factory->timeEntry($this->user, '2026-11-05 09:40', '2026-11-05 09:50');
 
-        $stopped = $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 09:45'));
+        $entries = $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 09:58'));
 
-        self::assertSame('08:00-09:00', $stopped->getStartedAt()->format('H:i') . '-' . $stopped->getStoppedAt()->format('H:i'));
+        self::assertSame(
+            ['08:00-09:00', '09:30-09:40', '09:50-09:58'],
+            array_map(static fn(TimeEntry $e) => $e->getStartedAt()->format('H:i') . '-' . $e->getStoppedAt()->format('H:i'), $entries),
+        );
+        self::assertSame($timer, $entries[0]);
+        self::assertNotNull($entries[2]->getId());
+        self::assertCount(5, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $this->user]));
+    }
+
+    public function testStopEarlierRejectsAPeriodCoveredByOtherEntries(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 08:00', '2026-11-05 09:00');
+
+        self::assertSame('time_range_fully_overlaps', $this->catchViolation(fn() => $this->service->stopEarlier($this->user, new DateTimeImmutable('2026-11-05 08:30')))->rule);
+        self::assertTrue($timer->isRunning());
     }
 
     public function testStartAtAnEarlierTime(): void
