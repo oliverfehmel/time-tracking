@@ -21,7 +21,8 @@ final class PurgeOAuthCommandTest extends DatabaseTestCase
         $tester->execute([]);
 
         $tester->assertCommandIsSuccessful();
-        self::assertStringContainsString('1 client registrations', $tester->getDisplay());
+        // SymfonyStyle wraps at the terminal width, which differs between machines and CI
+        self::assertStringContainsString('1 client registrations', (string) preg_replace('/\s+/', ' ', $tester->getDisplay()));
         $this->em->clear();
         self::assertNull($this->em->getRepository(OAuthClient::class)->findOneBy(['clientId' => 'abandoned']));
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
