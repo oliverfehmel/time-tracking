@@ -78,13 +78,15 @@ final class HalfDayFormFieldsTest extends TypeTestCase
             'autoPauseAfterSixHours'  => '30',
             'autoPauseAfterNineHours' => '45',
             'halfDaysEnabled'         => '1',
+            'apiAccess'               => 'all',
+            'mcpAccess'               => 'disabled',
         ]);
 
         $this->assertTrue($form->isSynchronized());
         $this->assertTrue($settings->isHalfDaysEnabled());
 
         $form = $this->factory->create(SettingsType::class, $settings);
-        $form->submit(['autoPauseAfterSixHours' => '30', 'autoPauseAfterNineHours' => '45']);
+        $form->submit(['autoPauseAfterSixHours' => '30', 'autoPauseAfterNineHours' => '45', 'apiAccess' => 'all', 'mcpAccess' => 'disabled']);
 
         $this->assertFalse($settings->isHalfDaysEnabled());
     }

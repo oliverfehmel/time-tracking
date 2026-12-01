@@ -1,0 +1,220 @@
+<?php
+
+namespace App\Mcp;
+
+use App\Entity\User;
+use App\Repository\UserRepository;
+use App\Security\BearerCredential;
+use App\Security\Voter\DataAccessVoter;
+use App\Service\DomainRuleViolation;
+use App\Service\TimeTrackingCalculator;
+use DateTimeImmutable;
+use DateTimeZone;
+use Mcp\Exception\ToolCallException;
+use Psr\Clock\ClockInterface;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+/**
+ * Shared plumbing of the MCP tools: who is calling, what they may do (same rules as the REST API, see ADR 0001/0002),
+ * parsing of the loose date/time input language models send, and turning business rule violations into tool errors
+ * the model can read and react to.
+ *
+ * Tool errors are {@see ToolCallException}s with a translated message (default locale of the app); everything else
+ * would become an opaque JSON-RPC internal error.
+ */
+final readonly class McpContext
+{
+    public const string DATE_TIME = 'Y-m-d H:i';
+
+    public function __construct(
+        private Security $security,
+        private RequestStack $requestStack,
+        private UserRepository $userRepo,
+        private TranslatorInterface $translator,
+        private ClockInterface $clock,
+        private TimeTrackingCalculator $calc,
+    ) {}
+
+    public function user(): User
+    {
+        $user = $this->security->getUser();
+        if (!$user instanceof User) {
+            throw new ToolCallException('Not authenticated.');
+        }
+
+        return $user;
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->security->isGranted('ROLE_ADMIN');
+    }
+
+    /**
+     * Admins change data without the edit locks that apply to regular users (same as the REST API).
+     */
+    public function enforceLocks(): bool
+    {
+        return !$this->isAdmin();
+    }
+
+    /**
+     * Write tools require a credential with write scope (OAuth connection with "changes allowed", read/write token).
+     */
+    public function assertCanWrite(): void
+    {
+        $credential = $this->requestStack->getCurrentRequest()?->attributes->get(BearerCredential::REQUEST_ATTRIBUTE);
+        if (!$credential instanceof BearerCredential || !$credential->allowsWrite()) {
+            throw new ToolCallException($this->trans('mcp.error.read_only'));
+        }
+    }
+
+    public function assertAdmin(): void
+    {
+        if (!$this->isAdmin()) {
+            throw new ToolCallException($this->trans('mcp.error.admin_only'));
+        }
+    }
+
+    /**
+     * The user a tool acts on: the caller, or — for admins only — the user with the given id.
+     */
+    public function targetUser(?int $userId): User
+    {
+        $current = $this->user();
+        if ($userId === null || $userId === $current->getId()) {
+            return $current;
+        }
+
+        if (!$this->isAdmin()) {
+            throw new ToolCallException($this->trans('mcp.error.foreign_user'));
+        }
+
+        return $this->ensureAccess($this->userRepo->find($userId));
+    }
+
+    /**
+     * @template T of object
+     * @param T|null $subject
+     * @return T
+     */
+    public function ensureAccess(?object $subject): object
+    {
+        if ($subject === null || !$this->security->isGranted(DataAccessVoter::ACCESS, $subject)) {
+            throw new ToolCallException($this->trans('mcp.error.not_found'));
+        }
+
+        return $subject;
+    }
+
+    /**
+     * Runs a domain operation and reports violated business rules as tool errors.
+     *
+     * @template T
+     * @param callable(): T $operation
+     * @return T
+     */
+    public function run(callable $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (DomainRuleViolation $violation) {
+            throw new ToolCallException(sprintf('%s (%s)', $violation->trans($this->translator), $violation->rule), previous: $violation);
+        }
+    }
+
+    public function now(): DateTimeImmutable
+    {
+        return DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(self::timeZone());
+    }
+
+    public function today(): DateTimeImmutable
+    {
+        return $this->now()->setTime(0, 0);
+    }
+
+    /**
+     * A calendar day "YYYY-MM-DD" (also "today" and "yesterday"); null/empty means today.
+     */
+    public function parseDate(?string $value): DateTimeImmutable
+    {
+        $value = trim((string) $value);
+
+        return match (strtolower($value)) {
+            '', 'today'  => $this->today(),
+            'yesterday'  => $this->today()->modify('-1 day'),
+            default      => self::tryDate($value) ?? throw new ToolCallException($this->trans('mcp.error.invalid_date', ['%value%' => $value])),
+        };
+    }
+
+    /**
+     * A point in time in the server time zone: "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
+     * RFC 3339 with offset. Seconds are dropped for the short forms.
+     */
+    public function parseDateTime(string $value, DateTimeImmutable $day): DateTimeImmutable
+    {
+        $value = trim($value);
+
+        if (preg_match('/^(\d{1,2})[:.](\d{2})$/', $value, $m) === 1 && (int) $m[1] < 24 && (int) $m[2] < 60) {
+            return $day->setTime((int) $m[1], (int) $m[2]);
+        }
+
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1
+            && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60) {
+            return $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i', $value) === 1) {
+            try {
+                $parsed = new DateTimeImmutable($value)->setTimezone(self::timeZone());
+
+                // entities store whole seconds
+                return $parsed->setTime((int) $parsed->format('H'), (int) $parsed->format('i'), (int) $parsed->format('s'));
+            } catch (\Exception) {
+                // fall through to the error below
+            }
+        }
+
+        throw new ToolCallException($this->trans('mcp.error.invalid_time', ['%value%' => $value]));
+    }
+
+    public static function formatDateTime(?DateTimeImmutable $value): ?string
+    {
+        return $value?->setTimezone(self::timeZone())->format(self::DATE_TIME);
+    }
+
+    /**
+     * Seconds as "H:MM" (negative durations with a minus sign).
+     */
+    public function duration(int $seconds): string
+    {
+        return $seconds < 0 ? '-' . $this->calc->formatSeconds(-$seconds) : $this->calc->formatSeconds($seconds);
+    }
+
+    public function signedDuration(int $seconds): string
+    {
+        return $this->calc->formatSignedSeconds($seconds);
+    }
+
+    /**
+     * @param array<string,string|int|float> $parameters
+     */
+    public function trans(string $key, array $parameters = []): string
+    {
+        return $this->translator->trans($key, $parameters);
+    }
+
+    public static function timeZone(): DateTimeZone
+    {
+        return new DateTimeZone(date_default_timezone_get());
+    }
+
+    private static function tryDate(string $value): ?DateTimeImmutable
+    {
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value, self::timeZone());
+
+        return $parsed !== false && $parsed->format('Y-m-d') === $value ? $parsed : null;
+    }
+}

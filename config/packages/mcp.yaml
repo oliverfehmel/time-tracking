@@ -1,0 +1,23 @@
+# MCP server for AI assistants (see ADR 0002). Authentication and the "who may use it" setting are handled by the
+# "mcp" firewall and App\EventListener\ExternalAccessListener; the tools live in App\Mcp\Tool.
+mcp:
+    servers:
+        default:
+            name: time-tracking
+            version: 1.0.0
+            description: Time tracking — timer, time entries, work locations, reports and absences
+            instructions: |
+                Time tracking of the authenticated user. All dates and times are in the server time zone; call get_status
+                first to learn the current date and time, whether a timer is running and what the user may change.
+                Times can be given as "HH:MM" (on the relevant day) or "YYYY-MM-DD HH:MM", days as "YYYY-MM-DD".
+                Durations are "H:MM", day counts decimal numbers (0.5 = half day). Ask before deleting or cancelling.
+            registry: 'App\Mcp\'
+            http:
+                path: /mcp
+                # The DNS rebinding protection guards unauthenticated local servers. Every request to this endpoint
+                # needs a bearer token (never a cookie), and it must be reachable under the app's public host name.
+                allowed_hosts: false
+            session:
+                store: file
+                # Outside the cache directory, so deployments (cache:clear) do not end the sessions of connected clients
+                directory: '%kernel.project_dir%/var/mcp-sessions'

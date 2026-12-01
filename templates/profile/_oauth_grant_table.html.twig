@@ -1,0 +1,43 @@
+{# Connected MCP apps (OAuth grants) with disconnect buttons; used on the profile page and in the admin user edit page. #}
+{% if grants is empty %}
+    <div class="card-body text-muted">{{ 'oauth.connections.none'|trans }}</div>
+{% else %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0" data-testid="oauth-grants">
+            <thead>
+            <tr>
+                <th>{{ 'oauth.connections.app'|trans }}</th>
+                <th>{{ 'api_token.scope'|trans }}</th>
+                <th>{{ 'oauth.connections.connected_at'|trans }}</th>
+                <th>{{ 'api_token.last_used_at'|trans }}</th>
+                <th class="text-end">{{ 'general.actions'|trans }}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for grant in grants %}
+                <tr>
+                    <td>{{ grant.client.name }}</td>
+                    <td>
+                        {% if grant.allowsWrite %}
+                            <span class="badge text-bg-warning">{{ 'api_token.scope_read_write'|trans }}</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">{{ 'api_token.scope_read'|trans }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">{{ grant.createdAt|date('d.m.Y H:i') }}</td>
+                    <td class="small">{{ grant.lastUsedAt ? grant.lastUsedAt|date('d.m.Y H:i') : 'api_token.never_used'|trans }}</td>
+                    <td class="text-end">
+                        <form method="post" action="{{ path(revokeRoute, {id: grant.id}) }}" class="m-0 d-inline"
+                              onsubmit="return confirm('{{ 'oauth.connections.confirm_revoke'|trans|e('js') }}')">
+                            <input type="hidden" name="_token" value="{{ csrf_token('revoke_oauth_grant_' ~ grant.id) }}">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">
+                                <i class="fa-solid fa-link-slash me-1"></i>{{ 'oauth.connections.revoke'|trans }}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Tests\Security\OAuth;
+
+use App\Entity\ExternalAccess;
+use App\Entity\OAuthClient;
+use App\Entity\OAuthGrant;
+use App\Entity\User;
+use App\Security\OAuth\AuthorizationRedirectError;
+use App\Security\OAuth\OAuthError;
+use App\Security\OAuth\OAuthServer;
+use App\Tests\Support\DatabaseTestCase;
+
+/**
+ * Lifetimes and rotation of the OAuth server (the HTTP flow is covered by OAuthFlowTest).
+ */
+final class OAuthServerTest extends DatabaseTestCase
+{
+    private OAuthServer $server;
+    private User $user;
+    private string $verifier;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::mockTime('2026-11-05 10:00:00');
+        $this->factory->settings(['mcpAccess' => ExternalAccess::Everyone]);
+        $this->server   = $this->service(OAuthServer::class);
+        $this->user     = $this->factory->user();
+        $this->verifier = str_repeat('v', 50);
+    }
+
+    public function testExpiredCodeIsRejected(): void
+    {
+        [$client, $code] = $this->authorize();
+        self::mockTime('2026-11-05 10:05:01');
+
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->exchange($client, $code))->error);
+    }
+
+    public function testAccessTokenExpiresAfterAnHour(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+
+        self::mockTime('2026-11-05 10:59:59');
+        self::assertNotNull($this->server->findValidAccessToken($tokens['access_token']));
+
+        self::mockTime('2026-11-05 11:00:00');
+        self::assertNull($this->server->findValidAccessToken($tokens['access_token']));
+        self::assertNull($this->server->findValidAccessToken('tt_not_an_oauth_token'));
+    }
+
+    public function testRotatedRefreshTokenHasAShortGracePeriod(): void
+    {
+        [$client, $code] = $this->authorize();
+        $first  = $this->exchange($client, $code);
+        $second = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
+
+        // A parallel request with the old token within the grace period still succeeds
+        self::mockTime('2026-11-05 10:00:30');
+        $parallel = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
+        self::assertArrayHasKey('access_token', $parallel);
+
+        self::mockTime('2026-11-05 10:02:00');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]))->error);
+        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $parallel['refresh_token']]));
+        self::assertNotSame($first['refresh_token'], $second['refresh_token']);
+    }
+
+    public function testRefreshTokenExpiresAfter90DaysWithoutUse(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+
+        self::mockTime('2027-02-03 10:00:00');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token']]))->error);
+    }
+
+    public function testReauthorizingTheSameClientReplacesTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $this->exchange($client, $code);
+        [, $again] = $this->authorize($client);
+        $this->exchange($client, $again);
+
+        self::assertCount(1, $this->em->getRepository(OAuthGrant::class)->findBy(['user' => $this->user]));
+    }
+
+    public function testRegistrationDefaultsToAConfidentialClient(): void
+    {
+        $response = $this->server->register(['redirect_uris' => ['https://example.org/cb']]);
+
+        self::assertSame('client_secret_basic', $response['token_endpoint_auth_method']);
+        self::assertStringStartsWith('tts_', $response['client_secret']);
+        self::assertSame('MCP client', $response['client_name']);
+        self::assertSame('invalid_client_metadata', $this->catchError(fn() => $this->server->register(['redirect_uris' => ['https://example.org/cb'], 'grant_types' => ['client_credentials']]))->error);
+    }
+
+    public function testResourceParameterMustNameThisServer(): void
+    {
+        $client = $this->client();
+
+        try {
+            $this->server->validateAuthorizationRequest($this->params($client) + ['resource' => 'https://other.example/mcp'], ['http://localhost/mcp']);
+            self::fail('Expected a redirect error');
+        } catch (AuthorizationRedirectError $e) {
+            self::assertSame('invalid_target', $e->error->error);
+        }
+
+        $request = $this->server->validateAuthorizationRequest($this->params($client) + ['resource' => 'http://localhost/mcp/'], ['http://localhost/mcp']);
+        self::assertSame('http://localhost/mcp/', $request->resource);
+    }
+
+    public function testPurgeRemovesExpiredDataAndAbandonedRegistrations(): void
+    {
+        $abandoned = $this->client();
+        [$client, $code] = $this->authorize();
+        $this->exchange($client, $code);
+
+        self::mockTime('2027-03-01 10:00:00');
+        $deleted = $this->server->purge();
+
+        self::assertSame(['codes' => 1, 'accessTokens' => 1, 'grants' => 1, 'clients' => 1], $deleted);
+        $this->em->clear();
+        self::assertNull($this->em->find(OAuthClient::class, $abandoned->getId()));
+        self::assertNotNull($this->em->find(OAuthClient::class, $client->getId()), 'used clients are kept');
+    }
+
+    private function client(): OAuthClient
+    {
+        $response = $this->server->register(['redirect_uris' => ['https://example.org/cb'], 'token_endpoint_auth_method' => 'none']);
+
+        return $this->em->getRepository(OAuthClient::class)->findOneBy(['clientId' => $response['client_id']]);
+    }
+
+    /**
+     * @return array<string,string>
+     */
+    private function params(OAuthClient $client): array
+    {
+        return [
+            'response_type'         => 'code',
+            'client_id'             => $client->getClientId(),
+            'code_challenge'        => rtrim(strtr(base64_encode(hash('sha256', $this->verifier, true)), '+/', '-_'), '='),
+            'code_challenge_method' => 'S256',
+        ];
+    }
+
+    /**
+     * @return array{OAuthClient, string}
+     */
+    private function authorize(?OAuthClient $client = null): array
+    {
+        $client ??= $this->client();
+        $request  = $this->server->validateAuthorizationRequest($this->params($client), ['http://localhost/mcp']);
+
+        return [$client, $this->server->issueCode($request, $this->user, true)];
+    }
+
+    /**
+     * @return array<string,int|string>
+     */
+    private function exchange(OAuthClient $client, string $code): array
+    {
+        return $this->server->exchangeCode($client, ['code' => $code, 'code_verifier' => $this->verifier]);
+    }
+
+    private function catchError(callable $fn): OAuthError
+    {
+        try {
+            $fn();
+        } catch (OAuthError $error) {
+            return $error;
+        }
+
+        self::fail('Expected an OAuthError');
+    }
+}

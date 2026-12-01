@@ -3,12 +3,15 @@
 namespace App\Controller;
 
 use App\Entity\ApiToken;
+use App\Entity\OAuthGrant;
 use App\Entity\User;
 use App\Form\UserCreateType;
 use App\Form\UserEditType;
 use App\Repository\ApiTokenRepository;
+use App\Repository\OAuthGrantRepository;
 use App\Repository\UserRepository;
 use App\Security\ApiTokenManager;
+use App\Security\OAuth\OAuthServer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -68,6 +71,7 @@ final class UserController extends AbstractController
         EntityManagerInterface $em,
         UserPasswordHasherInterface $hasher,
         ApiTokenRepository $tokenRepo,
+        OAuthGrantRepository $grantRepo,
     ): Response {
         $form = $this->createForm(UserEditType::class, $user);
         $form->handleRequest($request);
@@ -89,8 +93,28 @@ final class UserController extends AbstractController
         return $this->render('admin/user/edit.html.twig', [
             'user'      => $user,
             'form'      => $form,
-            'apiTokens' => $tokenRepo->findForUser($user),
+            'apiTokens'   => $tokenRepo->findForUser($user),
+            'oauthGrants' => $grantRepo->findForUser($user),
         ]);
+    }
+
+    /**
+     * Admins can disconnect any user's MCP apps.
+     */
+    #[Route('/oauth-grants/{id<\d+>}/revoke', name: 'oauth_grant_revoke', methods: ['POST'])]
+    public function revokeOAuthGrant(OAuthGrant $grant, Request $request, OAuthServer $server): Response
+    {
+        $userId = $grant->getUser()->getId();
+
+        if (!$this->isCsrfTokenValid('revoke_oauth_grant_' . $grant->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'flash.invalid_csrf');
+            return $this->redirectToRoute('_admin_users_edit', ['id' => $userId]);
+        }
+
+        $server->revokeGrant($grant);
+        $this->addFlash('success', 'oauth.connections.revoked');
+
+        return $this->redirectToRoute('_admin_users_edit', ['id' => $userId]);
     }
 
     /**

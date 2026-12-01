@@ -65,6 +65,12 @@ final class TestDataFactory
         if (array_key_exists('autoPauseAfterNineHours', $values)) {
             $settings->setAutoPauseAfterNineHours($values['autoPauseAfterNineHours']);
         }
+        if (array_key_exists('apiAccess', $values)) {
+            $settings->setApiAccess($values['apiAccess']);
+        }
+        if (array_key_exists('mcpAccess', $values)) {
+            $settings->setMcpAccess($values['mcpAccess']);
+        }
 
         return $this->save($settings);
     }

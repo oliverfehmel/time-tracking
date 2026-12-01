@@ -61,5 +61,13 @@
             </div>
             {% include 'profile/_api_token_table.html.twig' with { tokens: apiTokens, revokeRoute: '_admin_users_api_token_revoke', routeParams: {} } %}
         </div>
+
+        <div class="card shadow-sm mt-3">
+            <div class="card-header bg-white">
+                <div class="fw-semibold">{{ 'oauth.connections.title'|trans }}</div>
+                <div class="text-muted small">{{ 'oauth.connections.subtitle'|trans }}</div>
+            </div>
+            {% include 'profile/_oauth_grant_table.html.twig' with { grants: oauthGrants, revokeRoute: '_admin_users_oauth_grant_revoke' } %}
+        </div>
     </div>
 {% endblock %}

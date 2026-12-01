@@ -19,7 +19,7 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
  */
 final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
 {
-    public const string REQUEST_ATTRIBUTE = '_api_token';
+    public const string REQUEST_ATTRIBUTE = BearerCredential::REQUEST_ATTRIBUTE;
 
     public function __construct(
         private ApiTokenRepository $tokenRepo,

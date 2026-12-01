@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Mcp\Tool;
+
+use App\Entity\TimeEntry;
+use App\Mcp\McpContext;
+use App\Repository\SettingsRepository;
+use App\Repository\TimeEntryRepository;
+use App\Repository\WorkLocationRepository;
+use App\Repository\WorkLocationTypeRepository;
+use App\Service\TimeEditPolicy;
+use App\Service\TimeEntryService;
+use App\Service\TimeTrackingCalculator;
+use App\Service\WorktimeSollCalculator;
+use Mcp\Capability\Attribute\McpTool;
+use Mcp\Capability\Attribute\Schema;
+use Mcp\Schema\ToolAnnotations;
+
+/**
+ * Status overview and the timer — the tools for "I'm starting now" / "I forgot to stop, I left at 17:15".
+ */
+final readonly class TimerTools
+{
+    public function __construct(
+        private McpContext $context,
+        private TimeEntryRepository $entryRepo,
+        private TimeEntryService $entryService,
+        private TimeTrackingCalculator $calc,
+        private WorktimeSollCalculator $sollCalc,
+        private SettingsRepository $settingsRepo,
+        private TimeEditPolicy $editPolicy,
+        private WorkLocationRepository $locationRepo,
+        private WorkLocationTypeRepository $locationTypeRepo,
+        private WorkLocationTools $locationTools,
+    ) {}
+
+    /**
+     * @return array<string,mixed>
+     */
+    #[McpTool(
+        name: 'get_status',
+        title: 'Current status',
+        description: 'Current date and time (server time zone — use it to resolve "today", "yesterday" or bare times), '
+            . 'the caller and their permissions, the running timer and the worked/target time of today, this week and this month. '
+            . 'Call this first when you need the current date or whether a timer is running.',
+        annotations: new ToolAnnotations(readOnlyHint: true),
+    )]
+    public function status(): array
+    {
+        $user     = $this->context->user();
+        $settings = $this->settingsRepo->getOrCreate();
+        $now      = $this->context->now();
+        $today    = $now->setTime(0, 0);
+        $tomorrow = $today->modify('+1 day');
+
+        $todayNet = $this->calc->applyDailyBreakRuleSeconds(
+            $this->calc->workedSecondsInRange($this->entryRepo->findForUserBetween($user, $today, $tomorrow), $today, $tomorrow, $now),
+            $settings,
+        );
+
+        $period = function (\DateTimeImmutable $from, \DateTimeImmutable $to) use ($user, $now, $settings, $tomorrow): array {
+            $ist  = $this->calc->sumNetSecondsPerDay($this->entryRepo->findForUserBetween($user, $from, $to), $from, $to, $now, $settings);
+            // Target time is capped to today, like the dashboard and the year report
+            $soll = $this->sollCalc->sollSecondsForRange($user, $from, min($to, $tomorrow));
+
+            return ['worked' => $this->context->duration($ist), 'target' => $this->context->duration($soll), 'balance' => $this->context->signedDuration($ist - $soll)];
+        };
+
+        $weekStart  = $today->modify('monday this week');
+        $monthStart = $today->modify('first day of this month');
+        $running    = $this->entryRepo->findRunningForUser($user);
+        $location   = $this->locationRepo->findForUserOnDate($user, $today);
+
+        return [
+            'now'      => $now->format(McpContext::DATE_TIME),
+            'weekday'  => $now->format('l'),
+            'timeZone' => $now->getTimezone()->getName(),
+            'user'     => ['id' => $user->getId(), 'name' => $user->getName(), 'admin' => $this->context->isAdmin()],
+            'permissions' => [
+                'write' => $this->canWrite(),
+                // Regular users may only change past times (entries, earlier start/stop) while this is allowed
+                'changePastTimes' => $this->context->isAdmin() || $this->editPolicy->isEditingAllowed(),
+            ],
+            'timer'    => $this->timer($running, $now),
+            'today'    => [
+                'date'         => $today->format('Y-m-d'),
+                'worked'       => $this->context->duration($todayNet),
+                'workLocation' => $location?->getLocationType()->getName() ?? $this->locationTypeRepo->findDefault()?->getName(),
+                'workLocationIsDefault' => $location === null,
+            ],
+            'week'     => $period($weekStart, $weekStart->modify('+7 days')),
+            'month'    => $period($monthStart, $monthStart->modify('+1 month')),
+            'halfDaysEnabled' => $settings->isHalfDaysEnabled(),
+        ];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    #[McpTool(
+        name: 'start_timer',
+        title: 'Start timer',
+        description: 'Starts the timer now, or at an earlier time today/on a given day when the user forgot to clock in '
+            . '("I started at 8:00"). Optionally sets today\'s work location at the same time. Fails if a timer is already running.',
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
+    )]
+    public function start(
+        #[Schema(description: 'Earlier start: "HH:MM" (today) or "YYYY-MM-DD HH:MM". Omit to start now. Earlier times count as a change of past times (see get_status permissions).')]
+        ?string $startTime = null,
+        #[Schema(description: 'Work location for today, by name, key or id (see list_work_location_types), e.g. "Home Office".')]
+        ?string $workLocation = null,
+    ): array {
+        $this->context->assertCanWrite();
+        $user = $this->context->user();
+        $at   = $startTime === null || trim($startTime) === '' ? null : $this->context->parseDateTime($startTime, $this->context->today());
+
+        $entry  = $this->context->run(fn() => $this->entryService->start($user, $at, $this->context->enforceLocks()));
+        $result = ['timer' => $this->timer($entry, $this->context->now())];
+
+        if ($workLocation !== null && trim($workLocation) !== '') {
+            $result['workLocation'] = $this->locationTools->set($workLocation, $entry->getStartedAt()->format('Y-m-d'));
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    #[McpTool(
+        name: 'stop_timer',
+        title: 'Stop timer',
+        description: 'Stops the running timer now, or at an earlier time when the user forgot to stop it ("I left at 17:15"). '
+            . 'A bare time refers to the day the timer was started, so a timer forgotten overnight is stopped on its start day. '
+            . 'Entries recorded in the meantime are cut away.',
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
+    )]
+    public function stop(
+        #[Schema(description: 'Earlier end: "HH:MM" (on the start day of the timer) or "YYYY-MM-DD HH:MM". Omit to stop now. Earlier times count as a change of past times (see get_status permissions).')]
+        ?string $endTime = null,
+    ): array {
+        $this->context->assertCanWrite();
+        $user    = $this->context->user();
+        $running = $this->entryRepo->findRunningForUser($user);
+        $at      = null;
+
+        if ($running !== null && $endTime !== null && trim($endTime) !== '') {
+            $at = $this->context->parseDateTime($endTime, $running->getStartedAt()->setTime(0, 0));
+        }
+
+        $entry = $this->context->run(fn() => $this->entryService->stop($user, $at, $this->context->enforceLocks()));
+
+        return ['stopped' => TimeEntryTools::entry($entry, $this->context), 'todayWorked' => $this->status()['today']['worked']];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function timer(?TimeEntry $running, \DateTimeImmutable $now): array
+    {
+        if ($running === null) {
+            return ['running' => false];
+        }
+
+        return [
+            'running'    => true,
+            'entryId'    => $running->getId(),
+            'startedAt'  => McpContext::formatDateTime($running->getStartedAt()),
+            'runningFor' => $this->context->duration(max(0, $now->getTimestamp() - $running->getStartedAt()->getTimestamp())),
+        ];
+    }
+
+    private function canWrite(): bool
+    {
+        try {
+            $this->context->assertCanWrite();
+
+            return true;
+        } catch (\Mcp\Exception\ToolCallException) {
+            return false;
+        }
+    }
+}

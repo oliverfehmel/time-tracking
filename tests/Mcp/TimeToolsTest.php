@@ -1,0 +1,196 @@
+<?php
+
+namespace App\Tests\Mcp;
+
+use App\Entity\ApiToken;
+use App\Entity\TimeEntry;
+use App\Entity\WorkLocation;
+use App\Security\ApiTokenManager;
+use App\Tests\Support\McpTestCase;
+
+/**
+ * Timer, time entries, work locations and the time report through MCP. "now" is Thursday 2026-11-05 18:00 (UTC).
+ */
+final class TimeToolsTest extends McpTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::mockTime('2026-11-05 18:00:00');
+    }
+
+    public function testStatusTellsTheDateAndTheRunningTimer(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', '2026-11-05 12:00');
+        $this->factory->timeEntry($me, '2026-11-05 13:00', null);
+        $this->actAs($me);
+
+        $status = $this->callTool('get_status');
+
+        self::assertSame('2026-11-05 18:00', $status['now']);
+        self::assertSame('Thursday', $status['weekday']);
+        self::assertSame($me->getId(), $status['user']['id']);
+        self::assertTrue($status['permissions']['write']);
+        self::assertTrue($status['timer']['running']);
+        self::assertSame('2026-11-05 13:00', $status['timer']['startedAt']);
+        self::assertSame('5:00', $status['timer']['runningFor']);
+        // 9 h gross, 30 min default break deduction depends on the settings (0 in tests)
+        self::assertSame('9:00', $status['today']['worked']);
+    }
+
+    public function testForgottenStopIsFixedWithTheRealEndTime(): void
+    {
+        $me    = $this->factory->user();
+        $entry = $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->actAs($me);
+
+        $result = $this->callTool('stop_timer', ['endTime' => '17:15']);
+
+        self::assertSame('2026-11-05 17:15', $result['stopped']['end']);
+        self::assertSame('9:15', $result['stopped']['duration']);
+        self::assertSame('2026-11-05 17:15:00', $this->reload($entry)->getStoppedAt()->format('Y-m-d H:i:s'));
+    }
+
+    public function testTimerForgottenOvernightIsStoppedOnItsStartDay(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-04 08:00', null);
+        $this->actAs($me);
+
+        $result = $this->callTool('stop_timer', ['endTime' => '16:30']);
+
+        self::assertSame('2026-11-04 16:30', $result['stopped']['end']);
+    }
+
+    public function testStopWithoutTimerIsAToolError(): void
+    {
+        $this->actAs($this->factory->user());
+
+        self::assertStringContainsString('no_running_timer', $this->toolError('stop_timer'));
+    }
+
+    public function testStopRulesAreReportedAsToolErrors(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->actAs($me);
+
+        self::assertStringContainsString('timer_stop_before_start', $this->toolError('stop_timer', ['endTime' => '07:00']));
+        self::assertStringContainsString('time_in_future', $this->toolError('stop_timer', ['endTime' => '19:00']));
+        self::assertStringContainsString('HH:MM', $this->toolError('stop_timer', ['endTime' => 'half past five']));
+    }
+
+    public function testEarlierTimesFollowTheEditLocksForRegularUsersButNotForAdmins(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $me    = $this->factory->user();
+        $admin = $this->factory->admin();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($admin, '2026-11-05 08:00', null);
+        $manager   = static::getContainer()->get(ApiTokenManager::class);
+        [, $admins] = $manager->create($admin, 'mcp test', ApiToken::SCOPE_READ_WRITE, null);
+
+        $this->actAs($me);
+        self::assertFalse($this->callTool('get_status')['permissions']['changePastTimes']);
+        self::assertStringContainsString('time_editing_disabled', $this->toolError('stop_timer', ['endTime' => '17:00']));
+        self::assertSame('2026-11-05 18:00', $this->callTool('stop_timer')['stopped']['end']);
+
+        $this->withBearer($admins);
+        $this->initialize();
+        self::assertSame('2026-11-05 17:00', $this->callTool('stop_timer', ['endTime' => '17:00'])['stopped']['end']);
+    }
+
+    public function testStartTimerWithEarlierStartAndWorkLocation(): void
+    {
+        $me   = $this->factory->user();
+        $home = $this->factory->workLocationType('mcp-home');
+        $this->actAs($me);
+
+        $result = $this->callTool('start_timer', ['startTime' => '08:15', 'workLocation' => $home->getName()]);
+
+        self::assertTrue($result['timer']['running']);
+        self::assertSame('2026-11-05 08:15', $result['timer']['startedAt']);
+        self::assertSame($home->getName(), $result['workLocation']['workLocation']);
+        self::assertStringContainsString('timer_already_running', $this->toolError('start_timer'));
+    }
+
+    public function testTimeEntryLifecycle(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
+        $this->actAs($me);
+
+        $created = $this->callTool('create_time_entry', ['date' => 'yesterday', 'start' => '11:00', 'end' => '15:30']);
+        self::assertTrue($created['adjusted']);
+        self::assertSame('2026-11-04 12:00', $created['entry']['start']);
+        self::assertSame('2026-11-04 15:30', $created['entry']['end']);
+
+        $list = $this->callTool('list_time_entries', ['from' => '2026-11-04']);
+        self::assertCount(2, $list['entries']);
+
+        $updated = $this->callTool('update_time_entry', ['id' => $created['entry']['id'], 'end' => '16:00']);
+        self::assertSame('2026-11-04 16:00', $updated['entry']['end']);
+        self::assertStringContainsString('Ende', $this->toolError('update_time_entry', ['id' => $created['entry']['id'], 'end' => '10:00']));
+
+        $this->callTool('delete_time_entry', ['id' => $created['entry']['id']]);
+        self::assertCount(1, $this->callTool('list_time_entries', ['from' => '2026-11-04'])['entries']);
+        self::assertNull($this->em->find(TimeEntry::class, $created['entry']['id']));
+    }
+
+    public function testRegularUsersOnlyReachTheirOwnEntries(): void
+    {
+        $me    = $this->factory->user();
+        $other = $this->factory->user();
+        $entry = $this->factory->timeEntry($other, '2026-11-04 08:00', '2026-11-04 12:00');
+        $this->actAs($me);
+
+        self::assertStringContainsString('Nicht gefunden', $this->toolError('delete_time_entry', ['id' => $entry->getId()]));
+        self::assertStringContainsString('Admins', $this->toolError('list_time_entries', ['userId' => $other->getId()]));
+        self::assertNotNull($this->reload($entry));
+    }
+
+    public function testAdminsWorkOnOtherUsers(): void
+    {
+        $other = $this->factory->user();
+        $this->factory->timeEntry($other, '2026-11-04 08:00', '2026-11-04 12:00');
+        $this->actAs($this->factory->admin());
+
+        $list = $this->callTool('list_time_entries', ['from' => 'yesterday', 'userId' => $other->getId()]);
+
+        self::assertSame($other->getId(), $list['userId']);
+        self::assertCount(1, $list['entries']);
+    }
+
+    public function testWorkLocationIsSetByNameAndCleared(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->workLocationType('mcp-office');
+        $home = $this->factory->workLocationType('mcp-home');
+        $this->actAs($me);
+
+        self::assertContains($home->getName(), array_column($this->callTool('list_work_location_types')['types'], 'name'));
+        self::assertSame($home->getName(), $this->callTool('set_work_location', ['location' => 'MCP-HOME'])['workLocation']);
+        self::assertSame($home->getName(), $this->callTool('get_status')['today']['workLocation']);
+        self::assertStringContainsString('Unbekannter Arbeitsort', $this->toolError('set_work_location', ['location' => 'Mond']));
+
+        self::assertTrue($this->callTool('clear_work_location')['removed']);
+        self::assertSame(0, $this->em->getRepository(WorkLocation::class)->count(['user' => $me]));
+    }
+
+    public function testTimeReportWithDays(): void
+    {
+        $me = $this->factory->user(dailyWorkMinutes: 480);
+        $this->factory->timeEntry($me, '2026-11-02 08:00', '2026-11-02 18:00');
+        $this->actAs($me);
+
+        $report = $this->callTool('get_time_report', ['month' => 11]);
+
+        self::assertSame(2026, $report['year']);
+        self::assertCount(12, $report['months']);
+        self::assertSame('2026-11', $report['months'][10]['month']);
+        self::assertSame('2026-11-02', $report['days'][1]['date']);
+        self::assertSame('10:00', $report['days'][1]['worked']);
+        self::assertSame('+2:00', $report['days'][1]['balance']);
+    }
+}

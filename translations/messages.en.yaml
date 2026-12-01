@@ -445,6 +445,18 @@ settings:
   half_days_enabled:
     title: Allow half days
     help: Enables half-day holidays, half-day absences and quotas in half days. When switched off, existing half days are kept and still count as half days.
+  external_access:
+    section_title: Access outside the app
+    section_help: Controls who may use time tracking without the web interface. Existing tokens and connections are kept, but only work while access is allowed.
+    disabled: Disabled
+    admins: Admins only
+    all: All users
+  api_access:
+    title: REST API
+    help: Access with personal API tokens (scripts, other tools).
+  mcp_access:
+    title: AI assistants (MCP)
+    help: Connect AI assistants such as Claude via the Model Context Protocol, e.g. to stop the timer from a chat.
   logo:
     section_title: Logo & favicon
     title: Upload logo
@@ -478,6 +490,7 @@ api:
   problem:
     unauthorized: A valid API token is required.
     forbidden: You are not allowed to do this.
+    api_disabled: Your organisation has disabled REST API access for you.
     read_only_token: This API token is read-only.
     foreign_user: Only admins may access other users' data.
     not_found: The resource does not exist.
@@ -526,6 +539,38 @@ api_token:
   revoked: Token revoked.
   impersonation_forbidden: You cannot create API tokens while signed in as another user.
   admin_hint: Admins can revoke other users' tokens, but cannot create tokens for them.
+  access_disabled: Your organisation has disabled access outside the app (REST API and AI assistants) for you. New tokens cannot be created; existing tokens do not work.
+  api_disabled_mcp_only: The REST API is disabled for you. Tokens only work for AI assistants (MCP).
+
+oauth:
+  authorize:
+    title: Connect app
+    heading: "Connect %client%?"
+    intro: "The app wants to access your time tracking as %user% — with the same rights as you:"
+    read: Read times, reports, work locations, absences and holidays
+    write: Start and stop the timer, change entries, work locations and absences
+    redirect_to: "The authorization is sent to:"
+    unverified_name: The app provided its name itself. Only allow access if you just started the connection yourself.
+    allow_write: Allow changes
+    allow_write_help: Unchecked, the app may only read.
+    allow: Allow
+    deny: Deny
+    revoke_hint: You can disconnect the app at any time under Profile → API tokens.
+  error:
+    title: Connection not possible
+    invalid_request: The app's request is invalid. Restart the connection in the app.
+    mcp_disabled: Your organisation has disabled connecting AI assistants for you.
+    impersonation: While you are logged in as another user, you cannot connect apps.
+  connections:
+    title: Connected apps
+    subtitle: AI assistants such as Claude that may access your time tracking via MCP.
+    none: No apps connected yet.
+    app: App
+    connected_at: Connected
+    revoke: Disconnect
+    confirm_revoke: Really disconnect? The app loses access immediately.
+    revoked: App disconnected.
+    mcp_url: "MCP address for your AI assistant:"
 
 api_guide:
   nav: API guide
@@ -534,6 +579,23 @@ api_guide:
   swagger: Swagger UI
   openapi_json: OpenAPI (JSON)
   back_to_app: Back to time tracking
+  api_disabled: Your organisation has disabled the REST API for you. The documentation below still applies once access is allowed again.
+  mcp:
+    title: AI assistants (MCP)
+    text: Connect an AI assistant such as Claude and control your time tracking from a chat — also on your phone. The assistant has the same rights as you and asks for your permission when connecting.
+    url: "MCP server address:"
+    claude_ai:
+      title: claude.ai and the Claude apps
+      text: In claude.ai go to Settings → Connectors → Add custom connector, enter the address above and connect. You log in here once and allow access; the connector is then also available in the Claude apps on your phone. You can disconnect it at any time under Profile → API tokens.
+    claude_code:
+      title: Claude Code and other clients
+      text: "Clients that support OAuth connect the same way. Alternatively, send an API token as header: --header \"Authorization: Bearer tt_…\"."
+    examples:
+      title: For example
+      stop: "\"I forgot to stop the timer, I left at 17:15.\""
+      location: "\"I'm in the home office today.\""
+      balance: "\"How much overtime do I have this month?\""
+      vacation: "\"Request vacation from December 23 to 30.\""
   token:
     title: Create an API token
     text: Create a personal token under Profile → API tokens. It is shown exactly once; only a hash is stored.
@@ -630,3 +692,19 @@ api_guide:
     absence: Request a half day of vacation
     absence_full: Request vacation
     report: Fetch the year report
+
+mcp:
+  error:
+    read_only: This connection is read-only. Allow changes by reconnecting the app, or use a token with write access.
+    admin_only: Only admins may do this.
+    foreign_user: Only admins may access other users' data.
+    not_found: Not found.
+    invalid_date: "Invalid date \"%value%\". Expected: YYYY-MM-DD, \"today\" or \"yesterday\"."
+    invalid_time: "Invalid time \"%value%\". Expected: HH:MM or YYYY-MM-DD HH:MM."
+    invalid_range: Invalid period (at most %days% days, end not before start).
+    invalid_month: The month must be between 1 and 12.
+    invalid_status: "Invalid status. Possible: %choices%."
+    running_entry: A running timer can only be ended with stop_timer.
+    end_before_start: The end must be after the start.
+    unknown_work_location: "Unknown work location \"%value%\". Possible: %choices%."
+    unknown_absence_type: "Unknown absence type \"%value%\". Possible: %choices%."

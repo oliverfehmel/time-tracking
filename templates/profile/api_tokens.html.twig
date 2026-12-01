@@ -42,9 +42,14 @@
                         <div class="text-muted small">{{ 'api_token.create_subtitle'|trans }}</div>
                     </div>
                     <div class="card-body">
-                        {% if impersonating %}
+                        {% if not apiAllowed and not mcpAllowed %}
+                            <div class="alert alert-warning mb-0" data-testid="access-disabled">{{ 'api_token.access_disabled'|trans }}</div>
+                        {% elseif impersonating %}
                             <div class="alert alert-warning mb-0">{{ 'api_token.impersonation_forbidden'|trans }}</div>
                         {% else %}
+                            {% if not apiAllowed %}
+                                <div class="alert alert-info small">{{ 'api_token.api_disabled_mcp_only'|trans }}</div>
+                            {% endif %}
                             {{ form_start(form, { attr: { 'data-turbo': 'false' } }) }}
                             {{ form_row(form.name) }}
                             {{ form_row(form.scope) }}
@@ -66,6 +71,24 @@
                     {% include 'profile/_api_token_table.html.twig' with { tokens: tokens, revokeRoute: '_api_tokens_revoke', routeParams: {} } %}
                 </div>
             </div>
+
+            {% if mcpAllowed or grants is not empty %}
+                <div class="col-12">
+                    <div class="card shadow-sm" id="connected-apps">
+                        <div class="card-header bg-white">
+                            <div class="fw-semibold">{{ 'oauth.connections.title'|trans }}</div>
+                            <div class="text-muted small">{{ 'oauth.connections.subtitle'|trans }}</div>
+                            {% if mcpUrl %}
+                                <div class="small mt-1">
+                                    {{ 'oauth.connections.mcp_url'|trans }}
+                                    <code class="user-select-all" data-testid="mcp-url">{{ mcpUrl }}</code>
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% include 'profile/_oauth_grant_table.html.twig' with { grants: grants, revokeRoute: '_api_tokens_connection_revoke' } %}
+                    </div>
+                </div>
+            {% endif %}
         </div>
     </div>
 {% endblock %}

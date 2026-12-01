@@ -445,6 +445,18 @@ settings:
   half_days_enabled:
     title: Halbe Tage erlauben
     help: Ermöglicht halbe Feiertage, halbe Abwesenheitstage und Kontingente in halben Tagen. Beim Abschalten bleiben bereits erfasste halbe Tage erhalten und werden weiterhin als halbe Tage berechnet.
+  external_access:
+    section_title: Zugriff außerhalb der App
+    section_help: Legt fest, wer die Zeiterfassung ohne die Weboberfläche nutzen darf. Bestehende Tokens und Verbindungen bleiben erhalten, funktionieren aber nur, solange der Zugriff erlaubt ist.
+    disabled: Deaktiviert
+    admins: Nur Admins
+    all: Alle Benutzer
+  api_access:
+    title: REST-API
+    help: Zugriff mit persönlichen API-Tokens (Skripte, andere Tools).
+  mcp_access:
+    title: KI-Assistenten (MCP)
+    help: Verbindung von KI-Assistenten wie Claude über das Model Context Protocol, z. B. um per Chat den Timer zu stoppen.
   logo:
     section_title: Logo & Favicon
     title: Logo hochladen
@@ -478,6 +490,7 @@ api:
   problem:
     unauthorized: Ein gültiges API-Token ist erforderlich.
     forbidden: Dafür fehlt die Berechtigung.
+    api_disabled: Die Organisation hat den Zugriff über die REST-API für dich deaktiviert.
     read_only_token: Dieses API-Token darf nur lesen.
     foreign_user: Nur Admins dürfen auf Daten anderer Benutzer zugreifen.
     not_found: Die Ressource existiert nicht.
@@ -526,6 +539,38 @@ api_token:
   revoked: Token widerrufen.
   impersonation_forbidden: Während du als anderer Benutzer angemeldet bist, kannst du keine API-Tokens erstellen.
   admin_hint: Admins können Tokens anderer Benutzer widerrufen, aber keine für sie erstellen.
+  access_disabled: Die Organisation hat den Zugriff außerhalb der App (REST-API und KI-Assistenten) für dich deaktiviert. Neue Tokens können nicht erstellt werden; vorhandene Tokens funktionieren nicht.
+  api_disabled_mcp_only: Die REST-API ist für dich deaktiviert. Tokens funktionieren nur für KI-Assistenten (MCP).
+
+oauth:
+  authorize:
+    title: App verbinden
+    heading: "%client% verbinden?"
+    intro: "Die App möchte als %user% auf deine Zeiterfassung zugreifen – mit denselben Rechten wie du:"
+    read: Zeiten, Berichte, Arbeitsorte, Abwesenheiten und Feiertage lesen
+    write: Timer starten und stoppen, Einträge, Arbeitsorte und Abwesenheiten ändern
+    redirect_to: "Die Freigabe wird gesendet an:"
+    unverified_name: Den Namen der App hat sie selbst angegeben. Erlaube den Zugriff nur, wenn du die Verbindung gerade selbst gestartet hast.
+    allow_write: Änderungen erlauben
+    allow_write_help: Ohne Haken darf die App nur lesen.
+    allow: Erlauben
+    deny: Ablehnen
+    revoke_hint: Du kannst die Verbindung jederzeit unter Profil → API-Tokens trennen.
+  error:
+    title: Verbindung nicht möglich
+    invalid_request: Die Anfrage der App ist ungültig. Starte die Verbindung in der App neu.
+    mcp_disabled: Die Organisation hat die Verbindung von KI-Assistenten für dich deaktiviert.
+    impersonation: Während du als anderer Benutzer angemeldet bist, kannst du keine Apps verbinden.
+  connections:
+    title: Verbundene Apps
+    subtitle: KI-Assistenten wie Claude, die über MCP auf deine Zeiterfassung zugreifen dürfen.
+    none: Noch keine Apps verbunden.
+    app: App
+    connected_at: Verbunden
+    revoke: Trennen
+    confirm_revoke: Verbindung wirklich trennen? Die App verliert sofort den Zugriff.
+    revoked: Verbindung getrennt.
+    mcp_url: "MCP-Adresse für deinen KI-Assistenten:"
 
 api_guide:
   nav: API-Anleitung
@@ -534,6 +579,23 @@ api_guide:
   swagger: Swagger UI
   openapi_json: OpenAPI (JSON)
   back_to_app: Zurück zur Zeiterfassung
+  api_disabled: Die Organisation hat die REST-API für dich deaktiviert. Die Beschreibung unten gilt, sobald der Zugriff wieder erlaubt ist.
+  mcp:
+    title: KI-Assistenten (MCP)
+    text: Verbinde einen KI-Assistenten wie Claude und steuere deine Zeiterfassung per Chat – auch vom Handy. Der Assistent hat dieselben Rechte wie du und fragt beim Verbinden nach deiner Erlaubnis.
+    url: "Adresse des MCP-Servers:"
+    claude_ai:
+      title: claude.ai und die Claude-Apps
+      text: Öffne in claude.ai Einstellungen → Konnektoren → Benutzerdefinierten Konnektor hinzufügen, trage die Adresse oben ein und verbinde. Du meldest dich einmal hier an und erlaubst den Zugriff; danach steht der Konnektor auch in den Claude-Apps auf dem Handy zur Verfügung. Trennen kannst du ihn jederzeit unter Profil → API-Tokens.
+    claude_code:
+      title: Claude Code und andere Clients
+      text: "Clients mit OAuth-Unterstützung verbinden sich genauso. Alternativ ein API-Token als Header mitschicken: --header \"Authorization: Bearer tt_…\"."
+    examples:
+      title: Zum Beispiel
+      stop: "„Ich habe vergessen, den Timer zu stoppen – ich bin um 17:15 gegangen.“"
+      location: "„Ich bin heute im Homeoffice.“"
+      balance: "„Wie viele Überstunden habe ich diesen Monat?“"
+      vacation: "„Beantrage Urlaub vom 23. bis 30. Dezember.“"
   token:
     title: API-Token erstellen
     text: Unter Profil → API-Tokens erstellst du ein persönliches Token. Es wird genau einmal angezeigt; gespeichert wird nur ein Hash.
@@ -630,3 +692,19 @@ api_guide:
     absence: Halben Urlaubstag beantragen
     absence_full: Urlaub beantragen
     report: Jahresauswertung abrufen
+
+mcp:
+  error:
+    read_only: Diese Verbindung darf nur lesen. Erlaube Änderungen, indem du die App neu verbindest, oder nutze ein Token mit Schreibrecht.
+    admin_only: Nur Admins dürfen das.
+    foreign_user: Nur Admins dürfen auf Daten anderer Benutzer zugreifen.
+    not_found: Nicht gefunden.
+    invalid_date: "Ungültiges Datum „%value%“. Erwartet: JJJJ-MM-TT, „today“ oder „yesterday“."
+    invalid_time: "Ungültige Zeitangabe „%value%“. Erwartet: HH:MM oder JJJJ-MM-TT HH:MM."
+    invalid_range: Ungültiger Zeitraum (höchstens %days% Tage, Ende nicht vor Beginn).
+    invalid_month: Der Monat muss zwischen 1 und 12 liegen.
+    invalid_status: "Ungültiger Status. Möglich: %choices%."
+    running_entry: Ein laufender Timer kann nur mit stop_timer beendet werden.
+    end_before_start: Das Ende muss nach dem Beginn liegen.
+    unknown_work_location: "Unbekannter Arbeitsort „%value%“. Möglich: %choices%."
+    unknown_absence_type: "Unbekannte Abwesenheitsart „%value%“. Möglich: %choices%."
