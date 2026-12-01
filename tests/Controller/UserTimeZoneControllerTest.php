@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\FunctionalTestCase;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -12,6 +13,8 @@ use DateTimeZone;
  */
 final class UserTimeZoneControllerTest extends FunctionalTestCase
 {
+    use AppTimeZone;
+
     public function testProfileOffersTheDefaultAndAListOfZones(): void
     {
         $user = $this->factory->user();
@@ -122,15 +125,16 @@ final class UserTimeZoneControllerTest extends FunctionalTestCase
     public function testALegacyZoneNameIsKeptAndOffered(): void
     {
         $user = $this->factory->user();
-        $user->setTimeZone('Europe/Kiev'); // an alias of Europe/Kyiv since tzdata 2022b
+        $alias = self::legacyZoneAlias(); // e.g. Europe/Kiev, an alias of Europe/Kyiv since tzdata 2022b
+        $user->setTimeZone($alias);
         $this->em->flush();
         $this->loginAs($user);
 
         $crawler = $this->client->request('GET', '/profile');
-        self::assertCount(1, $crawler->filter('select[name="profile[timeZone]"] option[value="Europe/Kiev"][selected]'));
+        self::assertCount(1, $crawler->filter('select[name="profile[timeZone]"] option[value="' . $alias . '"][selected]'));
 
         $this->client->submit($crawler->filter('form[name="profile"]')->form());
         self::assertResponseRedirects('/profile');
-        self::assertSame('Europe/Kiev', $this->reload($user)->getTimeZone(), 'saving the profile keeps it');
+        self::assertSame($alias, $this->reload($user)->getTimeZone(), 'saving the profile keeps it');
     }
 }

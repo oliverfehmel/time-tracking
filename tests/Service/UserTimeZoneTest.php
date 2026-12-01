@@ -3,10 +3,13 @@
 namespace App\Tests\Service;
 
 use App\Service\UserTimeZone;
+use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
 
 final class UserTimeZoneTest extends DatabaseTestCase
 {
+    use AppTimeZone;
+
     public function testPersonalZoneOrTheDefault(): void
     {
         $zones = $this->service(UserTimeZone::class);
@@ -42,8 +45,9 @@ final class UserTimeZoneTest extends DatabaseTestCase
     public function testLegacyAliasesStayInEffect(): void
     {
         $user = $this->factory->user();
-        $user->setTimeZone('Europe/Kiev');
+        $alias = self::legacyZoneAlias();
+        $user->setTimeZone($alias);
 
-        self::assertSame('Europe/Kiev', $this->service(UserTimeZone::class)->zoneOf($user));
+        self::assertSame($alias, $this->service(UserTimeZone::class)->zoneOf($user));
     }
 }
