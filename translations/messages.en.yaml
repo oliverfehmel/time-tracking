@@ -126,6 +126,9 @@ flash:
   profile_saved: Profile was saved.
   month_not_editable: This month can no longer be edited.
   time_range_fully_overlaps: The selected period is fully covered by existing work time.
+  time_in_future: The point in time lies in the future.
+  timer_start_overlaps: The start lies within work time that is already recorded.
+  timer_stop_before_start: The end lies before the start of the running timer.
   time_entry_created: Entry was created.
   time_entry_saved: Entry was saved.
   time_entry_deleted: Entry was deleted.

@@ -55,6 +55,88 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         self::assertSame(409, $violation->status);
     }
 
+    public function testStopAtAnEarlierTime(): void
+    {
+        $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        self::mockTime('2026-11-05 19:00:00');
+
+        $stopped = $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 17:15'));
+
+        self::assertSame('2026-11-05 17:15:00', $stopped->getStoppedAt()->format('Y-m-d H:i:s'));
+        $this->em->refresh($stopped);
+        self::assertFalse($stopped->isRunning());
+    }
+
+    public function testStopOnTheNextDayForATimerForgottenOvernight(): void
+    {
+        $this->factory->timeEntry($this->user, '2026-11-04 08:00', null);
+
+        $stopped = $this->service->stop($this->user, new DateTimeImmutable('2026-11-04 16:30'));
+
+        self::assertSame('2026-11-04 16:30:00', $stopped->getStoppedAt()->format('Y-m-d H:i:s'));
+    }
+
+    public function testStopAtAnInvalidTimeKeepsTheTimerRunning(): void
+    {
+        $entry = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+
+        $before = $this->catchViolation(fn() => $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 07:59')));
+        self::assertSame('timer_stop_before_start', $before->rule);
+
+        $future = $this->catchViolation(fn() => $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 10:01')));
+        self::assertSame('time_in_future', $future->rule);
+
+        $this->em->refresh($entry);
+        self::assertTrue($entry->isRunning());
+    }
+
+    public function testStopAtAnEarlierTimeRespectsTheEditLocks(): void
+    {
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $entry = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+
+        $violation = $this->catchViolation(fn() => $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 09:00')));
+        self::assertSame('time_editing_disabled', $violation->rule);
+        $this->em->refresh($entry);
+        self::assertTrue($entry->isRunning());
+
+        // Stopping now is not an edit, and admins (API/MCP) bypass the locks
+        self::assertSame('2026-11-05 09:00:00', $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 09:00'), enforceLocks: false)->getStoppedAt()->format('Y-m-d H:i:s'));
+    }
+
+    public function testStopAtAnEarlierTimeCutsAwayEntriesRecordedMeanwhile(): void
+    {
+        $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 09:00', '2026-11-05 09:30');
+
+        $stopped = $this->service->stop($this->user, new DateTimeImmutable('2026-11-05 09:45'));
+
+        self::assertSame('08:00-09:00', $stopped->getStartedAt()->format('H:i') . '-' . $stopped->getStoppedAt()->format('H:i'));
+    }
+
+    public function testStartAtAnEarlierTime(): void
+    {
+        $this->factory->timeEntry($this->user, '2026-11-05 06:00', '2026-11-05 07:00');
+
+        $entry = $this->service->start($this->user, new DateTimeImmutable('2026-11-05 08:00'));
+
+        self::assertSame('2026-11-05 08:00:00', $entry->getStartedAt()->format('Y-m-d H:i:s'));
+        self::assertTrue($entry->isRunning());
+    }
+
+    public function testStartAtAnInvalidEarlierTime(): void
+    {
+        $this->factory->timeEntry($this->user, '2026-11-05 08:00', '2026-11-05 09:00');
+
+        self::assertSame('timer_start_overlaps', $this->catchViolation(fn() => $this->service->start($this->user, new DateTimeImmutable('2026-11-05 08:30')))->rule);
+        self::assertSame('time_in_future', $this->catchViolation(fn() => $this->service->start($this->user, new DateTimeImmutable('2026-11-05 10:30')))->rule);
+        self::assertSame('month_not_editable', $this->catchViolation(fn() => $this->service->start($this->user, new DateTimeImmutable('2026-09-30 08:00')))->rule);
+
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        self::assertSame('time_editing_disabled', $this->catchViolation(fn() => $this->service->start($this->user, new DateTimeImmutable('2026-11-05 09:30')))->rule);
+        self::assertTrue($this->service->start($this->user, new DateTimeImmutable('2026-11-05 09:30'), enforceLocks: false)->isRunning());
+    }
+
     public function testCreateWithoutOverlap(): void
     {
         $entry = $this->entry('2026-11-04 08:00', '2026-11-04 12:00');

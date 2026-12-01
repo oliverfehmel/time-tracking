@@ -126,6 +126,9 @@ flash:
   profile_saved: Profil wurde gespeichert.
   month_not_editable: Dieser Monat ist nicht mehr bearbeitbar.
   time_range_fully_overlaps: Der Zeitraum liegt vollständig in bereits erfasster Arbeitszeit.
+  time_in_future: Der Zeitpunkt liegt in der Zukunft.
+  timer_start_overlaps: Der Startzeitpunkt liegt in bereits erfasster Arbeitszeit.
+  timer_stop_before_start: Das Ende liegt vor dem Start des laufenden Timers.
   time_entry_created: Eintrag wurde angelegt.
   time_entry_saved: Eintrag wurde gespeichert.
   time_entry_deleted: Eintrag wurde gelöscht.

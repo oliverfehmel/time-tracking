@@ -26,17 +26,32 @@ final readonly class TimeEntryService
     ) {}
 
     /**
-     * @throws DomainRuleViolation if a timer is already running
+     * Starts the timer now — or at an earlier point in time $at (e.g. "I started at 8:00, forgot to clock in").
+     * An earlier start must not lie in the future or inside existing entries. It changes recorded time like an edit,
+     * so for regular users the edit locks apply.
+     *
+     * @throws DomainRuleViolation if a timer is already running, or on an invalid earlier start
      */
-    public function start(User $user): TimeEntry
+    public function start(User $user, ?DateTimeImmutable $at = null, bool $enforceLocks = true): TimeEntry
     {
         if ($this->repo->findRunningForUser($user)) {
             throw new DomainRuleViolation('timer_already_running', 'flash.timer_already_running', status: DomainRuleViolation::CONFLICT);
         }
 
+        $now = $this->now();
+        if ($at !== null) {
+            $this->assertNotInFuture($at, $now);
+            if ($enforceLocks) {
+                $this->policy->assertCanEdit($at->setTime(0, 0));
+            }
+            if ($this->repo->findOverlappingForUser($user, $at, $now) !== []) {
+                throw new DomainRuleViolation('timer_start_overlaps', 'flash.timer_start_overlaps', propertyPath: 'at');
+            }
+        }
+
         $entry = new TimeEntry();
         $entry->setUser($user);
-        $entry->setStartedAt($this->now());
+        $entry->setStartedAt($at ?? $now);
 
         $this->em->persist($entry);
         $this->em->flush();
@@ -45,17 +60,33 @@ final readonly class TimeEntryService
     }
 
     /**
-     * @throws DomainRuleViolation if no timer is running
+     * Stops the running timer now — or at an earlier point in time $at ("I forgot to stop, I left at 17:15").
+     * Stopping in the past changes the entry like an edit: for regular users the edit locks apply, and overlaps with
+     * entries recorded in the meantime are cut away like on update.
+     *
+     * @throws DomainRuleViolation if no timer is running, or on an invalid earlier end
      */
-    public function stop(User $user): TimeEntry
+    public function stop(User $user, ?DateTimeImmutable $at = null, bool $enforceLocks = true): TimeEntry
     {
         $running = $this->repo->findRunningForUser($user);
         if (!$running) {
             throw new DomainRuleViolation('no_running_timer', 'flash.no_running_timer', status: DomainRuleViolation::CONFLICT);
         }
 
-        $running->setStoppedAt($this->now());
-        $this->em->flush();
+        if ($at === null) {
+            $running->setStoppedAt($this->now());
+            $this->em->flush();
+
+            return $running;
+        }
+
+        $this->assertNotInFuture($at, $this->now());
+        if ($at <= $running->getStartedAt()) {
+            throw new DomainRuleViolation('timer_stop_before_start', 'flash.timer_stop_before_start', propertyPath: 'at');
+        }
+
+        $running->setStoppedAt($at);
+        $this->update($running, $running->getStartedAt(), $enforceLocks);
 
         return $running;
     }
@@ -155,6 +186,13 @@ final readonly class TimeEntryService
         }
 
         return $entry->getStartedAt() != $start || $entry->getStoppedAt() != $end;
+    }
+
+    private function assertNotInFuture(DateTimeImmutable $at, DateTimeImmutable $now): void
+    {
+        if ($at > $now) {
+            throw new DomainRuleViolation('time_in_future', 'flash.time_in_future', propertyPath: 'at');
+        }
     }
 
     private function now(): DateTimeImmutable
