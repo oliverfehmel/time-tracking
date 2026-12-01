@@ -35,9 +35,8 @@ class TimeEntryType extends AbstractType
                 'input' => 'datetime_immutable',
                 'with_seconds' => false,
                 'constraints' => [new Assert\NotNull()],
+                // model and view in the app time zone (PHP default); the database stores UTC
                 'data' => $startedAt ?: $dayStart->setTime(9, 0),
-                'model_timezone' => 'UTC',
-                'view_timezone'  => 'Europe/Berlin'
             ])
             ->add('endTime', DateTimeType::class, [
                 'label' => 'time_entry.end_time',
@@ -47,8 +46,6 @@ class TimeEntryType extends AbstractType
                 'with_seconds' => false,
                 'required' => false,
                 'data' => $stoppedAt,
-                'model_timezone' => 'UTC',
-                'view_timezone'  => 'Europe/Berlin'
             ]);
 
         $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart) {

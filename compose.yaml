@@ -9,6 +9,7 @@ x-app: &app
     restart: unless-stopped
     environment: &app-env
         TZ: ${TT_TIMEZONE:-Europe/Berlin}
+        APP_TIMEZONE: ${TT_TIMEZONE:-Europe/Berlin}
         APP_SECRET: ${TT_APP_SECRET:-}
         APP_DEFAULT_LOCALE: ${TT_LOCALE:-de}
         DEFAULT_URI: ${TT_DEFAULT_URI:-http://localhost:8080}

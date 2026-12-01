@@ -7,6 +7,7 @@ use App\Api\Dto\PageQuery;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\Voter\DataAccessVoter;
+use App\Service\UserTimeZone;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -21,7 +22,7 @@ abstract class AbstractApiController extends AbstractController
 {
     public static function getSubscribedServices(): array
     {
-        return parent::getSubscribedServices() + [UserRepository::class => UserRepository::class];
+        return parent::getSubscribedServices() + [UserRepository::class => UserRepository::class, UserTimeZone::class => UserTimeZone::class];
     }
 
     protected function currentUser(): User
@@ -61,7 +62,11 @@ abstract class AbstractApiController extends AbstractController
             throw ApiProblem::forbidden('foreign_user');
         }
 
-        return $this->findUser($userId);
+        // The target user's days are their local days
+        $user = $this->findUser($userId);
+        $this->container->get(UserTimeZone::class)->apply($user);
+
+        return $user;
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Repository\HolidayRepository;
 use App\Repository\SettingsRepository;
 use App\Repository\UserRepository;
 use App\Service\DomainRuleViolation;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -56,10 +57,10 @@ final class HolidayApiController extends AbstractApiController
             $qb->andWhere(':u MEMBER OF h.users')->setParameter('u', $this->resolveUser($query->userId));
         }
         if ($query->from !== null) {
-            $qb->andWhere('h.date >= :from')->setParameter('from', ApiDates::parseDate($query->from));
+            $qb->andWhere('h.date >= :from')->setParameter('from', ApiDates::parseDate($query->from), Types::DATE_IMMUTABLE);
         }
         if ($query->to !== null) {
-            $qb->andWhere('h.date <= :to')->setParameter('to', ApiDates::parseDate($query->to));
+            $qb->andWhere('h.date <= :to')->setParameter('to', ApiDates::parseDate($query->to), Types::DATE_IMMUTABLE);
         }
 
         return $this->paginate($qb, $query, $this->view(...));

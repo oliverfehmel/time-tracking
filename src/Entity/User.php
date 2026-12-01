@@ -38,6 +38,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Assert\Range(min: 0, max: 24*60)]
     private int $dailyWorkMinutes = 0;
 
+    /** Personal time zone (IANA identifier); null = the organisation's default (APP_TIMEZONE), see UserTimeZone */
+    #[ORM\Column(length: 64, nullable: true)]
+    #[Assert\Timezone]
+    private ?string $timeZone = null;
+
     /**
      * @var string The hashed password
      */
@@ -126,6 +131,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setDailyWorkMinutes(int $dailyWorkMinutes): void
     {
         $this->dailyWorkMinutes = $dailyWorkMinutes;
+    }
+
+    public function getTimeZone(): ?string
+    {
+        return $this->timeZone;
+    }
+
+    public function setTimeZone(?string $timeZone): void
+    {
+        $this->timeZone = $timeZone === '' ? null : $timeZone;
     }
 
     /**

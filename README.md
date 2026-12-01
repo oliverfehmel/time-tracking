@@ -68,7 +68,7 @@ start with `docker compose --env-file <file> up -d`, or add a `compose.override.
 | `TT_MAILER_DSN` | `null://null` (mails are discarded) | SMTP connection, e.g. `smtp://user:pass@smtp.example.com:587` |
 | `TT_MAIL_FROM` | `time-tracking@example.com` | Sender address of notification mails |
 | `TT_LOCALE` | `de` | Default language (`de` or `en`) |
-| `TT_TIMEZONE` | `Europe/Berlin` | Time zone of the app and the database |
+| `TT_TIMEZONE` | `Europe/Berlin` | Default time zone of the organisation (users can choose their own): times are shown, entered and counted per day in it (the database stores UTC) |
 | `TT_DB_PASSWORD` | `time_tracking` | Password of the database user (set it before the first start; the database is not exposed to the host) |
 | `TT_APP_SECRET` | generated on first start | Symfony `APP_SECRET`; if empty, a random secret is created once and kept in the `app_data` volume |
 | `TT_TRUSTED_PROXIES` | empty | IPs/CIDRs of a reverse proxy that terminates HTTPS, e.g. `172.16.0.0/12` |
@@ -181,6 +181,10 @@ Adjust .env or create .env.local:
 - Mailer configuration
 - App environment
 - App Secret
+- `APP_TIMEZONE` (optional, default `Europe/Berlin`): default time zone of the organisation. Times in the web UI, the
+  REST API and the AI assistant are shown and entered in it, and days start at its midnight. Each user can choose a
+  different zone in their profile (admins also in the user administration), e.g. for a team across several countries.
+  The database stores UTC, so both can be changed later without touching the data.
 
 ## Contributing
 

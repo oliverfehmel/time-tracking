@@ -10,6 +10,7 @@
                 <p class="text-muted mb-0">
                     {{ 'admin_time.user_year_subtitle'|trans({'user': userEntity.name, 'email': userEntity.email}) }}
                 </p>
+                <p class="text-muted small mb-0">{{ 'admin_time.user_year_time_zone'|trans({'%zone%': timeZone}) }}</p>
 
                 <div class="mt-2">
                     <a class="btn btn-sm btn-outline-secondary" href="{{ path('_admin_time_users') }}">

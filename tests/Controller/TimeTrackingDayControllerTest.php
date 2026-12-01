@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\TimeEntry;
 use App\Entity\WorkLocation;
+use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\FunctionalTestCase;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -13,10 +14,13 @@ use DateTimeZone;
  */
 final class TimeTrackingDayControllerTest extends FunctionalTestCase
 {
+    use AppTimeZone;
+
     private string $today;
 
     protected function setUp(): void
     {
+        self::useAppTimeZone('Europe/Berlin');
         parent::setUp();
         $this->today = new DateTimeImmutable('today')->format('Y-m-d');
     }
@@ -32,14 +36,18 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         $this->assertFlash('success', 'flash.time_entry_created');
         $entries = $this->em->getRepository(TimeEntry::class)->findBy(['user' => $user]);
         self::assertCount(1, $entries);
-        self::assertSame($this->berlinToServer('09:00'), $entries[0]->getStartedAt()->format('Y-m-d H:i'));
-        self::assertSame($this->berlinToServer('12:30'), $entries[0]->getStoppedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('09:00'), $entries[0]->getStartedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('12:30'), $entries[0]->getStoppedAt()->format('Y-m-d H:i'));
+        self::assertSame(
+            new DateTimeImmutable($this->todayAt('09:00'))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            $this->storedValue($entries[0]),
+        );
     }
 
     public function testFullyOverlappingEntryIsRejected(): void
     {
         $user = $this->factory->user();
-        $this->factory->timeEntry($user, $this->berlinToServer('08:00'), $this->berlinToServer('13:00'));
+        $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('13:00'));
         $this->loginAs($user);
 
         $this->submitEntryForm('/time-tracking/entry/new/' . $this->today, '09:00', '12:00');
@@ -52,35 +60,35 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
     public function testPartiallyOverlappingEntryIsAdjusted(): void
     {
         $user = $this->factory->user();
-        $this->factory->timeEntry($user, $this->berlinToServer('08:00'), $this->berlinToServer('10:00'));
+        $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
         $this->loginAs($user);
 
         $this->submitEntryForm('/time-tracking/entry/new/' . $this->today, '09:00', '12:00');
 
         $this->assertFlash('warning', 'flash.time_range_adjusted');
         $new = $this->em->getRepository(TimeEntry::class)->findOneBy(['user' => $user], ['startedAt' => 'DESC']);
-        self::assertSame($this->berlinToServer('10:00'), $new->getStartedAt()->format('Y-m-d H:i'));
-        self::assertSame($this->berlinToServer('12:00'), $new->getStoppedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('10:00'), $new->getStartedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('12:00'), $new->getStoppedAt()->format('Y-m-d H:i'));
     }
 
     public function testEditOwnEntry(): void
     {
         $user  = $this->factory->user();
-        $entry = $this->factory->timeEntry($user, $this->berlinToServer('08:00'), $this->berlinToServer('10:00'));
+        $entry = $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
         $this->loginAs($user);
 
         $this->submitEntryForm('/time-tracking/entry/' . $entry->getId() . '/edit', '08:30', '11:00');
 
         $this->assertFlash('success', 'flash.time_entry_saved');
         $entry = $this->reload($entry);
-        self::assertSame($this->berlinToServer('08:30'), $entry->getStartedAt()->format('Y-m-d H:i'));
-        self::assertSame($this->berlinToServer('11:00'), $entry->getStoppedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('08:30'), $entry->getStartedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('11:00'), $entry->getStoppedAt()->format('Y-m-d H:i'));
     }
 
     public function testEditForeignEntryIsForbidden(): void
     {
         $owner = $this->factory->user();
-        $entry = $this->factory->timeEntry($owner, $this->berlinToServer('08:00'), $this->berlinToServer('10:00'));
+        $entry = $this->factory->timeEntry($owner, $this->todayAt('08:00'), $this->todayAt('10:00'));
         $this->loginAs($this->factory->user());
 
         $this->client->request('GET', '/time-tracking/entry/' . $entry->getId() . '/edit');
@@ -103,7 +111,7 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
     public function testDeleteOwnEntry(): void
     {
         $user  = $this->factory->user();
-        $entry = $this->factory->timeEntry($user, $this->berlinToServer('08:00'), $this->berlinToServer('10:00'));
+        $entry = $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
         $id    = $entry->getId();
         $this->loginAs($user);
 
@@ -154,12 +162,18 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
     }
 
     /**
-     * The entry form takes Europe/Berlin wall-clock times; entries are stored in the server time zone.
+     * The entry form takes wall-clock times of the app time zone, and entries are read back in it.
      */
-    private function berlinToServer(string $time): string
+    private function todayAt(string $time): string
     {
-        return new DateTimeImmutable($this->today . ' ' . $time, new DateTimeZone('Europe/Berlin'))
-            ->setTimezone(new DateTimeZone(date_default_timezone_get()))
-            ->format('Y-m-d H:i');
+        return $this->today . ' ' . $time;
+    }
+
+    /**
+     * Stored values are UTC, whatever the app time zone.
+     */
+    private function storedValue(TimeEntry $entry): string
+    {
+        return (string) $this->em->getConnection()->fetchOne('SELECT started_at FROM time_entry WHERE id = ?', [$entry->getId()]);
     }
 }

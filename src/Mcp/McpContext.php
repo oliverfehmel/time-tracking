@@ -9,6 +9,7 @@ use App\Security\Voter\DataAccessVoter;
 use App\Service\DomainRuleViolation;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeTrackingCalculator;
+use App\Service\UserTimeZone;
 use DateTimeImmutable;
 use DateTimeZone;
 use Mcp\Exception\ToolCallException;
@@ -37,6 +38,7 @@ final readonly class McpContext
         private ClockInterface $clock,
         private TimeTrackingCalculator $calc,
         private TimeEditPolicy $editPolicy,
+        private UserTimeZone $userTimeZone,
     ) {}
 
     public function user(): User
@@ -81,7 +83,8 @@ final readonly class McpContext
     }
 
     /**
-     * The user a tool acts on: the caller, or — for admins only — the user with the given id.
+     * The user a tool acts on: the caller, or — for admins only — the user with the given id. Switches to that user's
+     * time zone, so call it before loading their data.
      */
     public function targetUser(?int $userId): User
     {
@@ -94,7 +97,11 @@ final readonly class McpContext
             throw new ToolCallException($this->trans('mcp.error.foreign_user'));
         }
 
-        return $this->ensureAccess($this->userRepo->find($userId));
+        // The target user's days are their local days (times in the result are in their time zone)
+        $user = $this->ensureAccess($this->userRepo->find($userId));
+        $this->userTimeZone->apply($user);
+
+        return $user;
     }
 
     /**
@@ -152,7 +159,7 @@ final readonly class McpContext
     }
 
     /**
-     * A point in time in the server time zone: "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
+     * A point in time in the app time zone (APP_TIMEZONE): "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
      * RFC 3339 with offset. Seconds are dropped for the short forms.
      */
     public function parseDateTime(string $value, DateTimeImmutable $day): DateTimeImmutable

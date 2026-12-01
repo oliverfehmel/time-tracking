@@ -7,6 +7,7 @@ use App\Entity\User;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 use SortDirection;
 
@@ -25,8 +26,8 @@ class AbsenceRequestRepository extends ServiceEntityRepository
 
         return $this->createQueryBuilder('a')
             ->andWhere('a.requestedBy = :u')->setParameter('u', $user)
-            ->andWhere('a.startDate <= :to')->setParameter('to', $to)
-            ->andWhere('a.endDate >= :from')->setParameter('from', $from)
+            ->andWhere('a.startDate <= :to')->setParameter('to', $to, Types::DATE_IMMUTABLE)
+            ->andWhere('a.endDate >= :from')->setParameter('from', $from, Types::DATE_IMMUTABLE)
             ->orderBy('a.startDate', SortDirection::Ascending)
             ->getQuery()->getResult();
     }
@@ -52,8 +53,8 @@ class AbsenceRequestRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('a')
             ->andWhere('a.requestedBy = :u')->setParameter('u', $user)
             ->andWhere('a.status IN (:st)')->setParameter('st', [AbsenceRequest::STATUS_PENDING, AbsenceRequest::STATUS_APPROVED])
-            ->andWhere('a.startDate <= :end')->setParameter('end', $end)
-            ->andWhere('a.endDate >= :start')->setParameter('start', $start)
+            ->andWhere('a.startDate <= :end')->setParameter('end', $end, Types::DATE_IMMUTABLE)
+            ->andWhere('a.endDate >= :start')->setParameter('start', $start, Types::DATE_IMMUTABLE)
             ->getQuery()->getResult();
     }
 
@@ -62,8 +63,8 @@ class AbsenceRequestRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('a')
             ->andWhere('a.requestedBy = :u')->setParameter('u', $user)
             ->andWhere('a.status = :s')->setParameter('s', AbsenceRequest::STATUS_APPROVED)
-            ->andWhere('a.startDate < :to')->setParameter('to', $to)     // overlap check
-            ->andWhere('a.endDate >= :from')->setParameter('from', $from)
+            ->andWhere('a.startDate < :to')->setParameter('to', $to, Types::DATE_IMMUTABLE)     // overlap check
+            ->andWhere('a.endDate >= :from')->setParameter('from', $from, Types::DATE_IMMUTABLE)
             ->orderBy('a.startDate', SortDirection::Ascending)
             ->getQuery()->getResult();
     }
@@ -83,8 +84,8 @@ class AbsenceRequestRepository extends ServiceEntityRepository
             ->leftJoin('a.requestedBy', 'u')->addSelect('u')
             ->leftJoin('a.type', 't')->addSelect('t')
             ->andWhere('u.id IN (:uids)')->setParameter('uids', $userIds)
-            ->andWhere('a.startDate <= :monthEnd')->setParameter('monthEnd', $monthEndInclusive)
-            ->andWhere('a.endDate >= :monthStart')->setParameter('monthStart', $monthStart)
+            ->andWhere('a.startDate <= :monthEnd')->setParameter('monthEnd', $monthEndInclusive, Types::DATE_IMMUTABLE)
+            ->andWhere('a.endDate >= :monthStart')->setParameter('monthStart', $monthStart, Types::DATE_IMMUTABLE)
             ->andWhere('a.status IN (:statuses)')->setParameter('statuses', $statuses)
             ->orderBy('u.id', SortDirection::Ascending)
             ->addOrderBy('a.startDate', SortDirection::Ascending)
@@ -100,8 +101,8 @@ class AbsenceRequestRepository extends ServiceEntityRepository
             ->addSelect('t')->join('r.type', 't')
             ->andWhere('r.requestedBy = :u')->setParameter('u', $user)
             ->andWhere('r.status IN (:st)')->setParameter('st', $statuses)
-            ->andWhere('r.startDate <= :toInc')->setParameter('toInc', $toInclusive)
-            ->andWhere('r.endDate >= :from')->setParameter('from', $from)
+            ->andWhere('r.startDate <= :toInc')->setParameter('toInc', $toInclusive, Types::DATE_IMMUTABLE)
+            ->andWhere('r.endDate >= :from')->setParameter('from', $from, Types::DATE_IMMUTABLE)
             ->orderBy('t.name', SortDirection::Ascending)
             ->addOrderBy('r.startDate', SortDirection::Ascending)
             ->getQuery()
@@ -116,8 +117,8 @@ class AbsenceRequestRepository extends ServiceEntityRepository
             ->addSelect('t')->join('r.type', 't')
             ->andWhere('r.requestedBy = :u')->setParameter('u', $user)
             ->andWhere('r.status IN (:st)')->setParameter('st', $statuses)
-            ->andWhere('r.startDate <= :toInc')->setParameter('toInc', $toInclusive)
-            ->andWhere('r.endDate >= :from')->setParameter('from', $from)
+            ->andWhere('r.startDate <= :toInc')->setParameter('toInc', $toInclusive, Types::DATE_IMMUTABLE)
+            ->andWhere('r.endDate >= :from')->setParameter('from', $from, Types::DATE_IMMUTABLE)
             ->orderBy('r.startDate', SortDirection::Ascending)
             ->getQuery()
             ->getResult();

@@ -337,6 +337,7 @@ admin_time:
   user_year_title: "Admin · Time Tracking · user · year"
   user_year_heading: Admin · Time Tracking
   user_year_subtitle: "Übersicht für user (email) - nur Ansicht."
+  user_year_time_zone: "Tage und Uhrzeiten in der Zeitzone des Benutzers: %zone%"
   back_to_users: Zurück zur User-Liste
 
 user:
@@ -353,6 +354,10 @@ user:
     title: Tägl. Arbeitszeit
     hint: Soll-Arbeitszeit pro Tag in Stunden
     placeholder: z.B. 8.0
+  time_zone:
+    title: Zeitzone
+    hint: Uhrzeiten werden in dieser Zeitzone angezeigt und eingegeben, und dein Tag beginnt um ihre Mitternacht – in der App, der API und beim KI-Assistenten.
+    default: "Standard (%zone%)"
   daily_target: Soll / Tag
   roles:
     title: Rollen
