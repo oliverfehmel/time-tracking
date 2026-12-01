@@ -2,9 +2,11 @@
 
 namespace App\Form;
 
+use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
+use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -52,6 +54,18 @@ class SettingsType extends AbstractType
                 'label' => 'settings.half_days_enabled.title',
                 'help' => 'settings.half_days_enabled.help',
                 'required' => false,
+            ])
+            ->add('apiAccess', EnumType::class, [
+                'class'        => ExternalAccess::class,
+                'label'        => 'settings.api_access.title',
+                'help'         => 'settings.api_access.help',
+                'choice_label' => static fn(ExternalAccess $access) => $access->label(),
+            ])
+            ->add('mcpAccess', EnumType::class, [
+                'class'        => ExternalAccess::class,
+                'label'        => 'settings.mcp_access.title',
+                'help'         => 'settings.mcp_access.help',
+                'choice_label' => static fn(ExternalAccess $access) => $access->label(),
             ])
             ->add('logoFile', FileType::class, [
                 'label' => 'settings.logo.title',

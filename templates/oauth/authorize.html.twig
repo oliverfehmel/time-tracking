@@ -1,0 +1,56 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ 'oauth.authorize.title'|trans }}{% endblock %}
+
+{% block body %}
+    <div class="page-center">
+        <div class="card shadow-sm auth-card">
+            <div class="card-body">
+                <div class="mb-3">
+                    <h1 class="h4 mb-1">
+                        <i class="fa-solid fa-plug me-1"></i>{{ 'oauth.authorize.heading'|trans({'%client%': authRequest.client.name ?: 'oauth.connections.unnamed'|trans}) }}
+                    </h1>
+                    <p class="text-muted mb-0">{{ 'oauth.authorize.intro'|trans({'%user%': app.user.name}) }}</p>
+                </div>
+
+                <ul class="list-unstyled small mb-3">
+                    <li class="mb-1"><i class="fa-solid fa-eye fa-fw me-1 text-muted"></i>{{ 'oauth.authorize.read'|trans }}</li>
+                    {% if authRequest.wantsWrite %}
+                        <li class="mb-1"><i class="fa-solid fa-pen fa-fw me-1 text-muted"></i>{{ 'oauth.authorize.write'|trans }}</li>
+                    {% endif %}
+                </ul>
+
+                <div class="alert alert-light border small mb-3">
+                    <div><span class="text-muted">{{ 'oauth.authorize.redirect_to'|trans }}</span> <code data-testid="oauth-redirect-host">{{ redirectHost }}</code></div>
+                    <div class="text-muted mt-1">{{ 'oauth.authorize.unverified_name'|trans }}</div>
+                </div>
+
+                <form method="post" action="{{ path('_oauth_authorize') }}" class="d-grid gap-3" data-turbo="false">
+                    {% for name, value in authRequest.toParameters %}
+                        <input type="hidden" name="{{ name }}" value="{{ value }}">
+                    {% endfor %}
+                    <input type="hidden" name="_token" value="{{ csrf_token('oauth_authorize') }}">
+
+                    {% if authRequest.wantsWrite %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="allow_write" value="1" id="oauth-allow-write" checked>
+                            <label class="form-check-label" for="oauth-allow-write">{{ 'oauth.authorize.allow_write'|trans }}</label>
+                            <div class="form-text">{{ 'oauth.authorize.allow_write_help'|trans }}</div>
+                        </div>
+                    {% endif %}
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary flex-grow-1" type="submit" name="decision" value="allow">
+                            <i class="fa-solid fa-check me-1"></i>{{ 'oauth.authorize.allow'|trans }}
+                        </button>
+                        <button class="btn btn-outline-secondary" type="submit" name="decision" value="deny">
+                            {{ 'oauth.authorize.deny'|trans }}
+                        </button>
+                    </div>
+                </form>
+
+                <p class="small text-muted mt-3 mb-0">{{ 'oauth.authorize.revoke_hint'|trans }}</p>
+            </div>
+        </div>
+    </div>
+{% endblock %}

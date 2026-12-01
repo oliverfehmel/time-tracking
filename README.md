@@ -14,6 +14,7 @@ A modern, self-hosted time tracking and absence management application built wit
 - Email notifications for new requests, approvals and rejections
 - English and German user interface
 - REST API with personal API tokens, Swagger UI and an in-app guide (see below)
+- MCP server for AI assistants such as Claude (claude.ai, mobile apps, Claude Code), e.g. "I forgot to stop the timer, I left at 17:15" (see below)
 - Runs anywhere with Docker Compose (see below)
 
 | Monthly time sheet | Absence approvals |
@@ -131,6 +132,28 @@ absence requests, quotas, holidays).
 A token has the rights of its owner: regular users only reach their own data, admins all data. The in-app page **API**
 (`/api`) explains formats, errors and half-day rules; Swagger UI is at `/api/docs`, the OpenAPI document at
 `/api/docs.json` (both require a login). Design decisions: [`docs/adr/0001-rest-api-v1.md`](docs/adr/0001-rest-api-v1.md).
+
+Admins decide under **Settings → Access outside the app** whether the REST API is available to all users, only to
+admins or to nobody (default after the update: all users).
+
+## AI assistants (MCP)
+
+The app contains an MCP server at `https://your-host/mcp`, so AI assistants can read and change time tracking with the
+rights of the user — status, timer (also "stop at 17:15" after the fact), time entries, work locations, year report,
+absences, quotas and holidays; admins additionally users and absence approvals.
+
+1. An admin switches it on under **Settings → Access outside the app → AI assistants (MCP)** (off by default).
+2. In claude.ai: **Settings → Connectors → Add custom connector** with the address above. Log in to the time tracking
+   once and allow access; the connector is then also available in the Claude mobile apps. Claude Code:
+   `claude mcp add --transport http time-tracking https://your-host/mcp`.
+3. Connected apps are listed (and can be disconnected) under **Profile → API tokens**.
+
+The server must be reachable over HTTPS from the internet for claude.ai. Behind a reverse proxy set
+`TRUSTED_PROXIES` — otherwise links point to the wrong scheme and the rate limit for client registration counts every
+request for the proxy's address. Restricting the accepted host names with Symfony's `trusted_hosts` is recommended for
+public installations. Authentication uses a built-in OAuth 2.1 authorization server; clients without OAuth can send a
+personal API token as `Authorization` header. Changing `APP_SECRET` disconnects all connected apps. Optional
+housekeeping for a daily cron job: `php bin/console app:oauth:purge`. Design decisions: [`docs/adr/0002-mcp-server.md`](docs/adr/0002-mcp-server.md).
 
 ## Development
 

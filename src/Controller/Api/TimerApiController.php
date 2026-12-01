@@ -40,12 +40,12 @@ final class TimerApiController extends AbstractApiController
     }
 
     #[Route('/stop', name: 'api_v1_timer_stop', methods: ['POST'])]
-    #[OA\Post(summary: 'Stop your running timer now')]
+    #[OA\Post(summary: 'Stop your running timer now', description: 'Entries recorded within the period of the timer are kept and the timer is split around them; the response is the former timer (its first part).')]
     #[DataResponse(TimeEntryView::class, description: 'Stopped')]
     #[ProblemResponse(403, 'Read-only token')]
     #[ProblemResponse(409, 'No timer is running')]
     public function stop(): JsonResponse
     {
-        return $this->item(TimeEntryView::from($this->service->stop($this->currentUser())));
+        return $this->item(TimeEntryView::from($this->service->stop($this->currentUser())[0]));
     }
 }

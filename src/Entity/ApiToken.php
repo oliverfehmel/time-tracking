@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\ApiTokenRepository;
+use App\Security\BearerCredential;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -13,7 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: ApiTokenRepository::class)]
 #[ORM\Table(name: 'api_token')]
 #[ORM\UniqueConstraint(name: 'uniq_api_token_hash', columns: ['token_hash'])]
-class ApiToken
+class ApiToken implements BearerCredential
 {
     public const string PREFIX           = 'tt_';
     public const string SCOPE_READ       = 'read';

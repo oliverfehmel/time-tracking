@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Mcp\Tool;
+
+use App\Mcp\McpContext;
+use App\Repository\SettingsRepository;
+use App\Service\UserYearReportBuilder;
+use Mcp\Capability\Attribute\McpTool;
+use Mcp\Capability\Attribute\Schema;
+use Mcp\Exception\ToolCallException;
+use Mcp\Schema\ToolAnnotations;
+
+/**
+ * Worked time, target time and balance — the same numbers as the year view of the app.
+ */
+final readonly class ReportTools
+{
+    public function __construct(
+        private McpContext $context,
+        private UserYearReportBuilder $builder,
+        private SettingsRepository $settingsRepo,
+    ) {}
+
+    /**
+     * @return array<string,mixed>
+     */
+    #[McpTool(
+        name: 'get_time_report',
+        title: 'Time report',
+        description: 'Net worked time (after break deductions), target time and balance ("Überstunden") per month of a year; '
+            . 'with month also per day, including holidays, absences and work location. Target time only counts up to today.',
+        annotations: new ToolAnnotations(readOnlyHint: true),
+    )]
+    public function report(
+        #[Schema(description: 'Year; default current year', minimum: 1970, maximum: 2999)]
+        ?int $year = null,
+        #[Schema(description: '1–12: include the days of this month', minimum: 1, maximum: 12)]
+        ?int $month = null,
+        #[Schema(description: 'Admins only: another user\'s id')]
+        ?int $userId = null,
+    ): array {
+        $user = $this->context->targetUser($userId);
+        $year ??= (int) $this->context->now()->format('Y');
+        if ($month !== null && ($month < 1 || $month > 12)) {
+            throw new ToolCallException($this->context->trans('mcp.error.invalid_month'));
+        }
+
+        $months = $this->builder->build($user, $year, $this->settingsRepo->getOrCreate());
+        $ist    = array_sum(array_column($months, 'istSeconds'));
+        $soll   = array_sum(array_column($months, 'sollSeconds'));
+
+        $result = [
+            'userId' => $user->getId(),
+            'year'   => $year,
+            'total'  => $this->totals($ist, $soll),
+            'months' => array_map(fn(array $m) => ['month' => $m['key']] + $this->totals($m['istSeconds'], $m['sollSeconds']), $months),
+        ];
+
+        if ($month !== null) {
+            $key = sprintf('%04d-%02d', $year, $month);
+            foreach ($months as $m) {
+                if ($m['key'] === $key) {
+                    $result['days'] = array_map($this->day(...), $m['days']);
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string,string>
+     */
+    private function totals(int $ist, int $soll): array
+    {
+        return ['worked' => $this->context->duration($ist), 'target' => $this->context->duration($soll), 'balance' => $this->context->signedDuration($ist - $soll)];
+    }
+
+    /**
+     * @param array<string,mixed> $day
+     * @return array<string,mixed>
+     */
+    private function day(array $day): array
+    {
+        return array_filter([
+            'date'         => $day['date']->format('Y-m-d'),
+            'weekday'      => $day['date']->format('D'),
+            'workday'      => $day['isWorkday'],
+            'firstStart'   => $day['start']?->format('H:i'),
+            'lastEnd'      => $day['end']?->format('H:i'),
+            'worked'       => $this->context->duration($day['netSeconds']),
+            'target'       => $this->context->duration($day['sollSeconds']),
+            'balance'      => $this->context->signedDuration($day['deltaSeconds']),
+            'holiday'      => (float) $day['holidayFraction'] > 0 ? (float) $day['holidayFraction'] : null,
+            'absence'      => $day['absenceTypeName'] !== null ? ['type' => $day['absenceTypeName'], 'days' => (float) $day['absenceDays']] : null,
+            'workLocation' => $day['workLocationName'],
+        ], static fn(mixed $value) => $value !== null);
+    }
+}

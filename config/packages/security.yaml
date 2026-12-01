@@ -23,6 +23,17 @@ security:
                 failure_handler: App\Security\ApiSecurityResponder
             entry_point: App\Security\ApiSecurityResponder
             access_denied_handler: App\Security\ApiSecurityResponder
+        # MCP server: stateless, OAuth access tokens (tto_…) or personal API tokens (tt_…), see ADR 0002.
+        # The OAuth endpoints (/oauth/*, /.well-known/*) belong to "main": the consent page needs the login session.
+        mcp:
+            pattern: ^/mcp(/|$)
+            stateless: true
+            provider: app_user_provider
+            access_token:
+                token_handler: App\Security\McpTokenHandler
+                failure_handler: App\Security\McpSecurityResponder
+            entry_point: App\Security\McpSecurityResponder
+            access_denied_handler: App\Security\McpSecurityResponder
         main:
             lazy: true
             provider: app_user_provider
@@ -53,6 +64,12 @@ security:
         - { path: ^/reset-password, roles: PUBLIC_ACCESS }
         - { path: ^/admin, roles: ROLE_ADMIN }
         - { path: ^/api/v1(/|$), roles: ROLE_USER }
+        # CORS preflight requests carry no token
+        - { path: ^/mcp(/|$), methods: [OPTIONS], roles: PUBLIC_ACCESS }
+        - { path: ^/mcp(/|$), roles: ROLE_USER }
+        # OAuth discovery, client registration, token and revocation endpoint authenticate clients, not users
+        - { path: ^/\.well-known/oauth-, roles: PUBLIC_ACCESS }
+        - { path: ^/oauth/(register|token|revoke)$, roles: PUBLIC_ACCESS }
         - { path: ^/, roles: ROLE_USER }
 
 when@test:

@@ -25,6 +25,14 @@ class Settings
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $halfDaysEnabled = false;
 
+    /** Who may use the REST API (/api/v1) with personal API tokens */
+    #[ORM\Column(length: 10, enumType: ExternalAccess::class, options: ['default' => 'all'])]
+    private ExternalAccess $apiAccess = ExternalAccess::Everyone;
+
+    /** Who may connect AI assistants through the MCP server (/mcp) */
+    #[ORM\Column(length: 10, enumType: ExternalAccess::class, options: ['default' => 'disabled'])]
+    private ExternalAccess $mcpAccess = ExternalAccess::Disabled;
+
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $logoFilename = null;
 
@@ -74,6 +82,26 @@ class Settings
     public function setHalfDaysEnabled(bool $halfDaysEnabled): void
     {
         $this->halfDaysEnabled = $halfDaysEnabled;
+    }
+
+    public function getApiAccess(): ExternalAccess
+    {
+        return $this->apiAccess;
+    }
+
+    public function setApiAccess(ExternalAccess $apiAccess): void
+    {
+        $this->apiAccess = $apiAccess;
+    }
+
+    public function getMcpAccess(): ExternalAccess
+    {
+        return $this->mcpAccess;
+    }
+
+    public function setMcpAccess(ExternalAccess $mcpAccess): void
+    {
+        $this->mcpAccess = $mcpAccess;
     }
 
     public function getLogoFilename(): ?string

@@ -1,0 +1,18 @@
+framework:
+    rate_limiter:
+        # Dynamic client registration of the MCP OAuth server is public (RFC 7591); limit it per IP address.
+        # Hosted clients such as claude.ai register from their own servers, so all users of an installation may share
+        # one source address: the limit is generous and only stops floods. Behind a reverse proxy, set TRUSTED_PROXIES,
+        # otherwise every request counts for the proxy's address.
+        oauth_register:
+            policy: sliding_window
+            limit: 200
+            interval: '1 hour'
+
+when@test:
+    framework:
+        rate_limiter:
+            oauth_register:
+                policy: sliding_window
+                limit: 10000
+                interval: '1 hour'

@@ -22,6 +22,43 @@
             </div>
         </div>
 
+        {% if not apiAllowed %}
+            <div class="alert alert-warning" data-testid="api-disabled">{{ 'api_guide.api_disabled'|trans }}</div>
+        {% endif %}
+
+        {% if mcpAllowed %}
+            <div class="card shadow-sm mb-3" id="mcp" data-testid="mcp-guide">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="fa-solid fa-robot me-1"></i>{{ 'api_guide.mcp.title'|trans }}
+                </div>
+                <div class="card-body small">
+                    <p>{{ 'api_guide.mcp.text'|trans }}</p>
+                    <div class="mb-3">
+                        {{ 'api_guide.mcp.url'|trans }}
+                        <code class="user-select-all">{{ mcpUrl }}</code>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-12 col-xl-6">
+                            <div class="fw-semibold mb-1">{{ 'api_guide.mcp.claude_ai.title'|trans }}</div>
+                            <p class="mb-0">{{ 'api_guide.mcp.claude_ai.text'|trans }}</p>
+                        </div>
+                        <div class="col-12 col-xl-6">
+                            <div class="fw-semibold mb-1">{{ 'api_guide.mcp.claude_code.title'|trans }}</div>
+                            <p class="mb-1">{{ 'api_guide.mcp.claude_code.text'|trans }}</p>
+                            <pre class="bg-light border rounded p-2 mb-0"><code>claude mcp add --transport http time-tracking {{ mcpUrl }}</code></pre>
+                        </div>
+                    </div>
+                    <div class="fw-semibold mt-3 mb-1">{{ 'api_guide.mcp.examples.title'|trans }}</div>
+                    <ul class="mb-0">
+                        <li>{{ 'api_guide.mcp.examples.stop'|trans }}</li>
+                        <li>{{ 'api_guide.mcp.examples.location'|trans }}</li>
+                        <li>{{ 'api_guide.mcp.examples.balance'|trans }}</li>
+                        <li>{{ 'api_guide.mcp.examples.vacation'|trans }}</li>
+                    </ul>
+                </div>
+            </div>
+        {% endif %}
+
         <div class="row g-3">
             <div class="col-12 col-xl-6">
                 <div class="card shadow-sm h-100">
