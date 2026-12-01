@@ -8,7 +8,7 @@ mcp:
             description: Time tracking — timer, time entries, work locations, reports and absences
             instructions: |
                 Time tracking of the authenticated user. All dates and times are local times of the user's time zone (get_status reports it);
-                results for another user (admins, userId) are in that user's zone, named in the result's timeZone. Call get_status
+                data of another user (admins: userId, or a record of theirs) is in that user's zone; results with times name it in timeZone. Call get_status
                 first to learn the current date and time, whether a timer is running and what the user may change.
                 Times can be given as "HH:MM" (on the relevant day) or "YYYY-MM-DD HH:MM", days as "YYYY-MM-DD".
                 Durations are "H:MM", day counts decimal numbers (0.5 = half day). Ask before deleting or cancelling.

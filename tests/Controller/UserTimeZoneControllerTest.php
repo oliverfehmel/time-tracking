@@ -101,4 +101,36 @@ final class UserTimeZoneControllerTest extends FunctionalTestCase
         self::assertStringContainsString('01:30', $row->text());
         self::assertStringContainsString('02:30', $row->text());
     }
+
+    public function testImpersonationWorksInTheImpersonatedUsersZone(): void
+    {
+        $user = $this->factory->user();
+        $user->setTimeZone('America/New_York');
+        $this->factory->timeEntry($user, '2026-11-05 14:00', '2026-11-05 15:00'); // 09:00–10:00 in New York
+        $admin = $this->factory->admin();
+        $admin->setTimeZone('Asia/Tokyo');
+        $this->em->flush();
+        $this->loginAs($admin);
+
+        $this->client->request('GET', '/?_switch_user=' . urlencode((string) $user->getEmail()));
+        $this->client->request('GET', '/time-tracking/day/2026-11-05');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', '09:00');
+    }
+
+    public function testALegacyZoneNameIsKeptAndOffered(): void
+    {
+        $user = $this->factory->user();
+        $user->setTimeZone('Europe/Kiev'); // an alias of Europe/Kyiv since tzdata 2022b
+        $this->em->flush();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        self::assertCount(1, $crawler->filter('select[name="profile[timeZone]"] option[value="Europe/Kiev"][selected]'));
+
+        $this->client->submit($crawler->filter('form[name="profile"]')->form());
+        self::assertResponseRedirects('/profile');
+        self::assertSame('Europe/Kiev', $this->reload($user)->getTimeZone(), 'saving the profile keeps it');
+    }
 }

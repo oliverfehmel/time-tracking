@@ -38,4 +38,12 @@ final class UserTimeZoneTest extends DatabaseTestCase
         }
         self::assertSame('UTC', date_default_timezone_get());
     }
+
+    public function testLegacyAliasesStayInEffect(): void
+    {
+        $user = $this->factory->user();
+        $user->setTimeZone('Europe/Kiev');
+
+        self::assertSame('Europe/Kiev', $this->service(UserTimeZone::class)->zoneOf($user));
+    }
 }

@@ -154,9 +154,15 @@ final class AbsenceRequestApiController extends AbstractApiController
         return $this->item($this->view($absence), meta: ['notificationSent' => $sent]);
     }
 
+    /**
+     * A request by id, in its owner's time zone (createdAt/decidedAt carry the same offsets as in the owner's list).
+     */
     private function findRequest(int $id): AbsenceRequest
     {
-        return $this->ensureAccess($this->repo->find($id));
+        $request = $this->ensureAccess($this->repo->find($id));
+        $this->switchToOwner($request->getRequestedBy());
+
+        return $request;
     }
 
     private function view(AbsenceRequest $absence): AbsenceRequestView

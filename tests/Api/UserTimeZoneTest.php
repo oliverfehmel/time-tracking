@@ -54,4 +54,32 @@ final class UserTimeZoneTest extends ApiTestCase
         self::assertSame('2026-11-05T08:30:00+09:00', $this->api('GET', '/api/v1/time-entries/' . $entry->getId())['data']['startedAt']);
         self::assertSame('Asia/Tokyo', $this->api('GET', '/api/v1/users/' . $tokyo->getId())['data']['timeZone']);
     }
+
+    public function testAdminsSetTheZoneOfAUser(): void
+    {
+        $this->actAs($this->factory->admin());
+        $user = $this->factory->user();
+
+        self::assertSame('Asia/Tokyo', $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['timeZone' => 'Asia/Tokyo'])['data']['timeZone']);
+        self::assertSame('Asia/Tokyo', $this->reload($user)->getTimeZone());
+
+        $body = $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['timeZone' => 'Mars/Olympus_Mons']);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'timeZone');
+
+        self::assertNull($this->api('PATCH', '/api/v1/users/' . $user->getId(), ['timeZone' => null])['data']['timeZone'], 'back to the default');
+    }
+
+    public function testAdminsRecordAndReadOtherUsersDataInTheirZone(): void
+    {
+        $tokyo = $this->factory->user();
+        $tokyo->setTimeZone('Asia/Tokyo');
+        $request = $this->factory->absenceRequest($tokyo, $this->factory->absenceType(), '2026-11-20');
+        $this->actAs($this->factory->admin());
+
+        $created = $this->api('POST', '/api/v1/time-entries', ['userId' => $tokyo->getId(), 'startedAt' => '2026-11-05T00:00:00Z', 'stoppedAt' => '2026-11-05T01:00:00Z']);
+        self::assertSame('2026-11-05T09:00:00+09:00', $created['data']['startedAt']);
+
+        self::assertStringEndsWith('+09:00', $this->api('GET', '/api/v1/absence-requests/' . $request->getId())['data']['createdAt']);
+    }
 }

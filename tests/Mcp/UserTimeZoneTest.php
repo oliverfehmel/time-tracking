@@ -109,4 +109,40 @@ final class UserTimeZoneTest extends McpTestCase
         self::assertSame('Asia/Tokyo', $zones[$tokyo->getId()]);
         self::assertSame('UTC', $zones[$plain->getId()], 'the default');
     }
+
+    public function testEveryCallOfABatchStartsInTheCallersZone(): void
+    {
+        $tokyo = $this->factory->user();
+        $tokyo->setTimeZone('Asia/Tokyo');
+        $admin = $this->factory->admin();
+        $this->actAs($admin);
+
+        // One HTTP request: a call for the Tokyo user, then one for the admin (default zone UTC)
+        $this->send([
+            ['jsonrpc' => '2.0', 'id' => 101, 'method' => 'tools/call', 'params' => ['name' => 'list_time_entries', 'arguments' => ['userId' => $tokyo->getId()]]],
+            ['jsonrpc' => '2.0', 'id' => 102, 'method' => 'tools/call', 'params' => ['name' => 'create_time_entry', 'arguments' => ['date' => '2026-11-04', 'start' => '09:00', 'end' => '10:00']]],
+        ]);
+
+        self::assertSame(
+            '2026-11-04 09:00:00',
+            $this->em->getConnection()->fetchOne('SELECT started_at FROM time_entry WHERE user_id = ?', [$admin->getId()]),
+            'the admin\'s own entry in their own zone, not Tokyo',
+        );
+    }
+
+    public function testAdminsRecordDataForAnotherUserInTheirZone(): void
+    {
+        // "now" is 18:00 UTC on the 5th = 03:00 on the 6th in Tokyo
+        $tokyo = $this->factory->user();
+        $tokyo->setTimeZone('Asia/Tokyo');
+        $office = $this->factory->workLocationType('mcp-tokyo-office');
+        $this->actAs($this->factory->admin());
+
+        $created = $this->callTool('create_time_entry', ['date' => '2026-11-05', 'start' => '09:00', 'end' => '10:00', 'userId' => $tokyo->getId()]);
+        self::assertSame('Asia/Tokyo', $created['timeZone']);
+        self::assertSame('2026-11-05 00:00:00', $this->em->getConnection()->fetchOne('SELECT started_at FROM time_entry WHERE user_id = ?', [$tokyo->getId()]));
+
+        $location = $this->callTool('set_work_location', ['location' => $office->getName(), 'userId' => $tokyo->getId()]);
+        self::assertSame('2026-11-06', $location['date'], 'today of the Tokyo user');
+    }
 }

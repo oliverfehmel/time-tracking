@@ -40,7 +40,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     /** Personal time zone (IANA identifier); null = the organisation's default (APP_TIMEZONE), see UserTimeZone */
     #[ORM\Column(length: 64, nullable: true)]
-    #[Assert\Timezone]
+    #[Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC)]
     private ?string $timeZone = null;
 
     /**

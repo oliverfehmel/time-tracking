@@ -135,6 +135,7 @@ final class UserApiController extends AbstractApiController
         $user->setName(trim($input->name));
         $user->setDailyWorkMinutes($input->dailyWorkMinutes);
         $user->setRoles($input->admin ? ['ROLE_ADMIN'] : []);
+        $user->setTimeZone($input->timeZone);
 
         if ($input->password !== null && $input->password !== '') {
             $user->setPassword($this->hasher->hashPassword($user, $input->password));

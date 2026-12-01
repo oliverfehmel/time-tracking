@@ -18,11 +18,17 @@ use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 #[AsDecorator('clock')]
 final readonly class CurrentZoneClock implements ClockInterface
 {
-    public function __construct(private ClockInterface $inner) {}
+    /**
+     * @param DateTimeZone|null $fixedZone set by {@see withTimeZone()}; null follows the current zone
+     */
+    public function __construct(
+        private ClockInterface $inner,
+        private ?DateTimeZone $fixedZone = null,
+    ) {}
 
     public function now(): DateTimeImmutable
     {
-        return $this->inner->now()->setTimezone(new DateTimeZone(date_default_timezone_get()));
+        return $this->inner->now()->setTimezone($this->fixedZone ?? new DateTimeZone(date_default_timezone_get()));
     }
 
     public function sleep(float|int $seconds): void
@@ -31,10 +37,10 @@ final readonly class CurrentZoneClock implements ClockInterface
     }
 
     /**
-     * A clock fixed to $timezone (not following the current zone any more).
+     * A clock fixed to $timezone: it no longer follows the current zone.
      */
     public function withTimeZone(DateTimeZone|string $timezone): static
     {
-        return new static($this->inner->withTimeZone($timezone));
+        return new static($this->inner, is_string($timezone) ? new DateTimeZone($timezone) : $timezone);
     }
 }

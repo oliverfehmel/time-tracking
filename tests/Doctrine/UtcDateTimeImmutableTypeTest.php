@@ -6,6 +6,7 @@ use App\Doctrine\UtcDateTimeImmutableType;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
+use Doctrine\DBAL\Types\Exception\InvalidFormat;
 use PHPUnit\Framework\TestCase;
 
 final class UtcDateTimeImmutableTypeTest extends TestCase
@@ -40,5 +41,20 @@ final class UtcDateTimeImmutableTypeTest extends TestCase
 
         self::assertSame('2026-11-05 00:30:00', $value->format('Y-m-d H:i:s'));
         self::assertSame('Europe/Berlin', $value->getTimezone()->getName());
+    }
+
+    public function testReadingNullAnExistingValueAndOtherFormats(): void
+    {
+        $type     = new UtcDateTimeImmutableType();
+        $platform = new MariaDBPlatform();
+        $existing = new DateTimeImmutable('2026-11-05 08:00:00');
+
+        self::assertNull($type->convertToPHPValue(null, $platform));
+        self::assertSame($existing, $type->convertToPHPValue($existing, $platform));
+        // fallback parse: with fractional seconds
+        self::assertSame('2026-11-05 00:30:00', $type->convertToPHPValue('2026-11-04 23:30:00.000000', $platform)->format('Y-m-d H:i:s'));
+
+        $this->expectException(InvalidFormat::class);
+        $type->convertToPHPValue('not a date', $platform);
     }
 }

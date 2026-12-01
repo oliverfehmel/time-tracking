@@ -34,7 +34,7 @@ class UserEditType extends AbstractType
                     new NotBlank(),
                 ],
             ])
-            ->add('timeZone', PersonalTimeZoneType::class)
+            ->add('timeZone', PersonalTimeZoneType::class, ['current' => $options['data']?->getTimeZone()])
             ->add('dailyWorkMinutes', NumberType::class, [
                 'label' => 'user.daily_work_minutes.title',
                 'scale' => 2,

@@ -4,6 +4,7 @@ namespace App\EventListener;
 
 use App\Entity\User;
 use App\Service\UserTimeZone;
+use Mcp\Event\RequestEvent as McpRequestEvent;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -27,6 +28,22 @@ final readonly class UserTimeZoneListener
             return;
         }
 
+        $this->applyCaller();
+    }
+
+    /**
+     * MCP: before every JSON-RPC request — also each message of a batch, which shares one HTTP request — back to the
+     * caller's zone. A previous tool call may have switched to another user's (McpContext::targetUser(),
+     * switchToOwner()), and nothing switches back otherwise.
+     */
+    #[AsEventListener(event: McpRequestEvent::class)]
+    public function onMcpRequest(): void
+    {
+        $this->applyCaller();
+    }
+
+    private function applyCaller(): void
+    {
         $user = $this->security->getUser();
         $this->timeZone->apply($user instanceof User ? $user : null);
     }

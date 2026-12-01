@@ -37,7 +37,7 @@ final readonly class UserTimeZone
     {
         $zone = $user?->getTimeZone();
 
-        return $zone !== null && in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : $this->defaultZone;
+        return $zone !== null && in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true) ? $zone : $this->defaultZone;
     }
 
     public function apply(?User $user): void
