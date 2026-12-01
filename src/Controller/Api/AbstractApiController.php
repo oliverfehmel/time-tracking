@@ -7,6 +7,7 @@ use App\Api\Dto\PageQuery;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\Voter\DataAccessVoter;
+use App\Service\UserTimeZone;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -21,7 +22,7 @@ abstract class AbstractApiController extends AbstractController
 {
     public static function getSubscribedServices(): array
     {
-        return parent::getSubscribedServices() + [UserRepository::class => UserRepository::class];
+        return parent::getSubscribedServices() + [UserRepository::class => UserRepository::class, UserTimeZone::class => UserTimeZone::class];
     }
 
     protected function currentUser(): User
@@ -65,11 +66,23 @@ abstract class AbstractApiController extends AbstractController
     }
 
     /**
-     * A user from the path: unknown or not accessible users are reported as 404.
+     * A user from the path: unknown or not accessible users are reported as 404. Switches to that user's time zone.
      */
     protected function findUser(int $id): User
     {
-        return $this->ensureAccess($this->container->get(UserRepository::class)->find($id));
+        $user = $this->ensureAccess($this->container->get(UserRepository::class)->find($id));
+        $this->switchToOwner($user);
+
+        return $user;
+    }
+
+    /**
+     * Works in the time zone of the user whose data the request handles, so their days are their local days and
+     * returned times carry their offset. Call it before loading their data (loaded values keep their zone).
+     */
+    protected function switchToOwner(User $owner): void
+    {
+        $this->container->get(UserTimeZone::class)->apply($owner);
     }
 
     /**

@@ -7,7 +7,7 @@ use DateTimeInterface;
 use DateTimeZone;
 
 /**
- * Date formats of the API: dates as `YYYY-MM-DD`, points in time as RFC 3339 with offset (server time zone on output,
+ * Date formats of the API: dates as `YYYY-MM-DD`, points in time as RFC 3339 with offset (app time zone on output,
  * any offset on input).
  */
 final class ApiDates
@@ -24,16 +24,16 @@ final class ApiDates
     {
         return $dateTime === null
             ? null
-            : DateTimeImmutable::createFromInterface($dateTime)->setTimezone(self::serverTimeZone())->format(self::DATE_TIME);
+            : DateTimeImmutable::createFromInterface($dateTime)->setTimezone(self::appTimeZone())->format(self::DATE_TIME);
     }
 
     /**
-     * Parses a real calendar date `YYYY-MM-DD` to midnight in the server time zone; null for anything else
+     * Parses a real calendar date `YYYY-MM-DD` to midnight in the app time zone; null for anything else
      * (including '' — which `new DateTimeImmutable()` would silently turn into today).
      */
     public static function tryParseDate(string $value): ?DateTimeImmutable
     {
-        $parsed = DateTimeImmutable::createFromFormat('!' . self::DATE, $value, self::serverTimeZone());
+        $parsed = DateTimeImmutable::createFromFormat('!' . self::DATE, $value, self::appTimeZone());
 
         return $parsed !== false && $parsed->format(self::DATE) === $value ? $parsed : null;
     }
@@ -48,7 +48,7 @@ final class ApiDates
 
     /**
      * Parses an RFC 3339 point in time with offset (`Z` or `±hh:mm`, optional fractional seconds, e.g. the output of
-     * JavaScript's toISOString()), converted to the server time zone and truncated to whole seconds (entities store
+     * JavaScript's toISOString()), converted to the app time zone and truncated to whole seconds (entities store
      * wall-clock times without fractions). Returns null for anything else.
      */
     public static function tryParseDateTime(string $value): ?DateTimeImmutable
@@ -63,7 +63,7 @@ final class ApiDates
             return null;
         }
 
-        $parsed = $parsed->setTimezone(self::serverTimeZone());
+        $parsed = $parsed->setTimezone(self::appTimeZone());
 
         return $parsed->setTime((int) $parsed->format('H'), (int) $parsed->format('i'), (int) $parsed->format('s'));
     }
@@ -76,7 +76,7 @@ final class ApiDates
         return self::tryParseDateTime($value) ?? throw new \InvalidArgumentException(sprintf('"%s" is not an RFC 3339 point in time.', $value));
     }
 
-    private static function serverTimeZone(): DateTimeZone
+    private static function appTimeZone(): DateTimeZone
     {
         return new DateTimeZone(date_default_timezone_get());
     }

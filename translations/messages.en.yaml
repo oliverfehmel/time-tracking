@@ -337,6 +337,7 @@ admin_time:
   user_year_title: "Admin · Time Tracking · user · year"
   user_year_heading: Admin · Time Tracking
   user_year_subtitle: "Overview for user (email) - read only."
+  user_year_time_zone: "Days and times in the user's time zone: %zone%"
   back_to_users: Back to user list
 
 user:
@@ -353,6 +354,10 @@ user:
     title: Daily work time
     hint: Target work time per day in hours
     placeholder: e.g. 8.0
+  time_zone:
+    title: Time zone
+    hint: Times are shown and entered in this time zone, and days start at its midnight — in the app, the API and the AI assistant.
+    default: "Default (%zone%)"
   daily_target: Target / day
   roles:
     title: Roles

@@ -50,8 +50,9 @@ final readonly class ReportTools
         $soll   = array_sum(array_column($months, 'sollSeconds'));
 
         $result = [
-            'userId' => $user->getId(),
-            'year'   => $year,
+            'userId'   => $user->getId(),
+            'timeZone' => McpContext::timeZoneName(),
+            'year'     => $year,
             'total'  => $this->totals($ist, $soll),
             'months' => array_map(fn(array $m) => ['month' => $m['key']] + $this->totals($m['istSeconds'], $m['sollSeconds']), $months),
         ];

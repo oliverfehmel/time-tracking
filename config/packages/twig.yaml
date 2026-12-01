@@ -1,7 +1,7 @@
 twig:
     file_name_pattern: '*.twig'
     date:
-       timezone: 'Europe/Berlin'
+       timezone: '%app.timezone%'
     form_themes:
         - 'bootstrap_5_layout.html.twig'
 

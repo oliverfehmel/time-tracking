@@ -1,5 +1,8 @@
 parameters:
     app.mail_from: '%env(MAIL_FROM)%'
+    # Time zone of the organisation: the app computes days and shows and parses times in it (the database stores UTC)
+    app.default_timezone: 'Europe/Berlin'
+    app.timezone: '%env(default:app.default_timezone:APP_TIMEZONE)%'
 
 services:
     _defaults:

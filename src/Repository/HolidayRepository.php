@@ -6,6 +6,7 @@ use App\Entity\Holiday;
 use App\Entity\User;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 use SortDirection;
 
@@ -26,8 +27,8 @@ class HolidayRepository extends ServiceEntityRepository
             ->andWhere('u = :user')
             ->andWhere('h.date BETWEEN :from AND :to')
             ->setParameter('user', $user)
-            ->setParameter('from', $from)
-            ->setParameter('to', $to)
+            ->setParameter('from', $from, Types::DATE_IMMUTABLE)
+            ->setParameter('to', $to, Types::DATE_IMMUTABLE)
             ->orderBy('h.date', SortDirection::Ascending)
             ->getQuery()
             ->getResult();
@@ -46,8 +47,8 @@ class HolidayRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('h')
             ->leftJoin('h.users', 'u')->addSelect('u')
             ->andWhere('u.id IN (:uids)')->setParameter('uids', $userIds)
-            ->andWhere('h.date >= :monthStart')->setParameter('monthStart', $monthStart)
-            ->andWhere('h.date < :monthEndExcl')->setParameter('monthEndExcl', $monthEndExclusive)
+            ->andWhere('h.date >= :monthStart')->setParameter('monthStart', $monthStart, Types::DATE_IMMUTABLE)
+            ->andWhere('h.date < :monthEndExcl')->setParameter('monthEndExcl', $monthEndExclusive, Types::DATE_IMMUTABLE)
             ->orderBy('h.date', SortDirection::Ascending)
             ->getQuery()
             ->getResult();

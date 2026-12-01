@@ -15,6 +15,7 @@ use App\Repository\AbsenceTypeRepository;
 use App\Service\AbsenceDayCalculator;
 use App\Service\AbsenceRequestService;
 use App\Service\DomainRuleViolation;
+use Doctrine\DBAL\Types\Types;
 use OpenApi\Attributes as OA;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -56,8 +57,8 @@ final class AbsenceRequestApiController extends AbstractApiController
             $qb->andWhere('a.requestedBy = :u')->setParameter('u', $this->resolveUser($query->userId));
         }
         if ($query->year !== null) {
-            $qb->andWhere('a.startDate <= :yearEnd')->setParameter('yearEnd', ApiDates::parseDate(sprintf('%04d-12-31', $query->year)))
-                ->andWhere('a.endDate >= :yearStart')->setParameter('yearStart', ApiDates::parseDate(sprintf('%04d-01-01', $query->year)));
+            $qb->andWhere('a.startDate <= :yearEnd')->setParameter('yearEnd', ApiDates::parseDate(sprintf('%04d-12-31', $query->year)), Types::DATE_IMMUTABLE)
+                ->andWhere('a.endDate >= :yearStart')->setParameter('yearStart', ApiDates::parseDate(sprintf('%04d-01-01', $query->year)), Types::DATE_IMMUTABLE);
         }
         if ($query->status !== null) {
             $qb->andWhere('a.status = :status')->setParameter('status', $query->status);
@@ -153,9 +154,15 @@ final class AbsenceRequestApiController extends AbstractApiController
         return $this->item($this->view($absence), meta: ['notificationSent' => $sent]);
     }
 
+    /**
+     * A request by id, in its owner's time zone (createdAt/decidedAt carry the same offsets as in the owner's list).
+     */
     private function findRequest(int $id): AbsenceRequest
     {
-        return $this->ensureAccess($this->repo->find($id));
+        $request = $this->ensureAccess($this->repo->find($id));
+        $this->switchToOwner($request->getRequestedBy());
+
+        return $request;
     }
 
     private function view(AbsenceRequest $absence): AbsenceRequestView

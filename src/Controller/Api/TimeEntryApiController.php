@@ -137,8 +137,14 @@ final class TimeEntryApiController extends AbstractApiController
         return $this->noContent();
     }
 
+    /**
+     * An entry by id, in its owner's time zone (an admin sees the same offsets as in the owner's list).
+     */
     private function findEntry(int $id): TimeEntry
     {
-        return $this->ensureAccess($this->repo->find($id));
+        $entry = $this->ensureAccess($this->repo->find($id));
+        $this->switchToOwner($entry->getUser());
+
+        return $entry;
     }
 }

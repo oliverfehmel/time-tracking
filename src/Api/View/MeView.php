@@ -15,6 +15,8 @@ final readonly class MeView
         public UserView $user,
         public TokenInfoView $token,
         public FeaturesView $features,
+        #[OA\Property(description: 'Time zone the API works in for this user (personal, otherwise the organisation default): offsets of returned times and the days of date filters', example: 'Europe/Berlin')]
+        public string $timeZone,
     ) {}
 
     public static function from(User $user, ApiToken $token, Settings $settings): self
@@ -30,6 +32,7 @@ final readonly class MeView
                 halfDaysEnabled: $settings->isHalfDaysEnabled(),
                 timeEntryEditingAllowed: $settings->isUsersAreAllowedToChangeTimeEntries(),
             ),
+            timeZone: date_default_timezone_get(),
         );
     }
 }

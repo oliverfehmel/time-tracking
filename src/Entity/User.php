@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\UserRepository;
+use App\Validator\TimeZoneIdentifier;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -37,6 +38,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Assert\NotNull]
     #[Assert\Range(min: 0, max: 24*60)]
     private int $dailyWorkMinutes = 0;
+
+    /** Personal time zone (IANA identifier); null = the organisation's default (APP_TIMEZONE), see UserTimeZone */
+    #[ORM\Column(length: 64, nullable: true)]
+    #[TimeZoneIdentifier]
+    private ?string $timeZone = null;
 
     /**
      * @var string The hashed password
@@ -126,6 +132,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setDailyWorkMinutes(int $dailyWorkMinutes): void
     {
         $this->dailyWorkMinutes = $dailyWorkMinutes;
+    }
+
+    public function getTimeZone(): ?string
+    {
+        return $this->timeZone;
+    }
+
+    public function setTimeZone(?string $timeZone): void
+    {
+        $this->timeZone = $timeZone === '' ? null : $timeZone;
     }
 
     /**

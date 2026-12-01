@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Entity\WorkLocation;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 
 class WorkLocationRepository extends ServiceEntityRepository
@@ -33,8 +34,8 @@ class WorkLocationRepository extends ServiceEntityRepository
             ->andWhere('wl.date >= :from')
             ->andWhere('wl.date < :to')
             ->setParameter('user', $user)
-            ->setParameter('from', $from)
-            ->setParameter('to', $to)
+            ->setParameter('from', $from, Types::DATE_IMMUTABLE)
+            ->setParameter('to', $to, Types::DATE_IMMUTABLE)
             ->getQuery()
             ->getResult();
 

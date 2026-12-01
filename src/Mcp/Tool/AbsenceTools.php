@@ -12,6 +12,7 @@ use App\Repository\HolidayRepository;
 use App\Service\AbsenceDayCalculator;
 use App\Service\AbsenceQuotaService;
 use App\Service\AbsenceRequestService;
+use Doctrine\DBAL\Types\Types;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
 use Mcp\Exception\ToolCallException;
@@ -134,8 +135,8 @@ final readonly class AbsenceTools
         $qb = $this->requestRepo->createQueryBuilder('a')
             ->addSelect('t')->join('a.type', 't')
             ->andWhere('a.requestedBy = :u')->setParameter('u', $user)
-            ->andWhere('a.startDate <= :yearEnd')->setParameter('yearEnd', new \DateTimeImmutable(sprintf('%04d-12-31', $year)))
-            ->andWhere('a.endDate >= :yearStart')->setParameter('yearStart', new \DateTimeImmutable(sprintf('%04d-01-01', $year)))
+            ->andWhere('a.startDate <= :yearEnd')->setParameter('yearEnd', new \DateTimeImmutable(sprintf('%04d-12-31', $year)), Types::DATE_IMMUTABLE)
+            ->andWhere('a.endDate >= :yearStart')->setParameter('yearStart', new \DateTimeImmutable(sprintf('%04d-01-01', $year)), Types::DATE_IMMUTABLE)
             ->orderBy('a.startDate', SortDirection::Descending)
             ->addOrderBy('a.id', SortDirection::Descending);
         if ($status !== null) {

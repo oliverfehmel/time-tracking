@@ -21,6 +21,8 @@ final readonly class UserView
         public array $roles,
         #[OA\Property(description: 'Daily target working time in minutes')]
         public int $dailyWorkMinutes,
+        #[OA\Property(description: 'Personal time zone (IANA identifier), null = the organisation default; /me reports the zone in effect', example: 'America/New_York')]
+        public ?string $timeZone,
     ) {}
 
     public static function from(User $user): self
@@ -34,6 +36,7 @@ final readonly class UserView
             admin: in_array('ROLE_ADMIN', $roles, true),
             roles: $roles,
             dailyWorkMinutes: $user->getDailyWorkMinutes(),
+            timeZone: $user->getTimeZone(),
         );
     }
 }

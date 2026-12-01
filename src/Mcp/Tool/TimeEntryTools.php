@@ -85,6 +85,7 @@ final readonly class TimeEntryTools
 
         return [
             'userId'    => $user->getId(),
+            'timeZone'  => McpContext::timeZoneName(),
             'from'      => $fromDay->format('Y-m-d'),
             'to'        => $toDay->format('Y-m-d'),
             'entries'   => array_map(fn(TimeEntry $e) => self::entry($e, $this->context), array_slice($entries, 0, self::MAX_ENTRIES)),
@@ -128,7 +129,7 @@ final readonly class TimeEntryTools
 
         $adjusted = $this->context->run(fn() => $this->service->create($entry, $this->context->enforceLocks()));
 
-        return ['entry' => self::entry($entry, $this->context), 'adjusted' => $adjusted];
+        return ['entry' => self::entry($entry, $this->context), 'adjusted' => $adjusted, 'timeZone' => McpContext::timeZoneName()];
     }
 
     /**
@@ -154,10 +155,12 @@ final readonly class TimeEntryTools
         if ($entry->isRunning()) {
             throw new ToolCallException($this->context->trans('mcp.error.running_entry'));
         }
+        // Bare times mean the owner's local times — the ones list_time_entries showed for them
+        $this->context->switchToOwner($entry->getUser());
 
-        $day           = $entry->getStartedAt()->setTime(0, 0);
-        $originalStart = $entry->getStartedAt();
-        $newStart      = $start === null || trim($start) === '' ? $entry->getStartedAt() : $this->context->parseDateTime($start, $day);
+        $originalStart = McpContext::local($entry->getStartedAt());
+        $day           = $originalStart->setTime(0, 0);
+        $newStart      = $start === null || trim($start) === '' ? $originalStart : $this->context->parseDateTime($start, $day);
         $newEnd        = $end === null || trim($end) === '' ? $entry->getStoppedAt() : self::endAfter($newStart, $end, $this->context->parseDateTime($end, $day));
         $this->editPolicy->isEditingAllowed();
 
@@ -170,7 +173,7 @@ final readonly class TimeEntryTools
 
         $adjusted = $this->context->run(fn() => $this->service->update($entry, $originalStart, $this->context->enforceLocks()));
 
-        return ['entry' => self::entry($entry, $this->context), 'adjusted' => $adjusted];
+        return ['entry' => self::entry($entry, $this->context), 'adjusted' => $adjusted, 'timeZone' => McpContext::timeZoneName()];
     }
 
     /**
@@ -186,11 +189,12 @@ final readonly class TimeEntryTools
     {
         $this->context->assertCanWrite();
         $entry   = $this->context->ensureAccess($this->repo->find($id));
+        $this->context->switchToOwner($entry->getUser());
         $deleted = self::entry($entry, $this->context);
 
         $this->context->run(fn() => $this->service->delete($entry, $this->context->enforceLocks()));
 
-        return ['deleted' => $deleted];
+        return ['deleted' => $deleted, 'timeZone' => McpContext::timeZoneName()];
     }
 
     /**

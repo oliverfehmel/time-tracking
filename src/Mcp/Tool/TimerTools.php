@@ -41,7 +41,7 @@ final readonly class TimerTools
     #[McpTool(
         name: 'get_status',
         title: 'Current status',
-        description: 'Current date and time (server time zone — use it to resolve "today", "yesterday" or bare times), '
+        description: 'Current date and time (in the time zone of the user, see timeZone — use it to resolve "today", "yesterday" or bare times), '
             . 'the caller and their permissions, the running timer and the worked/target time of today, this week and this month. '
             . 'Call this first when you need the current date or whether a timer is running.',
         annotations: new ToolAnnotations(readOnlyHint: true),

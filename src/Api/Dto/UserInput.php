@@ -3,6 +3,7 @@
 namespace App\Api\Dto;
 
 use App\Entity\User;
+use App\Validator\TimeZoneIdentifier;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -27,6 +28,10 @@ final class UserInput
     #[OA\Property(description: 'Grant administrator rights')]
     public bool $admin = false;
 
+    #[TimeZoneIdentifier]
+    #[OA\Property(description: 'Personal time zone (IANA identifier); null = the organisation default', example: 'America/New_York')]
+    public ?string $timeZone = null;
+
     #[Assert\Length(min: 8, max: 4096)]
     #[OA\Property(description: 'Write-only. Required on create, optional on update.', minLength: 8)]
     public ?string $password = null;
@@ -38,6 +43,7 @@ final class UserInput
         $input->name             = $user->getName();
         $input->dailyWorkMinutes = $user->getDailyWorkMinutes();
         $input->admin            = in_array('ROLE_ADMIN', $user->getRoles(), true);
+        $input->timeZone         = $user->getTimeZone();
 
         return $input;
     }

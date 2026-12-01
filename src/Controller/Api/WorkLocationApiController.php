@@ -15,6 +15,7 @@ use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use App\Service\TimeEditPolicy;
 use App\Service\WorkLocationService;
+use Doctrine\DBAL\Types\Types;
 use OpenApi\Attributes as OA;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -70,10 +71,10 @@ final class WorkLocationApiController extends AbstractApiController
             ->orderBy('l.date', SortDirection::Ascending);
 
         if ($query->from !== null) {
-            $qb->andWhere('l.date >= :from')->setParameter('from', ApiDates::parseDate($query->from));
+            $qb->andWhere('l.date >= :from')->setParameter('from', ApiDates::parseDate($query->from), Types::DATE_IMMUTABLE);
         }
         if ($query->to !== null) {
-            $qb->andWhere('l.date <= :to')->setParameter('to', ApiDates::parseDate($query->to));
+            $qb->andWhere('l.date <= :to')->setParameter('to', ApiDates::parseDate($query->to), Types::DATE_IMMUTABLE);
         }
 
         return $this->paginate($qb, $query, WorkLocationView::from(...));

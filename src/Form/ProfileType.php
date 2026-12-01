@@ -33,6 +33,7 @@ class ProfileType extends AbstractType
                     new Range(min: 0, max: 24 * 60),
                 ],
             ])
+            ->add('timeZone', PersonalTimeZoneType::class, ['current' => $options['data']?->getTimeZone()])
             ->add('plainPassword', RepeatedType::class, [
                 'label' => false,
                 'type' => PasswordType::class,

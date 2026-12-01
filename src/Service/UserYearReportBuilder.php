@@ -11,6 +11,7 @@ use App\Entity\WorkLocationType;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use DateTimeImmutable;
+use DateTimeZone;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\Clock;
 
@@ -86,9 +87,12 @@ final class UserYearReportBuilder
 
     private function groupEntriesByMonthDay(array $entries): array
     {
-        $map = [];
+        // Local days of the current zone: loaded values may still carry the zone they were read in
+        $zone = new DateTimeZone(date_default_timezone_get());
+        $map  = [];
         foreach ($entries as $e) {
-            $map[$e->getStartedAt()->format('Y-m')][$e->getStartedAt()->format('Y-m-d')][] = $e;
+            $start = $e->getStartedAt()->setTimezone($zone);
+            $map[$start->format('Y-m')][$start->format('Y-m-d')][] = $e;
         }
         return $map;
     }
@@ -236,7 +240,9 @@ final class UserYearReportBuilder
         usort($startTimes, fn($a, $b) => $a <=> $b);
         usort($endTimes, fn($a, $b) => $a <=> $b);
 
-        return [$startTimes[0], end($endTimes)];
+        $zone = new DateTimeZone(date_default_timezone_get());
+
+        return [$startTimes[0]->setTimezone($zone), end($endTimes)->setTimezone($zone)];
     }
 
     private function buildRowClass(bool $isWorkday, bool $isHoliday, bool $isAbsence, bool $isEmpty): string
