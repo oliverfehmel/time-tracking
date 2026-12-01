@@ -66,6 +66,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         $crawler = $this->client->request('GET', '/settings');
         $this->client->submit($crawler->filter('form[name="settings"]')->form(['settings[autoPauseAfterSixHours]' => '-5']));
 
+        self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#settings_autoPauseAfterSixHours.is-invalid');
         self::assertSame(30, $this->storedSettings()->getAutoPauseAfterSixHours());
     }
@@ -100,6 +101,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         $form['settings[logoFile]']->upload($this->file('notes.txt', 'just text'));
         $this->client->submit($form);
 
+        self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#settings_logoFile.is-invalid');
         self::assertNull($this->storedSettings()->getLogoFilename());
         self::assertDirectoryDoesNotExist($this->projectDir . '/public/uploads/branding');

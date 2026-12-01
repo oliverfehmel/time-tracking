@@ -348,6 +348,9 @@ user:
   edit: Edit user
   none: No users available.
   confirm_delete: Really delete this user?
+  impersonate: Impersonate
+  cannot_delete_self: You cannot delete your own account.
+  delete_has_data: This user still has time entries, absences, quotas or work locations and cannot be deleted.
   name: Name
   email: Email address
   daily_work_minutes:

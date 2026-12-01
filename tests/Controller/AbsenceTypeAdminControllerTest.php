@@ -86,6 +86,38 @@ final class AbsenceTypeAdminControllerTest extends FunctionalTestCase
         self::assertNull($this->reload($type)->getDefaultYearlyQuotaDays());
     }
 
+    public function testNameAndKeyAreRequired(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/absence-types/new');
+        $this->client->submit($crawler->filter('form[name="absence_type"]')->form([
+            'absence_type[name]'    => '',
+            'absence_type[keyName]' => '',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#absence_type_name.is-invalid');
+        self::assertSelectorExists('#absence_type_keyName.is-invalid');
+    }
+
+    public function testNameAndKeyMustBeUnique(): void
+    {
+        $this->factory->absenceType(key: 'vacation', name: 'Vacation');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/absence-types/new');
+        $this->client->submit($crawler->filter('form[name="absence_type"]')->form([
+            'absence_type[name]'    => 'Vacation',
+            'absence_type[keyName]' => 'vacation',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#absence_type_name.is-invalid');
+        self::assertSelectorExists('#absence_type_keyName.is-invalid');
+        self::assertCount(1, $this->em->getRepository(AbsenceType::class)->findBy(['keyName' => 'vacation']));
+    }
+
     private function submitDefaultQuota(AbsenceType $type, string $days): void
     {
         $crawler = $this->client->request('GET', '/admin/absence-types/' . $type->getId() . '/edit');

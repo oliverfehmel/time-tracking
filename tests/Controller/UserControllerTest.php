@@ -6,6 +6,7 @@ use App\Entity\OAuthGrant;
 use App\Entity\User;
 use App\Tests\Support\FunctionalTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class UserControllerTest extends FunctionalTestCase
 {
@@ -62,6 +63,113 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorCount(2, '.invalid-feedback');
         self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'not-an-email']));
+    }
+
+    public function testCreateUserRequiresName(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => 'nameless@example.test',
+            'user_create[name]'          => '',
+            'user_create[plainPassword]' => 'long enough password',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_name.is-invalid');
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'nameless@example.test']));
+    }
+
+    public function testCreateUserRejectsEmailInUse(): void
+    {
+        $this->factory->user(email: 'taken@example.test');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => 'taken@example.test',
+            'user_create[name]'          => 'Second Account',
+            'user_create[plainPassword]' => 'long enough password',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_email.is-invalid');
+        self::assertCount(1, $this->em->getRepository(User::class)->findBy(['email' => 'taken@example.test']));
+    }
+
+    public function testEditUserRejectsEmailInUse(): void
+    {
+        $this->factory->user(email: 'taken@example.test');
+        $user = $this->factory->user(email: 'mine@example.test');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[email]' => 'taken@example.test']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_edit_email.is-invalid');
+        self::assertSame('mine@example.test', $this->reload($user)->getEmail());
+    }
+
+    public function testEditUserRequiresName(): void
+    {
+        $user = $this->factory->user(name: 'Has A Name');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[name]' => '']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('Has A Name', $this->reload($user)->getName());
+    }
+
+    public function testAdminCannotRemoveOwnAdminRole(): void
+    {
+        $admin = $this->factory->admin();
+        $this->loginAs($admin);
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $admin->getId() . '/edit');
+        $form    = $crawler->filter('form[name="user_edit"]')->form();
+        $form['user_edit[roles]'][1]->untick();
+        $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        $message = static::getContainer()->get(TranslatorInterface::class)->trans('user.cannot_demote_self', [], 'validators');
+        self::assertSelectorTextContains('.invalid-feedback', $message);
+        self::assertContains('ROLE_ADMIN', $this->reload($admin)->getRoles());
+
+        // The rejected change must not end up in the session either: the admin stays logged in as admin
+        $this->client->request('GET', '/admin/users');
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testInvalidEditOfOwnAccountKeepsTheSession(): void
+    {
+        $this->factory->user(email: 'taken@example.test');
+        $admin = $this->factory->admin();
+        $this->loginAs($admin);
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $admin->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[email]' => 'taken@example.test']));
+        self::assertResponseStatusCodeSame(422);
+
+        $this->client->request('GET', '/admin/users');
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testAdminCanRemoveAdminRoleOfOthers(): void
+    {
+        $other = $this->factory->admin();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $other->getId() . '/edit');
+        $form    = $crawler->filter('form[name="user_edit"]')->form();
+        $form['user_edit[roles]'][1]->untick();
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/admin/users');
+        self::assertNotContains('ROLE_ADMIN', $this->reload($other)->getRoles());
     }
 
     public function testEditWithoutPasswordKeepsThePassword(): void
@@ -135,6 +243,37 @@ final class UserControllerTest extends FunctionalTestCase
         $this->assertFlash('success', 'flash.user_deleted');
         $this->em->clear();
         self::assertNull($this->em->find(User::class, $userId));
+    }
+
+    public function testAdminCannotDeleteOwnAccount(): void
+    {
+        $admin = $this->factory->admin();
+        $this->factory->user();
+        $this->loginAs($admin);
+
+        $crawler = $this->client->request('GET', '/admin/users');
+        self::assertCount(0, $crawler->filter(sprintf('form[action="/admin/users/%d/delete"]', $admin->getId())));
+        self::assertGreaterThan(0, $crawler->filter('form[action$="/delete"]')->count());
+
+        $this->client->request('POST', '/admin/users/' . $admin->getId() . '/delete', ['_token' => 'x']);
+
+        self::assertResponseRedirects('/admin/users');
+        $this->assertFlash('error', 'user.cannot_delete_self');
+        self::assertNotNull($this->reload($admin));
+    }
+
+    public function testUserWithRecordedDataIsNotDeleted(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2030-03-04 08:00:00', '2030-03-04 16:00:00');
+        $this->loginAs($this->factory->admin());
+
+        $action = '/admin/users/' . $user->getId() . '/delete';
+        $this->client->request('POST', $action, ['_token' => $this->csrfTokenFor('/admin/users', $action)]);
+
+        self::assertResponseRedirects('/admin/users');
+        $this->assertFlash('error', 'user.delete_has_data');
+        self::assertNotNull($this->reload($user));
     }
 
     public function testDeleteWithInvalidCsrfTokenKeepsUser(): void

@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Admin forms show errors instead of failing**: In the administration, several inputs ended in an error page instead of a message at the field: an e-mail address that another user already has, an empty user name, an empty holiday name or date, a holiday that already exists with the same name on the same date, an absence type or work location type with an existing or empty name or key, and a second quota for the same user, type and year. These now show a message at the field and nothing is saved.
+- **Admins cannot lock themselves out**: Admins can no longer delete their own account or remove their own admin rights in the user administration (the REST API already prevented both). The delete button is no longer shown for your own account. An invalid change to your own account (e.g. an e-mail address already in use) no longer logs you out.
+- **Deleting users with data**: Deleting a user who still has time entries, absences, quotas or work locations showed an error page; it now keeps the user and explains why.
+- **Settings errors**: Invalid values on the settings page (e.g. negative pause minutes or a logo that is not an image) did not show their error message; the message now appears at the field.
+- **"Impersonate" button**: The button in the user list is now translated ("Als User anmelden" in German).
+
 ## [1.4.0] - 2026-12-01
 
 ### Added

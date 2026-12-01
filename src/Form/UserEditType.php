@@ -30,6 +30,7 @@ class UserEditType extends AbstractType
             ])
             ->add('name', TextType::class, [
                 'label' => 'user.name',
+                'empty_data' => '',
                 'constraints' => [
                     new NotBlank(),
                 ],
