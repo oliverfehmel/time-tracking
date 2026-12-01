@@ -124,6 +124,79 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertNull($this->em->find(TimeEntry::class, $id));
     }
 
+    public function testDeleteForeignEntryIsForbidden(): void
+    {
+        $entry = $this->factory->timeEntry($this->factory->user(), $this->todayAt('08:00'), $this->todayAt('10:00'));
+        $this->loginAs($this->factory->user());
+
+        $this->client->request('POST', '/time-tracking/entry/' . $entry->getId() . '/delete', ['_token' => 'x']);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertNotNull($this->reload($entry));
+    }
+
+    public function testDeleteWithInvalidCsrfTokenKeepsEntry(): void
+    {
+        $user  = $this->factory->user();
+        $entry = $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
+        $this->loginAs($user);
+
+        $this->client->request('POST', '/time-tracking/entry/' . $entry->getId() . '/delete', ['_token' => 'invalid']);
+
+        self::assertResponseRedirects('/time-tracking/day/' . $this->today);
+        $this->assertFlash('error', 'flash.invalid_csrf');
+        self::assertNotNull($this->reload($entry));
+    }
+
+    public function testEntryInLockedMonthCannotBeEditedOrDeleted(): void
+    {
+        $user  = $this->factory->user();
+        $entry = $this->factory->timeEntry($user, '2030-06-03 08:00:00', '2030-06-03 10:00:00');
+        $page  = '/time-tracking/day/2030-06-03';
+        $this->loginAs($user);
+        // The locked day page has no delete form; take the token while the month is still open
+        self::mockTime('2030-06-15 12:00:00');
+        $token = $this->csrfTokenFor($page, '/time-tracking/entry/' . $entry->getId() . '/delete');
+        // Three months later June is locked
+        self::mockTime('2030-09-15 12:00:00');
+
+        $this->client->request('GET', '/time-tracking/entry/' . $entry->getId() . '/edit');
+        self::assertResponseRedirects($page);
+        $this->assertFlash('error', 'flash.month_not_editable');
+
+        $this->client->request('POST', '/time-tracking/entry/' . $entry->getId() . '/delete', ['_token' => $token]);
+        self::assertResponseRedirects($page);
+        $this->assertFlash('error', 'flash.month_not_editable');
+        self::assertNotNull($this->reload($entry));
+    }
+
+    public function testDayViewListsOnlyOwnEntries(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('09:15'));
+        $this->factory->timeEntry($this->factory->user(), $this->todayAt('13:00'), $this->todayAt('14:45'));
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/time-tracking/day/' . $this->today);
+
+        self::assertResponseIsSuccessful();
+        $body = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('09:15', $body);
+        self::assertStringNotContainsString('14:45', $body);
+    }
+
+    public function testNewEntryIsBlockedWhenEditingIsDisabled(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $this->loginAs($user);
+
+        $this->client->request('POST', '/time-tracking/entry/new/' . $this->today, ['time_entry' => []]);
+
+        self::assertResponseRedirects('/');
+        self::assertCount(0, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $user]));
+    }
+
     public function testDayViewRedirectsHomeWhenEditingIsDisabled(): void
     {
         $user = $this->factory->user();

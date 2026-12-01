@@ -82,6 +82,32 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertNull(static::getContainer()->get(TimeEntryRepository::class)->findRunningForUser($user));
     }
 
+    public function testDashboardOffersStartOrStopDependingOnTheTimer(): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('form[action="/time/start"]'));
+        self::assertCount(0, $crawler->filter('form[action="/time/stop"]'));
+
+        $this->factory->timeEntry($user, new DateTimeImmutable('-1 hour')->format('Y-m-d H:i:s'), null);
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('form[action="/time/start"]'));
+        self::assertCount(1, $crawler->filter('form[action="/time/stop"]'));
+    }
+
+    public function testTimerActionsRequirePost(): void
+    {
+        $this->loginAs($this->factory->user());
+
+        foreach (['/time/start', '/time/stop', '/time/work-location'] as $path) {
+            $this->client->request('GET', $path);
+            self::assertResponseStatusCodeSame(405, $path);
+        }
+    }
+
     public function testSetTodayWorkLocation(): void
     {
         $user   = $this->factory->user();

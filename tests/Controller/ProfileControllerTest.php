@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Tests\Support\FunctionalTestCase;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+
+final class ProfileControllerTest extends FunctionalTestCase
+{
+    public function testEditOwnProfile(): void
+    {
+        $user = $this->factory->user(name: 'Old Name');
+        $hash = $user->getPassword();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[name]'             => 'New Name',
+            'profile[dailyWorkMinutes]' => '7',
+            'profile[timeZone]'         => 'Europe/Vienna',
+        ]));
+
+        self::assertResponseRedirects('/profile');
+        $this->assertFlash('success', 'flash.profile_saved');
+        $user = $this->reload($user);
+        self::assertSame('New Name', $user->getName());
+        self::assertSame(420, $user->getDailyWorkMinutes());
+        self::assertSame('Europe/Vienna', $user->getTimeZone());
+        self::assertSame($hash, $user->getPassword(), 'An empty password field keeps the password');
+    }
+
+    public function testChangePassword(): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[plainPassword][first]'  => 'my new password',
+            'profile[plainPassword][second]' => 'my new password',
+        ]));
+
+        self::assertResponseRedirects('/profile');
+        self::assertTrue(static::getContainer()->get(UserPasswordHasherInterface::class)->isPasswordValid($this->reload($user), 'my new password'));
+    }
+
+    public function testPasswordsMustMatch(): void
+    {
+        $user = $this->factory->user();
+        $hash = $user->getPassword();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[plainPassword][first]'  => 'my new password',
+            'profile[plainPassword][second]' => 'another password',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
+    public function testPasswordMustBeLongEnough(): void
+    {
+        $user = $this->factory->user();
+        $hash = $user->getPassword();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[plainPassword][first]'  => 'short',
+            'profile[plainPassword][second]' => 'short',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
+    public function testDailyWorkTimeMustFitIntoADay(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 480);
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form(['profile[dailyWorkMinutes]' => '25']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(480, $this->reload($user)->getDailyWorkMinutes());
+    }
+
+    public function testAnonymousVisitorIsSentToLogin(): void
+    {
+        $this->client->request('GET', '/profile');
+
+        self::assertResponseRedirects('/login');
+    }
+}
