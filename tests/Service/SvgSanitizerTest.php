@@ -576,7 +576,9 @@ final class SvgSanitizerTest extends TestCase
             self::assertSame('logo_svg_unsupported', $violation->rule);
         }
 
-        self::assertLessThan(5.0, microtime(true) - $start);
+        // Takes well under a second; the quadratic version took over 90 s. The margin keeps a busy machine from
+        // failing the test.
+        self::assertLessThan(20.0, microtime(true) - $start);
     }
 
     public function testShapesInGroupsSwitchesNestedSvgAndTextAreDrawn(): void

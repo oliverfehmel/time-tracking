@@ -173,7 +173,15 @@ final class McpContextTest extends DatabaseTestCase
         self::assertSame('2026-10-25T02:30:00+02:00', $this->context->parseDateTime('2026-10-25 02:30', $day)->format(DATE_ATOM));
 
         // Callers that still choose the day compare a time in the gap as the moment the gap begins (01:00 UTC)
-        self::assertSame('2026-03-29T03:00:00+02:00', $this->context->parseDateTime('02:30', new DateTimeImmutable('2026-03-29'), strict: false)->format(DATE_ATOM));
+        foreach (['02:00', '02:30', '02:59'] as $inGap) {
+            self::assertSame('2026-03-29T03:00:00+02:00', $this->context->parseDateTime($inGap, new DateTimeImmutable('2026-03-29'), strict: false)->format(DATE_ATOM), $inGap);
+        }
+
+        // Zones whose transitions are listed explicitly (as with the system zoneinfo of many Linux builds), too
+        self::useAppTimeZone('Africa/Casablanca');
+        $gap = new DateTimeImmutable('2026-03-22');
+        self::assertSame('2026-03-22T03:00:00+01:00', $this->context->parseDateTime('02:00', $gap, strict: false)->format(DATE_ATOM));
+        self::useAppTimeZone('Europe/Berlin');
 
         // 02:00 to 02:59 does not exist on the day of the switch to summer time: rejected, not moved to 03:xx
         foreach (['02:30' => new DateTimeImmutable('2026-03-29'), '2026-03-29 02:30' => $day, '2026-03-29T02:00:15' => $day] as $input => $on) {

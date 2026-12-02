@@ -308,10 +308,19 @@ final readonly class McpContext
     /** The moment the clock jumped over a time that PHP moved forward because it lies in the gap */
     private static function gapStart(DateTimeImmutable $moved): DateTimeImmutable
     {
-        $transitions = $moved->getTimezone()->getTransitions($moved->getTimestamp() - 86400, $moved->getTimestamp());
-        $last        = $transitions === false ? null : end($transitions);
+        // The first entry only describes the window start; whether a transition exactly at the window end is listed
+        // depends on the zone data, so the window reaches one second past the moved time (02:00 is moved to the
+        // transition itself)
+        $timestamp   = $moved->getTimestamp();
+        $transitions = $moved->getTimezone()->getTransitions($timestamp - 86400, $timestamp + 1) ?: [];
+        $gapStart    = null;
+        foreach (array_slice($transitions, 1) as $transition) {
+            if ($transition['ts'] <= $timestamp) {
+                $gapStart = $transition['ts'];
+            }
+        }
 
-        return $last === null || $last === false ? $moved : $moved->setTimestamp($last['ts']);
+        return $gapStart === null ? $moved : $moved->setTimestamp($gapStart);
     }
 
     /** Whether the clock shows the time that was asked for (not so in the gap of the switch to summer time) */
