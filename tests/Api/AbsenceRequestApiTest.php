@@ -368,8 +368,10 @@ final class AbsenceRequestApiTest extends ApiTestCase
             $this->assertProblem(422, 'validation_failed');
             $this->assertViolation($body, 'year');
         }
-        $this->api('GET', '/api/v1/absence-requests?year=2999');
-        $this->assertStatus(200);
+        foreach ([1970, 2999] as $year) {
+            $this->api('GET', '/api/v1/absence-requests?year=' . $year);
+            $this->assertStatus(200);
+        }
     }
 
     public function testOnlyOpenRequestsCanBeCancelledOrDecided(): void

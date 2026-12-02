@@ -17,8 +17,10 @@ final class AbsenceQuotaApiTest extends ApiTestCase
             $this->assertProblem(422, 'validation_failed');
             $this->assertViolation($body, 'year');
         }
-        $this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=1970', $me->getId()));
-        $this->assertStatus(200);
+        foreach ([1970, 2999] as $year) {
+            $this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=%d', $me->getId(), $year));
+            $this->assertStatus(200);
+        }
     }
 
     public function testOverviewCountsHalfDays(): void
