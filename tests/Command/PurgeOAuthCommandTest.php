@@ -47,6 +47,9 @@ final class PurgeOAuthCommandTest extends DatabaseTestCase
         $beforeCutOff = $this->client('before-cut-off', '2026-10-29 09:59:59');
 
         $active  = $this->grant($usedClient, $user, expiresAt: '2027-01-01');
+        // Never marked as used but with a live connection: kept, or the cascade would disconnect the user
+        $connectedClient = $this->client('connected-unused', '2026-09-01');
+        $connected       = $this->grant($connectedClient, $user, expiresAt: '2027-01-01');
         $expired = $this->grant($this->client('expired-grant', '2026-06-01', lastUsed: '2026-06-01'), $user, expiresAt: '2026-11-05 10:00:00');
 
         $validToken   = $this->accessToken($active, '2026-11-05 10:30:00');
@@ -74,6 +77,8 @@ final class PurgeOAuthCommandTest extends DatabaseTestCase
         self::assertNotNull($this->em->find(OAuthClient::class, $cutOffClient->getId()), 'registered exactly at the cut-off');
         self::assertNull($this->em->find(OAuthClient::class, $beforeCutOff->getId()));
         self::assertNotNull($this->em->find(OAuthGrant::class, $active->getId()));
+        self::assertNotNull($this->em->find(OAuthClient::class, $connectedClient->getId()), 'a client with a live connection');
+        self::assertNotNull($this->em->find(OAuthGrant::class, $connected->getId()));
         self::assertNull($this->em->find(OAuthGrant::class, $expired->getId()));
         self::assertNotNull($this->em->find(OAuthAccessToken::class, $validToken->getId()));
         self::assertNull($this->em->find(OAuthAccessToken::class, $expiredToken->getId()));

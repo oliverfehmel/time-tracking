@@ -76,6 +76,18 @@ final class AuthenticationTest extends ApiTestCase
 
         $this->assertProblem(401, 'unauthorized');
         self::assertStringContainsString('error="invalid_token"', (string) $this->lastResponse()->headers->get('WWW-Authenticate'));
+
+        // The same token is valid: the MCP endpoint accepts it
+        $this->client->request('POST', '/mcp', [], [], [
+            'HTTP_ACCEPT'        => 'application/json, text/event-stream',
+            'CONTENT_TYPE'       => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+        ], json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => [
+            'protocolVersion' => '2025-06-18',
+            'capabilities'    => new \stdClass(),
+            'clientInfo'      => ['name' => 'phpunit', 'version' => '1.0'],
+        ]], JSON_THROW_ON_ERROR));
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
     }
 
     public function testRuleViolationsFollowAcceptLanguage(): void
