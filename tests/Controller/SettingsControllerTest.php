@@ -113,13 +113,17 @@ final class SettingsControllerTest extends FunctionalTestCase
     /**
      * Files that pass the type check (the content starts like an SVG or a PNG) but cannot be processed.
      *
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, string, string}>
      */
     public static function brokenLogos(): iterable
     {
-        yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'];
-        yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60)];
-        yield 'SVG with an embedded font'    => ['font.svg', '<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><rect width="1" height="1"/></svg>'];
+        $unreadable  = 'konnte nicht als Bild gelesen werden';
+        $unsupported = 'lässt sich nicht sicher übernehmen';
+
+        yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>', $unreadable];
+        yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60), $unreadable];
+        yield 'SVG with an embedded font'    => ['font.svg', '<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><rect width="1" height="1"/></svg>', $unsupported];
+        yield 'SVG with nothing to draw'     => ['empty.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="logo.png"/></svg>', $unsupported];
     }
 
     private static function png(int $width, int $height): string
@@ -132,7 +136,7 @@ final class SettingsControllerTest extends FunctionalTestCase
     }
 
     #[DataProvider('brokenLogos')]
-    public function testBrokenLogoIsAFieldErrorAndNothingIsStored(string $name, string $content): void
+    public function testBrokenLogoIsAFieldErrorAndNothingIsStored(string $name, string $content, string $message): void
     {
         $this->useTemporaryBrandingDirectory();
         $this->loginAs($this->factory->admin());
@@ -144,6 +148,7 @@ final class SettingsControllerTest extends FunctionalTestCase
 
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#settings_logoFile.is-invalid');
+        self::assertAnySelectorTextContains('.invalid-feedback', $message);
         self::assertNull($this->storedSettings()->getLogoFilename());
         self::assertSame([], glob($this->projectDir . '/public/uploads/branding/*') ?: []);
     }

@@ -35,8 +35,11 @@ final class SvgSanitizer
         'femerge', 'femergenode', 'femorphology', 'feoffset',
     ];
 
-    /** Elements that draw something: a logo without any of them would be stored as an empty image */
+    /** Elements that draw something (exact names, browsers ignore other spellings): a logo without any is empty */
     private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text'];
+
+    /** Containers whose content is never drawn by itself, only referenced (local names, compared lower-case) */
+    private const array NOT_RENDERED = ['defs', 'clippath', 'mask', 'pattern', 'symbol'];
 
     /** Elements that may build on another one via href="#id" (Inkscape writes gradients as two linked elements) */
     private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern'];
@@ -166,10 +169,24 @@ final class SvgSanitizer
         return $body;
     }
 
+    /**
+     * Whether a shape or text is drawn: shapes only referenced from definitions (e.g. by a removed <use>, or a clip
+     * path around a removed <image>) do not count.
+     */
     private static function drawsSomething(DOMElement $root): bool
     {
         foreach ($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*') as $element) {
-            if (in_array(strtolower($element->localName), self::DRAWING_ELEMENTS, true)) {
+            if (!in_array($element->localName, self::DRAWING_ELEMENTS, true)) {
+                continue;
+            }
+            $rendered = true;
+            for ($parent = $element->parentNode; $parent instanceof DOMElement && $parent !== $root; $parent = $parent->parentNode) {
+                if (in_array(strtolower($parent->localName), self::NOT_RENDERED, true)) {
+                    $rendered = false;
+                    break;
+                }
+            }
+            if ($rendered) {
                 return true;
             }
         }

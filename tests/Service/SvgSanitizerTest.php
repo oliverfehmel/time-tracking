@@ -99,6 +99,11 @@ final class SvgSanitizerTest extends TestCase
         yield 'only definitions'            => ['<defs><linearGradient id="g"/></defs>'];
         yield 'artwork inside a link'       => ['<a href="https://example.com"><rect width="1" height="1"/></a>'];
         yield 'artwork in a foreign object' => ['<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">ACME</div></foreignObject>'];
+        yield 'shapes only used via <use>'  => ['<defs><path id="p1" d="M0 0h10v10H0z"/></defs><g><use xlink:href="#p1"/></g>'];
+        yield 'clip path around an image'   => ['<defs><clipPath id="c"><path d="M0 0h10v10H0z"/></clipPath></defs><g clip-path="url(#c)"><image href="logo.png" width="10" height="10"/></g>'];
+        yield 'only a mask'                 => ['<mask id="m"><rect width="1" height="1"/></mask>'];
+        yield 'only a symbol'               => ['<symbol id="s"><circle r="1"/></symbol>'];
+        yield 'shape spelled in capitals'   => ['<PATH d="M0 0h10v10H0z"/>'];
     }
 
     #[DataProvider('nothingVisibleLeft')]

@@ -17,7 +17,8 @@ class BrandingManager
     }
 
     /**
-     * @throws DomainRuleViolation when the file cannot be read as an image (the form only checks its type)
+     * @throws DomainRuleViolation when the file cannot be read as an image (the form only checks its type), or an SVG
+     *                             cannot be stored safely and completely (see {@see LogoViolation})
      */
     public function handleLogoUpload(UploadedFile $file, ?string $oldFilename = null): array
     {
