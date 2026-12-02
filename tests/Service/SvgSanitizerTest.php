@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Tests\Service;
+
+use App\Service\DomainRuleViolation;
+use App\Service\SvgSanitizer;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class SvgSanitizerTest extends TestCase
+{
+    private const string OPEN  = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">';
+    private const string CLOSE = '</svg>';
+
+    /**
+     * Payloads that must not survive, with a marker that may not appear in the output.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function attacks(): iterable
+    {
+        yield 'script element'                 => ['<script>alert(1)</script>', 'alert'];
+        yield 'script in CDATA'                => ['<script><![CDATA[alert(1)]]></script>', 'alert'];
+        yield 'event handler'                  => ['<rect width="1" height="1" onload="alert(1)"/>', 'alert'];
+        yield 'event handler, mixed case'      => ['<rect width="1" height="1" OnClick="alert(1)"/>', 'alert'];
+        yield 'link with javascript'           => ['<a href="javascript:alert(1)"><rect width="1" height="1"/></a>', 'javascript'];
+        yield 'xlink with tab entity'          => ['<a xlink:href="java&#x09;script:alert(1)"><rect width="1" height="1"/></a>', 'script'];
+        yield 'animate sets href'              => ['<a><animate attributeName="href" to="javascript:alert(1)"/></a>', 'javascript'];
+        yield 'set element'                    => ['<set attributeName="onmouseover" to="alert(1)"/>', 'alert'];
+        yield 'foreignObject with HTML'        => ['<foreignObject><body xmlns="http://www.w3.org/1999/xhtml"><img src="x" onerror="alert(1)"/></body></foreignObject>', 'onerror'];
+        yield 'HTML element in another namespace' => ['<iframe xmlns="http://www.w3.org/1999/xhtml" src="javascript:alert(1)"/>', 'iframe'];
+        yield 'image with external source'     => ['<image href="https://evil.example/x.png" width="1" height="1"/>', 'evil.example'];
+        yield 'use with external reference'    => ['<use href="https://evil.example/s.svg#a"/>', 'evil.example'];
+        yield 'style with import'              => ['<style>@import url(https://evil.example/x.css);</style>', 'evil.example'];
+        yield 'style with external background' => ['<style>rect { fill: url(https://evil.example/p); }</style>', 'evil.example'];
+        yield 'style with escaped url'         => ['<style>rect { fill: u\\72l(https://evil.example/p); }</style>', 'evil.example'];
+        yield 'style attribute with url'       => ['<rect width="1" height="1" style="fill: url(https://evil.example/p)"/>', 'evil.example'];
+        yield 'fill with data url'             => ['<rect width="1" height="1" fill="url(data:image/svg+xml;base64,AAAA)"/>', 'data:'];
+        yield 'unterminated url'               => ['<rect width="1" height="1" fill="url(https://evil.example/p"/>', 'evil.example'];
+        yield 'xml:base'                       => ['<g xml:base="https://evil.example/"><rect width="1" height="1"/></g>', 'evil.example'];
+        yield 'comment'                        => ['<!-- secret --><rect width="1" height="1"/>', 'secret'];
+        yield 'processing instruction inside'  => ['<?xml-stylesheet href="https://evil.example/x.css"?><rect width="1" height="1"/>', 'evil.example'];
+    }
+
+    #[DataProvider('attacks')]
+    public function testRemovesWhatCouldRunScriptOrLoadResources(string $payload, string $marker): void
+    {
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . $payload . self::CLOSE);
+
+        self::assertStringNotContainsStringIgnoringCase($marker, $clean);
+        self::assertStringStartsWith('<svg', $clean);
+    }
+
+    public function testProcessingInstructionAndDoctypeOutsideTheRootAreDropped(): void
+    {
+        $svg = '<?xml version="1.0"?><?xml-stylesheet href="https://evil.example/x.css"?>'
+            . '<!DOCTYPE svg [<!ENTITY x "evil">]>' . self::OPEN . '<text>&x;</text>' . self::CLOSE;
+
+        $clean = new SvgSanitizer()->sanitize($svg);
+
+        self::assertStringNotContainsString('evil', $clean);
+        self::assertStringNotContainsString('DOCTYPE', $clean);
+        self::assertStringStartsWith('<svg', $clean);
+    }
+
+    public function testKeepsATypicalExportedLogo(): void
+    {
+        // Shaped like an Illustrator/Inkscape export: classes in <style>, gradients, clip paths and filters
+        // referenced via url(#id), text
+        $svg = self::OPEN . <<<'SVG'
+              <defs>
+                <style>.cls-1{fill:url(#grad);}.cls-2{fill:#1d1d1b;font-family:Arial;}</style>
+                <linearGradient id="grad" x1="0" y1="0" x2="10" y2="0" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#e30613"/><stop offset="1" stop-color="#f39200"/>
+                </linearGradient>
+                <clipPath id="clip"><rect width="10" height="10"/></clipPath>
+                <filter id="shadow"><feDropShadow dx="0.2" dy="0.2" stdDeviation="0.1" flood-opacity="0.4"/></filter>
+              </defs>
+              <title>Company</title>
+              <g clip-path="url(#clip)" filter="url(#shadow)">
+                <path class="cls-1" d="M0 0h10v10H0z"/>
+                <circle cx="5" cy="5" r="3" fill="none" stroke="#fff" stroke-width="0.5"/>
+                <text class="cls-2" x="1" y="9" font-size="2">ACME</text>
+              </g>
+            SVG . self::CLOSE;
+
+        $clean = new SvgSanitizer()->sanitize($svg);
+
+        foreach ([
+            'viewBox="0 0 10 10"', '.cls-1{fill:url(#grad);}', 'id="grad"', 'gradientUnits="userSpaceOnUse"',
+            'stop-color="#f39200"', 'clip-path="url(#clip)"', 'filter="url(#shadow)"', '<feDropShadow',
+            'stdDeviation="0.1"', 'd="M0 0h10v10H0z"', 'stroke-width="0.5"', '>ACME<', '<title>Company</title>',
+        ] as $kept) {
+            self::assertStringContainsString($kept, $clean);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function notAnSvg(): iterable
+    {
+        yield 'not well-formed'         => ['<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'];
+        yield 'svg without namespace'   => ['<svg><rect width="1" height="1"/></svg>'];
+        yield 'other root element'      => ['<html xmlns="http://www.w3.org/1999/xhtml"><svg xmlns="http://www.w3.org/2000/svg"/></html>'];
+        yield 'empty'                   => [''];
+    }
+
+    #[DataProvider('notAnSvg')]
+    public function testRejectsDocumentsThatAreNotAnSvg(string $content): void
+    {
+        $this->expectException(DomainRuleViolation::class);
+
+        new SvgSanitizer()->sanitize($content);
+    }
+}

@@ -6,6 +6,7 @@ use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
+use App\Service\SvgSanitizer;
 use App\Tests\Support\FunctionalTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -165,7 +166,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         $this->projectDir = sys_get_temp_dir() . '/tt-branding-' . bin2hex(random_bytes(4));
         $this->client->disableReboot();
         $container = static::getContainer();
-        $container->set(BrandingManager::class, new BrandingManager($this->projectDir, $container->get(SluggerInterface::class)));
+        $container->set(BrandingManager::class, new BrandingManager($this->projectDir, $container->get(SluggerInterface::class), new SvgSanitizer()));
     }
 
     private function file(string $name, string $content): string
