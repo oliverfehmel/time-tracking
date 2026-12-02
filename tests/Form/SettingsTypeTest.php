@@ -63,6 +63,8 @@ final class SettingsTypeTest extends DatabaseTestCase
         yield 'empty pause'         => [['autoPauseAfterNineHours' => ''], 'autoPauseAfterNineHours'];
         yield 'not a number'        => [['autoPauseAfterSixHours' => 'thirty'], 'autoPauseAfterSixHours'];
         yield 'unknown access'      => [['apiAccess' => 'everyone'], 'apiAccess'];
+        yield 'empty API access'    => [['apiAccess' => ''], 'apiAccess'];
+        yield 'empty MCP access'    => [['mcpAccess' => ''], 'mcpAccess'];
     }
 
     /**
@@ -74,11 +76,16 @@ final class SettingsTypeTest extends DatabaseTestCase
         $settings = new Settings();
         $settings->setAutoPauseAfterSixHours(20);
         $settings->setAutoPauseAfterNineHours(40);
+        $settings->setApiAccess(ExternalAccess::Admins);
+        $settings->setMcpAccess(ExternalAccess::Admins);
         $form = $this->form($settings);
 
         $form->submit($this->valid($override));
 
         self::assertFalse($form->get($field)->isValid());
+        if (in_array($field, ['apiAccess', 'mcpAccess'], true)) {
+            self::assertSame(ExternalAccess::Admins, $field === 'apiAccess' ? $settings->getApiAccess() : $settings->getMcpAccess(), 'the stored level is kept');
+        }
     }
 
     public function testLogoMustBeAnImage(): void

@@ -72,12 +72,26 @@ class SettingsType extends AbstractType
                 'label'        => 'settings.api_access.title',
                 'help'         => 'settings.api_access.help',
                 'choice_label' => static fn(ExternalAccess $access) => $access->label(),
+                'constraints'  => [new NotNull()],
+                // An empty value fails NotNull; keep the stored level instead of writing null into it
+                'setter'       => static function (Settings $settings, ?ExternalAccess $access): void {
+                    if ($access !== null) {
+                        $settings->setApiAccess($access);
+                    }
+                },
             ])
             ->add('mcpAccess', EnumType::class, [
                 'class'        => ExternalAccess::class,
                 'label'        => 'settings.mcp_access.title',
                 'help'         => 'settings.mcp_access.help',
                 'choice_label' => static fn(ExternalAccess $access) => $access->label(),
+                'constraints'  => [new NotNull()],
+                // An empty value fails NotNull; keep the stored level instead of writing null into it
+                'setter'       => static function (Settings $settings, ?ExternalAccess $access): void {
+                    if ($access !== null) {
+                        $settings->setMcpAccess($access);
+                    }
+                },
             ])
             ->add('logoFile', FileType::class, [
                 'label' => 'settings.logo.title',

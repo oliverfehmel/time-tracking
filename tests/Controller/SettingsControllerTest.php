@@ -86,6 +86,20 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertSame(45, $this->storedSettings()->getAutoPauseAfterNineHours());
     }
 
+    public function testEmptyAccessLevelIsAFieldError(): void
+    {
+        $this->factory->settings(['mcpAccess' => ExternalAccess::Admins]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $form    = $crawler->filter('form[name="settings"]')->form()->disableValidation();
+        $this->client->submit($form, ['settings[mcpAccess]' => '']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#settings_mcpAccess.is-invalid');
+        self::assertSame(ExternalAccess::Admins, $this->storedSettings()->getMcpAccess());
+    }
+
     public function testUploadSvgLogo(): void
     {
         $this->useTemporaryBrandingDirectory();
