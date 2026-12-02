@@ -2,6 +2,7 @@
 
 namespace App\Tests\Api;
 
+use App\Entity\ResetPasswordRequest;
 use App\Entity\User;
 use App\Tests\Support\ApiTestCase;
 
@@ -154,6 +155,21 @@ final class UserApiTest extends ApiTestCase
 
         $this->assertProblem(422, 'validation_failed');
         $this->assertViolation($body, 'dailyWorkMinutes', 'invalid');
+    }
+
+    public function testDeleteUserWithPendingPasswordReset(): void
+    {
+        $user   = $this->factory->user();
+        $userId = $user->getId();
+        $this->factory->save(new ResetPasswordRequest($user, new \DateTimeImmutable('+1 hour'), 'selector1234567890ab', 'hashed-token'));
+        $this->actAs($this->factory->admin());
+
+        $this->api('DELETE', '/api/v1/users/' . $userId);
+
+        $this->assertStatus(204);
+        $this->em->clear();
+        self::assertNull($this->em->find(User::class, $userId));
+        self::assertSame([], $this->em->getRepository(ResetPasswordRequest::class)->findBy(['user' => $userId]));
     }
 
     public function testAdminCannotDemoteOrDeleteThemselves(): void
