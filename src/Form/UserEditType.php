@@ -23,6 +23,7 @@ class UserEditType extends AbstractType
         $builder
             ->add('email', EmailType::class, [
                 'label' => 'user.email',
+                'empty_data' => '',
                 'constraints' => [
                     new NotBlank(),
                     new Email(),

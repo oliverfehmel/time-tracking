@@ -7,7 +7,7 @@ use App\Repository\SettingsRepository;
 use App\Repository\UserRepository;
 use App\Service\UserTimeZone;
 use App\Service\UserYearReportBuilder;
-use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -20,6 +20,7 @@ final class AdminTimeTrackingController extends AbstractController
     public function __construct(
         private readonly UserYearReportBuilder $reportBuilder,
         private readonly UserTimeZone $userTimeZone,
+        private readonly ClockInterface $clock,
     ) {}
 
     #[Route('', name: 'users', methods: ['GET'])]
@@ -35,8 +36,7 @@ final class AdminTimeTrackingController extends AbstractController
     {
         // The user's days are their local days, and the page shows their local times
         $this->userTimeZone->apply($user);
-        $now         = new DateTimeImmutable('now');
-        $currentYear = (int) $now->format('Y');
+        $currentYear = (int) $this->clock->now()->format('Y');
         $months      = $this->reportBuilder->build($user, $year, $settingsRepo->getOrCreate());
 
         return $this->render('admin/time_tracking/user_year.html.twig', [

@@ -66,11 +66,14 @@ final class HolidayController extends AbstractController
     #[Route('/{id<\d+>}/delete', name: 'delete', methods: ['POST'])]
     public function delete(Holiday $holiday, Request $request, EntityManagerInterface $em): Response
     {
-        if ($this->isCsrfTokenValid('delete_holiday_'.$holiday->getId(), (string)$request->request->get('_token'))) {
-            $em->remove($holiday);
-            $em->flush();
-            $this->addFlash('success', 'flash.holiday_deleted');
+        if (!$this->isCsrfTokenValid('delete_holiday_'.$holiday->getId(), (string)$request->request->get('_token'))) {
+            $this->addFlash('error', 'flash.invalid_csrf');
+            return $this->redirectToRoute('_admin_holiday_index');
         }
+
+        $em->remove($holiday);
+        $em->flush();
+        $this->addFlash('success', 'flash.holiday_deleted');
 
         return $this->redirectToRoute('_admin_holiday_index');
     }

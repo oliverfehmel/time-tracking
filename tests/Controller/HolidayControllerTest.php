@@ -169,6 +169,7 @@ final class HolidayControllerTest extends FunctionalTestCase
         $this->client->request('POST', '/admin/holidays/' . $holiday->getId() . '/delete', ['_token' => 'invalid']);
 
         self::assertResponseRedirects('/admin/holidays');
+        $this->assertFlash('error', 'flash.invalid_csrf');
         self::assertNotNull($this->reload($holiday));
     }
 }

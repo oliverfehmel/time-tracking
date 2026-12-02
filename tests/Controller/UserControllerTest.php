@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Entity\OAuthGrant;
+use App\Entity\ResetPasswordRequest;
 use App\Entity\User;
 use App\Tests\Support\FunctionalTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -82,6 +83,26 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#user_create_name.is-invalid');
         self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'nameless@example.test']));
+    }
+
+    public function testEmailIsRequired(): void
+    {
+        $user = $this->factory->user(email: 'kept@example.test');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => '',
+            'user_create[name]'          => 'No Mail',
+            'user_create[plainPassword]' => 'long enough password',
+        ]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_email.is-invalid');
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[email]' => '']));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('kept@example.test', $this->reload($user)->getEmail());
     }
 
     public function testCreateUserRejectsEmailInUse(): void
@@ -277,6 +298,36 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertResponseRedirects('/admin/users');
         $this->assertFlash('error', 'user.delete_has_data');
         self::assertNotNull($this->reload($user));
+    }
+
+    public function testUserWithPendingPasswordResetCanBeDeleted(): void
+    {
+        $user   = $this->factory->user();
+        $userId = $user->getId();
+        $this->factory->save(new ResetPasswordRequest($user, new \DateTimeImmutable('+1 hour'), 'selector1234567890ab', 'hashed-token'));
+        $this->loginAs($this->factory->admin());
+
+        $action = "/admin/users/$userId/delete";
+        $this->client->request('POST', $action, ['_token' => $this->csrfTokenFor('/admin/users', $action)]);
+
+        $this->assertFlash('success', 'flash.user_deleted');
+        $this->em->clear();
+        self::assertNull($this->em->find(User::class, $userId));
+    }
+
+    public function testAdminWhoDecidedRequestsOfOthersIsNotDeleted(): void
+    {
+        $formerAdmin = $this->factory->admin();
+        $request     = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2030-03-04');
+        $request->approve($formerAdmin);
+        $this->factory->save($request);
+        $this->loginAs($this->factory->admin());
+
+        $action = '/admin/users/' . $formerAdmin->getId() . '/delete';
+        $this->client->request('POST', $action, ['_token' => $this->csrfTokenFor('/admin/users', $action)]);
+
+        $this->assertFlash('error', 'user.delete_has_data');
+        self::assertNotNull($this->reload($formerAdmin));
     }
 
     public function testDeleteWithInvalidCsrfTokenKeepsUser(): void

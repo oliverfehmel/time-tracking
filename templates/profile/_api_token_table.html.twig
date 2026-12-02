@@ -38,7 +38,7 @@
                     </td>
                     <td class="text-end">
                         <form method="post" action="{{ path(revokeRoute, routeParams|merge({id: token.id})) }}" class="m-0 d-inline"
-                              onsubmit="return confirm('{{ 'api_token.confirm_revoke'|trans|e('js') }}')">
+                              data-turbo-confirm="{{ 'api_token.confirm_revoke'|trans }}">
                             <input type="hidden" name="_token" value="{{ csrf_token('revoke_api_token_' ~ token.id) }}">
                             <button class="btn btn-sm btn-outline-danger" type="submit">
                                 <i class="fa-solid fa-ban me-1"></i>{{ 'api_token.revoke'|trans }}

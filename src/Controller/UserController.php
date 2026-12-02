@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\ApiToken;
 use App\Entity\OAuthGrant;
+use App\Entity\ResetPasswordRequest;
 use App\Entity\User;
 use App\Form\UserCreateType;
 use App\Form\UserEditType;
@@ -173,10 +174,15 @@ final class UserController extends AbstractController
         }
 
         try {
-            $em->remove($user);
-            $em->flush();
+            $em->wrapInTransaction(static function (EntityManagerInterface $em) use ($user): void {
+                // Pending password resets would block the delete, but carry no data worth keeping
+                $em->createQuery('DELETE FROM ' . ResetPasswordRequest::class . ' r WHERE r.user = :user')
+                    ->setParameter('user', $user)
+                    ->execute();
+                $em->remove($user);
+            });
         } catch (ForeignKeyConstraintViolationException) {
-            // Time entries, absences, quotas or work locations still belong to the user
+            // Recorded data of the user, or absence requests of others the user decided as admin
             $this->addFlash('error', 'user.delete_has_data');
             return $this->redirectToRoute('_admin_users_index');
         }
