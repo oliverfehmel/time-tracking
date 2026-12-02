@@ -77,8 +77,7 @@ final class McpTokenHandlerTest extends DatabaseTestCase
         $this->service(OAuthServer::class)->revokeGrant($grant);
         $this->em->clear();
 
-        $this->expectException(BadCredentialsException::class);
-        $this->handler->getUserBadgeFrom($plain);
+        $this->assertRejectedWithoutCredential($plain);
     }
 
     public function testExpiredAndRevokedApiTokensAreRejected(): void

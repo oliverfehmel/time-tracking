@@ -75,7 +75,11 @@ final class ExternalAccessListenerTest extends ApiTestCase
             $body = json_decode((string) $response->getContent(), true);
             // The language of MCP messages is not settled yet (#37): only the error itself is checked
             self::assertSame(['2.0', null, -32001], [$body['jsonrpc'], $body['id'], $body['error']['code']]);
-            self::assertNotSame('', $body['error']['message']);
+            $translator = static::getContainer()->get('translator');
+            self::assertContains($body['error']['message'], [
+                $translator->trans('oauth.error.mcp_disabled', [], null, 'de'),
+                $translator->trans('oauth.error.mcp_disabled', [], null, 'en'),
+            ], 'a translated text, in either language');
         }
     }
 
