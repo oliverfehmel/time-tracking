@@ -121,7 +121,7 @@ or
 php -S localhost:8000 -t public
 ```
 
-For production, serve `public/` with Apache or nginx and send this header for everything under `/uploads/` and
+For production, serve `public/` with Apache or nginx and send these headers for everything under `/uploads/` and
 `/favicon/` (the uploaded logo and the favicons generated from it), as the Docker image does
 (`docker/app/apache.conf`):
 
@@ -130,8 +130,11 @@ Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'un
 X-Content-Type-Options: nosniff
 ```
 
-An uploaded SVG logo is cleaned when it is uploaded; the header keeps scripts from running even if the file is opened
-directly in the browser.
+Send them on error responses too: `Header always set …` in Apache, `add_header … always;` in nginx. An uploaded SVG
+logo is cleaned when it is uploaded; the headers keep scripts from running even if the file is opened directly in the
+browser. After updating from a version before the SVG cleaning was tightened, clean an existing SVG logo once with
+`php bin/console app:branding:sanitize-logo` (Docker: `docker compose exec -u www-data app php bin/console
+app:branding:sanitize-logo`).
 
 ## REST API
 

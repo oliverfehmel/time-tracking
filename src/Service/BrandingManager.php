@@ -90,11 +90,45 @@ class BrandingManager
 
         $this->writeManifest($faviconDir);
         $this->deleteOldLogo($brandingDir, $oldFilename);
+        // An SVG favicon from an earlier SVG logo would otherwise stay the preferred icon
+        $filesystem->remove($faviconDir . '/favicon.svg');
 
         return [
             'logoFilename' => $filename,
             'faviconVersion' => (string) time(),
         ];
+    }
+
+    /**
+     * Cleans the current SVG logo and its favicon copy again, e.g. after the cleaning rules changed. Raster logos are
+     * left alone; a leftover favicon.svg next to a raster logo is removed.
+     *
+     * @return bool whether an SVG logo was cleaned
+     *
+     * @throws DomainRuleViolation when the stored SVG cannot be read
+     */
+    public function resanitizeLogo(?string $logoFilename): bool
+    {
+        $brandingDir = $this->projectDir . '/public/uploads/branding';
+        $favicon     = $this->projectDir . '/public/favicon/favicon.svg';
+        $filesystem  = new Filesystem();
+
+        if ($logoFilename === null || !str_ends_with(strtolower($logoFilename), '.svg')) {
+            $filesystem->remove($favicon);
+
+            return false;
+        }
+
+        $path    = $brandingDir . '/' . basename($logoFilename);
+        $content = is_file($path) ? file_get_contents($path) : false;
+        if ($content === false) {
+            throw self::unreadableLogo();
+        }
+
+        $filesystem->dumpFile($path, $this->svgSanitizer->sanitize($content));
+        $filesystem->copy($path, $favicon, true);
+
+        return true;
     }
 
     private function createImageResource(string $path, ?string $mimeType): mixed

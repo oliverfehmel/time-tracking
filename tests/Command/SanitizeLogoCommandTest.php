@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Tests\Command;
+
+use App\Service\BrandingManager;
+use App\Service\SvgSanitizer;
+use App\Tests\Support\DatabaseTestCase;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\String\Slugger\SluggerInterface;
+
+final class SanitizeLogoCommandTest extends DatabaseTestCase
+{
+    private string $projectDir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Work in a temporary project directory, never in the real public/ folder
+        $this->projectDir = sys_get_temp_dir() . '/tt-sanitize-' . bin2hex(random_bytes(4));
+        static::getContainer()->set(BrandingManager::class, new BrandingManager(
+            $this->projectDir,
+            static::getContainer()->get(SluggerInterface::class),
+            new SvgSanitizer(),
+        ));
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->projectDir);
+        parent::tearDown();
+    }
+
+    public function testCleansTheCurrentSvgLogo(): void
+    {
+        $settings = $this->factory->settings();
+        $settings->setLogoFilename('logo-old.svg');
+        $this->factory->save($settings);
+        $file = $this->projectDir . '/public/uploads/branding/logo-old.svg';
+        new Filesystem()->dumpFile($file, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>');
+
+        $tester = $this->sanitizeLogo();
+
+        $tester->assertCommandIsSuccessful();
+        self::assertStringNotContainsString('<script', (string) file_get_contents($file));
+        self::assertFileExists($this->projectDir . '/public/favicon/favicon.svg');
+    }
+
+    public function testNothingToDoWithoutSvgLogo(): void
+    {
+        $settings = $this->factory->settings();
+        $settings->setLogoFilename(null);
+        $this->factory->save($settings);
+
+        $this->sanitizeLogo()->assertCommandIsSuccessful();
+    }
+
+    public function testUnreadableLogoFails(): void
+    {
+        $settings = $this->factory->settings();
+        $settings->setLogoFilename('logo-missing.svg');
+        $this->factory->save($settings);
+
+        self::assertSame(Command::FAILURE, $this->sanitizeLogo()->getStatusCode());
+    }
+
+    private function sanitizeLogo(): CommandTester
+    {
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:branding:sanitize-logo'));
+        $tester->execute([]);
+
+        return $tester;
+    }
+}

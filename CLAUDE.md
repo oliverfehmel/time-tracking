@@ -30,6 +30,9 @@ php bin/console doctrine:migrations:migrate
 # Create a user
 php bin/console app:create-user <email> <password> [ROLE_USER|ROLE_ADMIN] [--name="Display name"]
 
+# Clean the current SVG logo again (after changes to SvgSanitizer)
+php bin/console app:branding:sanitize-logo
+
 # Clear cache
 php bin/console cache:clear
 ```

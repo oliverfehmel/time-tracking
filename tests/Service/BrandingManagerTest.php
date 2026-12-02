@@ -98,6 +98,41 @@ final class BrandingManagerTest extends TestCase
         self::assertFileExists($this->brandingDir() . '/' . $second['logoFilename']);
     }
 
+    public function testRasterLogoRemovesTheSvgFaviconOfAnEarlierSvgLogo(): void
+    {
+        $svg = $this->manager->handleLogoUpload($this->upload('brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'));
+        self::assertFileExists($this->faviconDir() . '/favicon.svg');
+
+        $this->manager->handleLogoUpload($this->raster('logo', 'png', 64, 64), $svg['logoFilename']);
+
+        self::assertFileDoesNotExist($this->faviconDir() . '/favicon.svg');
+    }
+
+    public function testResanitizeCleansAnExistingSvgLogoAndItsFavicon(): void
+    {
+        // As stored by an older version, which let animations and tab-obfuscated links through
+        $old = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><a><animate attributeName="href" to="javascript:alert(1)"/></a><rect width="1" height="1" fill="#123456"/></svg>';
+        new Filesystem()->dumpFile($this->brandingDir() . '/logo-old.svg', $old);
+        new Filesystem()->dumpFile($this->faviconDir() . '/favicon.svg', $old);
+
+        self::assertTrue($this->manager->resanitizeLogo('logo-old.svg'));
+
+        foreach ([$this->brandingDir() . '/logo-old.svg', $this->faviconDir() . '/favicon.svg'] as $file) {
+            $content = (string) file_get_contents($file);
+            self::assertStringNotContainsString('javascript', $content, $file);
+            self::assertStringContainsString('fill="#123456"', $content, $file);
+        }
+    }
+
+    public function testResanitizeWithRasterLogoOnlyRemovesALeftoverSvgFavicon(): void
+    {
+        new Filesystem()->dumpFile($this->faviconDir() . '/favicon.svg', '<svg/>');
+
+        self::assertFalse($this->manager->resanitizeLogo('logo-x.png'));
+        self::assertFalse($this->manager->resanitizeLogo(null));
+        self::assertFileDoesNotExist($this->faviconDir() . '/favicon.svg');
+    }
+
     public function testMissingOldLogoIsIgnored(): void
     {
         $result = $this->manager->handleLogoUpload($this->raster('logo', 'png', 64, 64), 'logo-gone-123.png');
