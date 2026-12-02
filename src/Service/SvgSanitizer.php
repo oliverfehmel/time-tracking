@@ -40,7 +40,7 @@ final class SvgSanitizer
     /** Local names, compared lower-case */
     private const array ELEMENTS = [
         'svg', 'g', 'defs', 'symbol', 'switch', 'use', 'title', 'desc', 'style',
-        'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'image',
+        'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textpath', 'image',
         'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern',
         'filter', 'feblend', 'fecolormatrix', 'fecomposite', 'fedropshadow', 'feflood', 'fegaussianblur',
         'femerge', 'femergenode', 'femorphology', 'feoffset',
@@ -53,10 +53,13 @@ final class SvgSanitizer
     private const array DRAWING_CONTAINERS = ['svg', 'g', 'switch'];
 
     /** Elements that are nothing without their href: one whose href was removed would leave a gap in the picture */
-    private const array CONTENT_ELEMENTS = ['image', 'use'];
+    private const array CONTENT_ELEMENTS = ['image', 'use', 'textPath'];
 
-    /** Elements that may refer to another one via href="#id" (Inkscape gradients, Illustrator clip groups, Sketch) */
-    private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern', 'use'];
+    /**
+     * Elements that may refer to another one via href="#id" (Inkscape gradients, Illustrator clip groups, Sketch, text
+     * on a curve)
+     */
+    private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern', 'use', 'textpath'];
 
     /** Local names without namespace, compared lower-case */
     private const array ATTRIBUTES = [
@@ -72,6 +75,7 @@ final class SvgSanitizer
         'color-interpolation-filters', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor',
         'dominant-baseline', 'letter-spacing', 'word-spacing', 'text-decoration', 'shape-rendering',
         'vector-effect', 'paint-order', 'mix-blend-mode', 'isolation',
+        'startoffset', 'method', 'spacing', 'side', 'textlength', 'lengthadjust',
     ];
 
     /**
@@ -204,7 +208,8 @@ final class SvgSanitizer
             }
         }
 
-        // Bottom-up: text content (text in <title> or <desc> is not drawn) and what draws by itself
+        // Bottom-up: text content (character data and text spans only, e.g. not <title> or <style>) and what draws by
+        // itself
         $hasText = [];
         $queue   = [];
         foreach (array_reverse($elements) as $element) {
@@ -212,7 +217,7 @@ final class SvgSanitizer
             foreach ($element->childNodes as $child) {
                 if ($child instanceof DOMElement) {
                     // Only text spans are drawn inside text (not e.g. the content of <style> or <title>)
-                    $text = $text || ($child->localName === 'tspan' && $hasText[spl_object_id($child)]);
+                    $text = $text || (in_array($child->localName, ['tspan', 'textPath'], true) && $hasText[spl_object_id($child)]);
                 } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
                     $text = trim($child->nodeValue) !== '';
                 }
@@ -417,7 +422,8 @@ final class SvgSanitizer
      */
     private static function isSafeValue(string $value): bool
     {
-        // Browsers strip only C0 controls and spaces from URLs; DEL stays and would turn "\x7f#id" into a path
+        // The URL parser strips C0 controls and spaces only at the start and end (tabs and line breaks anywhere), so the
+        // whitespace removed below cannot hide anything; DEL stays and would turn "\x7f#id" into a path
         if (str_contains($value, "\x7f")) {
             return false;
         }

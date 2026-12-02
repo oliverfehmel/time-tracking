@@ -142,6 +142,7 @@ final class SvgSanitizerTest extends TestCase
         yield 'image with markup in its URL' => ['<image href="data:image/png;base64,AAAA&lt;script&gt;" width="1" height="1"/>'];
         yield 'image without href'           => ['<image width="1" height="1"/>'];
         yield 'use with external reference'  => ['<use href="https://evil.example/s.svg#a"/>'];
+        yield 'text on an external path'     => ['<text><textPath href="https://evil.example/p.svg#c">ACME</textPath></text>'];
     }
 
     #[DataProvider('contentThatWouldBeLost')]
@@ -447,6 +448,16 @@ final class SvgSanitizerTest extends TestCase
         self::assertSame($clean, new SvgSanitizer()->sanitize($clean));
     }
 
+    public function testKeepsTextOnAPath(): void
+    {
+        $svg = self::OPEN . '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><circle r="1"/>'
+            . '<text><textPath xlink:href="#c" startOffset="50%" text-anchor="middle">ACME</textPath></text>' . self::CLOSE;
+
+        $clean = new SvgSanitizer()->sanitize($svg);
+
+        self::assertStringContainsString('<textPath xlink:href="#c" startOffset="50%" text-anchor="middle">ACME</textPath>', $clean);
+    }
+
     public function testLinkInsideTextBecomesATextSpan(): void
     {
         $clean = new SvgSanitizer()->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example"><tspan>acme</tspan></a></text>' . self::CLOSE);
@@ -535,6 +546,8 @@ final class SvgSanitizerTest extends TestCase
             '<image width="1" height="1" href="DATA:IMAGE/PNG;BASE64,iVBORw0KGgo="/>',
             '<image width="1" height="1" href="data:image/webp;base64,UklGRg=="/>',
             '<a href="https://example.com"><rect width="1" height="1"/></a>',
+            '<defs><symbol id="s"><path d="M0 0h1v1H0z"/></symbol></defs><use href="#s"/>',
+            '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><text><textPath href="#c" startOffset="50%">ACME</textPath></text>',
         ] as $content) {
             self::assertStringStartsWith('<svg', $sanitizer->sanitize(self::OPEN . $content . self::CLOSE));
         }
