@@ -166,6 +166,10 @@ time_tracking:
   subtitle: Übersicht nach Monat und Tag (nur Ansicht).
   year_selection: Jahresauswahl
   work_locations_csv: Arbeitsorte CSV
+  csv:
+    location: Arbeitsort
+    days: Tage
+    filename: arbeitsorte
   no_times_year: Für year wurden noch keine Zeiten erfasst.
   month: Monat
   actual: Ist
