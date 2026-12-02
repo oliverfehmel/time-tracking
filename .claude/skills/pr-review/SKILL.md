@@ -13,7 +13,7 @@ The point of this skill is **objectivity**: the review is done by the `reviewer`
 From `$ARGUMENTS`:
 
 - A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the head SHA — the review covers exactly that commit.
-- A branch name → `git fetch origin`, then diff `origin/main...origin/<branch>` (or the local branch if it was never pushed). Note `git rev-parse <the ref you diffed>` as the reviewed head SHA, and say so if the local branch has commits that are not pushed (`git rev-list --count origin/<branch>..<branch>`) — they are not part of the review.
+- A branch name → `git fetch origin`, then diff `origin/main...origin/<branch>` (or the local branch if it was never pushed). Note `git rev-parse <the ref you diffed>` as the reviewed head SHA, and — if the branch exists locally (`git show-ref --verify --quiet refs/heads/<branch>`) — say so when it has commits that are not pushed (`git rev-list --count origin/<branch>..<branch>`): they are not part of the review.
 - Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop. Uncommitted changes have no SHA: say in the report that the review covers an uncommitted state; a later re-review then covers the whole current diff again (commit only if the user asks).
 
 ## 2. Spawn the reviewer
@@ -37,7 +37,7 @@ The reviewer can be wrong too. For each finding:
 
 ## 4. Report
 
-Give the user the confirmed findings ranked by severity (file links as `[File.php:123](src/…/File.php:123)`), the reviewer's "not verified" list, the reviewed head SHA, and a one-line verdict: *ready to merge*, *merge after fixes*, or *needs rework*.
+Give the user the confirmed findings ranked by severity (file links as `[File.php:123](src/…/File.php:123)`), the reviewer's "not verified" list, the reviewed head SHA (the full 40 characters — `git fetch origin <sha>` does not accept short SHAs), and a one-line verdict: *ready to merge*, *merge after fixes*, or *needs rework*.
 
 *Ready to merge* additionally requires green CI on that head SHA (`gh pr checks <n>`). A PR without a CI run — e.g. one whose base is not `main` — is never *ready to merge*.
 
@@ -49,7 +49,8 @@ Posting and fixing happen only on the user's request. **Once fixes are made, the
 - **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. Until the fix commits are reviewed, the PR is not reviewed. Resolve the GitHub review threads only after the re-review found nothing new (or its findings are fixed and reviewed again).
 
   Scope of the re-review (`R` = reviewed SHA, `H` = new head, after `git fetch origin`):
-  1. Make sure `R` is known (`git cat-file -e R^{commit}`; if not, `git fetch origin R`). If it cannot be fetched, review the whole PR again.
+  1. Make sure `R` (full SHA) is known: `git rev-parse --verify --quiet 'R^{commit}'` (quoted, because PowerShell reads `{…}` as a script block); if not, `git fetch origin R`. If it cannot be fetched, review the whole PR again.
   2. Check for a rebase or force-push: `git merge-base --is-ancestor R H || echo rebased`. If rebased, give the reviewer `git range-diff origin/main R H`, or review the whole PR again.
   3. New commits that are not on `main` yet: `git log --no-merges --format=%h R..H --not origin/main` — one `git show <sha>` each. This excludes what a merge from `main` brought in, but keeps commits that came in through other merges (e.g. a review suggestion committed on GitHub and pulled into the local branch).
   4. Merges in that range (`git log --merges --format=%h R..H --not origin/main`): pass `git show --remerge-diff <sha>` each, which shows only what was changed by hand while merging (conflict resolutions).
+  5. If `main` was merged in, the fix commits may no longer fit what `main` changed even without a conflict (renamed keys, changed signatures). Also pass `git diff R H -- <files the fix commits touch>`, so the reviewer sees them in the combined state; CI on `H` covers the rest.
