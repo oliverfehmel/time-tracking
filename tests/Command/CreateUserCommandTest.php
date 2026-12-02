@@ -5,6 +5,7 @@ namespace App\Tests\Command;
 use App\Entity\User;
 use App\Tests\Support\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 final class CreateUserCommandTest extends DatabaseTestCase
@@ -34,5 +35,20 @@ final class CreateUserCommandTest extends DatabaseTestCase
         $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'cli.user@example.test']);
         self::assertSame('', $user->getName());
         self::assertSame(['ROLE_USER'], $user->getRoles());
+    }
+
+    public function testRejectsInvalidInputWithoutDatabaseError(): void
+    {
+        $this->factory->user(email: 'taken@example.test');
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        $tester->execute(['email' => 'taken@example.test', 'password' => 'a-secure-password']);
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertStringContainsString('email', $tester->getDisplay());
+
+        $tester->execute(['email' => 'long.name@example.test', 'password' => 'a-secure-password', '--name' => str_repeat('x', 121)]);
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertStringContainsString('name', $tester->getDisplay());
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'long.name@example.test']));
     }
 }

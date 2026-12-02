@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[AsCommand(
     name: 'app:create-user',
@@ -20,7 +21,8 @@ class CreateUserCommand extends Command
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private UserPasswordHasherInterface $passwordHasher
+        private UserPasswordHasherInterface $passwordHasher,
+        private ValidatorInterface $validator,
     ) {
         parent::__construct();
     }
@@ -47,6 +49,16 @@ class CreateUserCommand extends Command
         $user->setPassword(
             $this->passwordHasher->hashPassword($user, $plainPassword)
         );
+
+        // Same entity rules as the forms (unique e-mail, name length, ...) instead of a database error
+        $violations = $this->validator->validate($user);
+        if (count($violations) > 0) {
+            foreach ($violations as $violation) {
+                $output->writeln(sprintf('<error>%s: %s</error>', $violation->getPropertyPath(), $violation->getMessage()));
+            }
+
+            return Command::INVALID;
+        }
 
         $this->entityManager->persist($user);
         $this->entityManager->flush();
