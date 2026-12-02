@@ -16,8 +16,11 @@ final class HolidayControllerTest extends FunctionalTestCase
         $crawler = $this->client->request('GET', '/admin/holidays');
 
         self::assertResponseIsSuccessful();
-        $text = $crawler->filter('table')->text();
-        self::assertLessThan(strpos($text, 'Second Christmas Day'), strpos($text, 'New Year'));
+        $rows = $crawler->filter('tbody tr')->each(static fn($tr) => $tr->text());
+        $names = array_values(array_filter(
+            array_map(static fn(string $row) => str_contains($row, 'Second Christmas Day') ? 'Second Christmas Day' : (str_contains($row, 'New Year') ? 'New Year' : null), $rows),
+        ));
+        self::assertSame(['New Year', 'Second Christmas Day'], $names);
     }
 
     public function testCreateHolidayForUsers(): void

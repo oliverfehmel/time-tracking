@@ -59,6 +59,20 @@ final class AbsenceTypeAdminControllerTest extends FunctionalTestCase
         self::assertFalse($this->reload($type)->isActive());
     }
 
+    public function testActivateType(): void
+    {
+        $type = $this->factory->absenceType(active: false);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/absence-types/' . $type->getId() . '/edit');
+        $form    = $crawler->filter('form[name="absence_type"]')->form();
+        $form['absence_type[isActive]']->tick();
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/admin/absence-types');
+        self::assertTrue($this->reload($type)->isActive());
+    }
+
     public function testHalfDayQuotaNeedsHalfDaysEnabled(): void
     {
         $type = $this->factory->absenceType(defaultYearlyQuotaDays: 30);
