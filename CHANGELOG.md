@@ -18,8 +18,9 @@
 - **Absence overview with an invalid month**: Opening the absence overview with an impossible month in the address (e.g. `?month=2030-13`) showed an error page, and month `00` showed December of the previous year; both now show the current month.
 - **Daily work time message**: A daily work time above 24 hours in the profile was rejected with a message in minutes ("between 0 and 1440"), shown twice; it now says once that the time must be between 0 and 24 hours (also in the user administration).
 - **Very long passwords**: A password of more than 4096 bytes — e.g. 2000 characters such as `€`, which take three bytes each — passed the length check but could not be hashed, so the profile, the user administration, the password reset and `POST`/`PATCH /api/v1/users` showed an error page or answered 500. It is now rejected with "The password is too long".
-- **Broken logo upload**: A logo that looked like an image but could not be read (e.g. an SVG that is not well-formed or a truncated PNG) showed an error page with a German message; the settings page now shows a message at the logo field and keeps everything unchanged.
-- **Status in the admin mail**: The mail to admins about a new absence request showed the status as the internal value "pending"; it is now translated like in the app.
+- **Broken logo upload**: A logo that looked like an image but could not be read (e.g. an SVG that is not well-formed or a truncated PNG) showed an error page; the settings page now shows a message at the logo field and keeps everything unchanged.
+- **Status "pending" in German**: The mail to admins about a new absence request showed the internal value "pending", and the app showed "Pending" in German too; both now say "Ausstehend".
+- **Absence starting today on the dashboard**: An absence that starts today was shown as the next absence instead of the current one.
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
 
 ## [1.4.0] - 2026-12-01

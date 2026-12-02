@@ -84,8 +84,8 @@ final class AbsenceNotifierTest extends DatabaseTestCase
         $html = (string) $email->getHtmlBody();
         self::assertStringContainsString($this->trans('email.absence_created.title', []), $html);
         self::assertStringContainsString('/admin/absence/approvals"', $html);
-        // The status is translated, not the raw value
-        self::assertStringContainsString('>' . $this->trans('general.pending', []) . '<', $html);
+        // The status is translated (test locale: German), not the raw value
+        self::assertStringContainsString('>Ausstehend<', $html);
         self::assertStringNotContainsString('>pending<', $html);
     }
 

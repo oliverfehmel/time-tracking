@@ -43,6 +43,23 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame('64:00', $data['monthSoll']);
     }
 
+    public function testEntriesAcrossMidnightAndMonthBoundaryAreClipped(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 480);
+        // 31 May 22:00 - 1 June 02:00: only the 2 h after midnight belong to June (and to no day of this week)
+        $this->factory->timeEntry($user, '2030-05-31 22:00', '2030-06-01 02:00');
+        // Started yesterday evening, still running: today counts from midnight until now (15 h, 45 min break)
+        $this->factory->timeEntry($user, '2030-06-11 22:00', null);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame('14:15', $data['todayWorked']);
+        // Week: Tue 2 h (22:00-24:00) + Wed 14:15
+        self::assertSame('16:15', $data['weekIst']);
+        // Month: + 2 h on 1 June
+        self::assertSame('18:15', $data['monthIst']);
+    }
+
     public function testHolidayAndApprovedAbsenceReduceTheTarget(): void
     {
         $user = $this->factory->user(dailyWorkMinutes: 480);
@@ -70,8 +87,10 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         $this->factory->absenceRequest($user, $vacation, '2030-07-01', '2030-07-02');
         $this->factory->absenceRequest($user, $vacation, '2030-04-01', status: AbsenceRequest::STATUS_REJECTED);
         $this->factory->absenceRequest($user, $sick, '2030-02-04', status: AbsenceRequest::STATUS_APPROVED);
+        // Across New Year: only Tue 1 and Wed 2 January count for 2030
+        $this->factory->absenceRequest($user, $vacation, '2029-12-30', '2030-01-02', status: AbsenceRequest::STATUS_APPROVED);
         // Another year and another user do not count
-        $this->factory->absenceRequest($user, $vacation, '2029-12-30', '2029-12-31', status: AbsenceRequest::STATUS_APPROVED);
+        $this->factory->absenceRequest($user, $vacation, '2029-12-27', status: AbsenceRequest::STATUS_APPROVED);
         $this->factory->absenceRequest($this->factory->user(), $vacation, '2030-03-11', status: AbsenceRequest::STATUS_APPROVED);
 
         $summaries = [];
@@ -81,9 +100,9 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
 
         self::assertArrayNotHasKey('Retired type', $summaries);
         self::assertSame(30.0, $summaries['Vacation']['quotaDays'], 'individual quota wins over the type default');
-        self::assertSame(5.0, $summaries['Vacation']['approvedDays']);
+        self::assertSame(7.0, $summaries['Vacation']['approvedDays']);
         self::assertSame(2.0, $summaries['Vacation']['pendingDays']);
-        self::assertSame(25.0, $summaries['Vacation']['remainingDays']);
+        self::assertSame(23.0, $summaries['Vacation']['remainingDays']);
         self::assertNull($summaries['Sick']['quotaDays']);
         self::assertNull($summaries['Sick']['remainingDays']);
         self::assertSame(1.0, $summaries['Sick']['approvedDays']);
@@ -119,6 +138,17 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame($last->getId(), $data['lastAbsence']?->getId());
         self::assertSame($current->getId(), $data['currentAbsence']?->getId());
         self::assertSame($next->getId(), $data['nextAbsence']?->getId());
+    }
+
+    public function testAbsenceStartingTodayIsTheCurrentOne(): void
+    {
+        $user  = $this->factory->user();
+        $today = $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-06-12', '2030-06-14', status: AbsenceRequest::STATUS_APPROVED);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame($today->getId(), $data['currentAbsence']?->getId());
+        self::assertNull($data['nextAbsence']);
     }
 
     public function testNoAbsences(): void

@@ -56,7 +56,7 @@ final class SettingsController extends AbstractController
                 return $this->redirectToRoute('_settings_edit');
             } catch (DomainRuleViolation $violation) {
                 // Nothing is saved; the form is shown again with the message at the logo field (422)
-                $form->get('logoFile')->addError(new FormError($translator->trans($violation->messageKey, $violation->parameters)));
+                $form->get('logoFile')->addError(new FormError($violation->trans($translator)));
             }
         }
 

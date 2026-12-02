@@ -94,7 +94,7 @@ general:
   allowed: erlaubt
   blocked: gesperrt
   by_type: vom Typ
-  pending: Pending
+  pending: Ausstehend
   approved: Genehmigt
   rejected: Abgelehnt
   cancelled: Storniert

@@ -188,7 +188,7 @@ final class DashboardDataBuilder
                 if ($last === null || $r->getEndDate() > $last->getEndDate()) {
                     $last = $r;
                 }
-            } elseif ($r->getStartDate() >= $today) {
+            } elseif ($r->getStartDate() > $today) {
                 if ($next === null || $r->getStartDate() < $next->getStartDate()) {
                     $next = $r;
                 }
