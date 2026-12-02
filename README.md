@@ -173,9 +173,10 @@ php bin/phpunit
 
 Each test runs in a transaction that is rolled back (`dama/doctrine-test-bundle`).
 
-For a coverage report, enable [pcov](https://github.com/krakjoe/pcov) (or Xdebug) and run
-`php bin/phpunit --coverage-text` (or `--coverage-html var/coverage/html`). CI publishes the summary on the run page and
-the HTML report as the `coverage-html` artifact.
+For a coverage report, enable [pcov](https://github.com/krakjoe/pcov) and run `php bin/phpunit --coverage-text`
+(or `--coverage-html var/coverage/html`; add `--show-uncovered-for-coverage-text` to list classes without any coverage).
+With Xdebug instead of pcov, run `XDEBUG_MODE=coverage php bin/phpunit --coverage-text`. CI publishes the summary on the
+run page and the HTML report as the `coverage-html` artifact.
 
 ## Configuration
 
