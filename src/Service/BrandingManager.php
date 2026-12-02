@@ -15,6 +15,9 @@ class BrandingManager
     ) {
     }
 
+    /**
+     * @throws DomainRuleViolation when the file cannot be read as an image (the form only checks its type)
+     */
     public function handleLogoUpload(UploadedFile $file, ?string $oldFilename = null): array
     {
         $filesystem = new Filesystem();
@@ -63,10 +66,8 @@ class BrandingManager
         $sourceImage = $this->createImageResource($sourcePath, $mimeType);
 
         if (!$sourceImage) {
-            throw new \RuntimeException(sprintf(
-                'Das Logo konnte nicht verarbeitet werden. MIME-Type: %s',
-                $mimeType ?? 'unbekannt'
-            ));
+            $filesystem->remove($sourcePath);
+            throw self::unreadableLogo();
         }
 
         $sizes = [
@@ -86,8 +87,6 @@ class BrandingManager
             );
         }
 
-        imagedestroy($sourceImage);
-
         $this->writeManifest($faviconDir);
         $this->deleteOldLogo($brandingDir, $oldFilename);
 
@@ -99,12 +98,18 @@ class BrandingManager
 
     private function createImageResource(string $path, ?string $mimeType): mixed
     {
+        // GD reports broken files as warnings besides returning false; the caller handles false
         return match ($mimeType) {
-            'image/png' => imagecreatefrompng($path),
-            'image/jpeg' => imagecreatefromjpeg($path),
-            'image/webp' => imagecreatefromwebp($path),
+            'image/png' => @imagecreatefrompng($path),
+            'image/jpeg' => @imagecreatefromjpeg($path),
+            'image/webp' => @imagecreatefromwebp($path),
             default => null,
         };
+    }
+
+    private static function unreadableLogo(): DomainRuleViolation
+    {
+        return new DomainRuleViolation('logo_unreadable', 'settings.logo.unreadable', propertyPath: 'logoFile');
     }
 
     private function resizeToPng(mixed $sourceImage, string $targetPath, int $targetWidth, int $targetHeight): void
@@ -141,7 +146,6 @@ class BrandingManager
         );
 
         imagepng($targetImage, $targetPath);
-        imagedestroy($targetImage);
     }
 
     private function writeManifest(string $faviconDir): void
@@ -176,7 +180,7 @@ class BrandingManager
     {
         $content = file_get_contents($file->getPathname());
         if ($content === false) {
-            throw new \RuntimeException('Das SVG konnte nicht gelesen werden.');
+            throw self::unreadableLogo();
         }
 
         $previousUseErrors = libxml_use_internal_errors(true);
@@ -186,7 +190,7 @@ class BrandingManager
         libxml_use_internal_errors($previousUseErrors);
 
         if (!$loaded || $dom->documentElement?->tagName !== 'svg') {
-            throw new \RuntimeException('Bitte lade eine gueltige SVG-Datei hoch.');
+            throw self::unreadableLogo();
         }
 
         foreach (['script', 'foreignObject', 'iframe', 'object', 'embed'] as $tagName) {
@@ -217,7 +221,8 @@ class BrandingManager
         }
 
         if (file_put_contents($targetPath, $dom->saveXML()) === false) {
-            throw new \RuntimeException('Das SVG konnte nicht gespeichert werden.');
+            // A server problem (permissions, disk), not the uploaded file's fault
+            throw new \RuntimeException(sprintf('Could not write the logo to %s.', $targetPath));
         }
     }
 

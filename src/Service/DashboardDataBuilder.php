@@ -15,6 +15,7 @@ use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 
 final class DashboardDataBuilder
 {
@@ -30,12 +31,13 @@ final class DashboardDataBuilder
         private readonly SettingsRepository $settingsRepo,
         private readonly WorkLocationRepository $workLocationRepo,
         private readonly WorkLocationTypeRepository $workLocationTypeRepo,
+        private readonly ClockInterface $clock,
     ) {}
 
     public function build(User $user): array
     {
         $settings = $this->settingsRepo->getOrCreate();
-        $now      = new DateTimeImmutable('now');
+        $now      = DateTimeImmutable::createFromInterface($this->clock->now());
         $today    = $now->setTime(0, 0);
 
         $timeData    = $this->buildTimeData($user, $now, $today, $settings);
@@ -168,6 +170,23 @@ final class DashboardDataBuilder
         return array_values($summaries);
     }
 
+    /**
+     * Picks the request a dashboard card shows. $order > 0: the candidate fits better (later end, earlier start);
+     * 0: equally good — this happens with two half days on the same day, and then a pending request wins, so a
+     * partly approved day does not look approved.
+     */
+    private static function prefer(?AbsenceRequest $chosen, AbsenceRequest $candidate, int $order): AbsenceRequest
+    {
+        if ($chosen === null || $order > 0) {
+            return $candidate;
+        }
+
+        $candidatePending = $candidate->getStatus() === AbsenceRequest::STATUS_PENDING;
+        $chosenPending    = $chosen->getStatus() === AbsenceRequest::STATUS_PENDING;
+
+        return $order === 0 && $candidatePending && !$chosenPending ? $candidate : $chosen;
+    }
+
     private function buildAbsenceNavigation(User $user, DateTimeImmutable $today): array
     {
         $requests = $this->absenceRequestRepo->findForUserOverlappingRangeAllTypes(
@@ -183,15 +202,11 @@ final class DashboardDataBuilder
 
         foreach ($requests as $r) {
             if ($r->getEndDate() < $today) {
-                if ($last === null || $r->getEndDate() > $last->getEndDate()) {
-                    $last = $r;
-                }
-            } elseif ($r->getStartDate() >= $today) {
-                if ($next === null || $r->getStartDate() < $next->getStartDate()) {
-                    $next = $r;
-                }
-            } elseif ($current === null) {
-                $current = $r;
+                $last = self::prefer($last, $r, $last === null ? 1 : $r->getEndDate() <=> $last->getEndDate());
+            } elseif ($r->getStartDate() > $today) {
+                $next = self::prefer($next, $r, $next === null ? 1 : $next->getStartDate() <=> $r->getStartDate());
+            } else {
+                $current = self::prefer($current, $r, $current === null ? 1 : 0);
             }
         }
 

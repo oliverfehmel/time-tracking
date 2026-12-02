@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Tests\Service;
+
+use App\Entity\AbsenceRequest;
+use App\Service\DashboardDataBuilder;
+use App\Tests\Support\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * Week and month figures, the running timer and the absence summary of the dashboard, against the database.
+ * "Now" is Wednesday 2030-06-12 15:00 (June 2030 starts on a Saturday).
+ */
+final class DashboardDataBuilderTest extends DatabaseTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::mockTime('2030-06-12 15:00:00');
+        $this->factory->settings(['autoPauseAfterSixHours' => 30, 'autoPauseAfterNineHours' => 45]);
+    }
+
+    public function testTodayWeekAndMonthFigures(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 480);
+        // Previous week (month only): 5 h
+        $this->factory->timeEntry($user, '2030-06-07 08:00', '2030-06-07 13:00');
+        // Monday: 4 h, no break; Tuesday: exactly 9 h, so the 6-hour break (30 min) applies, not the 9-hour one
+        $this->factory->timeEntry($user, '2030-06-10 08:00', '2030-06-10 12:00');
+        $this->factory->timeEntry($user, '2030-06-11 08:00', '2030-06-11 17:00');
+        // Today: the timer has been running since 13:00, counted until now
+        $running = $this->factory->timeEntry($user, '2030-06-12 13:00', null);
+        // May does not count
+        $this->factory->timeEntry($user, '2030-05-31 08:00', '2030-05-31 10:00');
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame($running->getId(), $data['running']?->getId());
+        self::assertSame('2:00', $data['todayWorked']);
+        self::assertSame('14:30', $data['weekIst']);   // 4:00 + 8:30 + 2:00
+        self::assertSame('19:30', $data['monthIst']);  // week + 5:00
+        // Target only up to today: Mon-Wed, and the 8 workdays of June up to today
+        self::assertSame('24:00', $data['weekSoll']);
+        self::assertSame('64:00', $data['monthSoll']);
+    }
+
+    public function testEntriesAcrossMidnightAndMonthBoundaryAreClipped(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 480);
+        // 31 May 22:00 - 1 June 02:00: only the 2 h after midnight belong to June (and to no day of this week)
+        $this->factory->timeEntry($user, '2030-05-31 22:00', '2030-06-01 02:00');
+        // Started yesterday evening, still running: today counts from midnight until now (15 h, 45 min break)
+        $this->factory->timeEntry($user, '2030-06-11 22:00', null);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame('14:15', $data['todayWorked']);
+        // Week: Tue 2 h (22:00-24:00) + Wed 14:15
+        self::assertSame('16:15', $data['weekIst']);
+        // Month: + 2 h on 1 June
+        self::assertSame('18:15', $data['monthIst']);
+    }
+
+    public function testHolidayAndApprovedAbsenceReduceTheTarget(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 480);
+        $this->factory->holiday('2030-06-10', [$user]);
+        $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-06-11', status: AbsenceRequest::STATUS_APPROVED);
+        // Pending requests do not reduce the target
+        $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-06-12');
+
+        $data = $this->builder()->build($user);
+
+        self::assertNull($data['running']);
+        self::assertSame('0:00', $data['todayWorked']);
+        self::assertSame('8:00', $data['weekSoll']);
+        self::assertSame('48:00', $data['monthSoll']);
+    }
+
+    public function testAbsenceSummaryWithQuota(): void
+    {
+        $user     = $this->factory->user();
+        $vacation = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 25, name: 'Vacation');
+        $sick     = $this->factory->absenceType(requiresQuota: false, name: 'Sick');
+        $this->factory->absenceType(active: false, name: 'Retired type');
+        $this->factory->quota($user, $vacation, 2030, 30);
+        $this->factory->absenceRequest($user, $vacation, '2030-03-04', '2030-03-08', status: AbsenceRequest::STATUS_APPROVED);
+        $this->factory->absenceRequest($user, $vacation, '2030-07-01', '2030-07-02');
+        $this->factory->absenceRequest($user, $vacation, '2030-04-01', status: AbsenceRequest::STATUS_REJECTED);
+        $this->factory->absenceRequest($user, $sick, '2030-02-04', status: AbsenceRequest::STATUS_APPROVED);
+        // Across New Year: only Tue 1 and Wed 2 January count for 2030
+        $this->factory->absenceRequest($user, $vacation, '2029-12-30', '2030-01-02', status: AbsenceRequest::STATUS_APPROVED);
+        // Another year and another user do not count
+        $this->factory->absenceRequest($user, $vacation, '2029-12-27', status: AbsenceRequest::STATUS_APPROVED);
+        $this->factory->absenceRequest($this->factory->user(), $vacation, '2030-03-11', status: AbsenceRequest::STATUS_APPROVED);
+
+        $summaries = [];
+        foreach ($this->builder()->build($user)['absenceSummaries'] as $row) {
+            $summaries[$row['type']->getName()] = $row;
+        }
+
+        self::assertArrayNotHasKey('Retired type', $summaries);
+        self::assertSame(30.0, $summaries['Vacation']['quotaDays'], 'individual quota wins over the type default');
+        self::assertSame(7.0, $summaries['Vacation']['approvedDays']);
+        self::assertSame(2.0, $summaries['Vacation']['pendingDays']);
+        self::assertSame(23.0, $summaries['Vacation']['remainingDays']);
+        self::assertNull($summaries['Sick']['quotaDays']);
+        self::assertNull($summaries['Sick']['remainingDays']);
+        self::assertSame(1.0, $summaries['Sick']['approvedDays']);
+    }
+
+    public function testDefaultQuotaOfTheTypeWithoutIndividualQuota(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 25, name: 'Vacation');
+        $this->factory->absenceRequest($user, $type, '2030-03-04', status: AbsenceRequest::STATUS_APPROVED);
+
+        $row = $this->summary($this->builder()->build($user), 'Vacation');
+
+        self::assertSame(25.0, $row['quotaDays']);
+        self::assertSame(24.0, $row['remainingDays']);
+    }
+
+    public function testLastCurrentAndNextAbsence(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType();
+        $this->factory->absenceRequest($user, $type, '2030-05-02', status: AbsenceRequest::STATUS_APPROVED);
+        $last = $this->factory->absenceRequest($user, $type, '2030-06-03', '2030-06-04', status: AbsenceRequest::STATUS_APPROVED);
+        $current = $this->factory->absenceRequest($user, $type, '2030-06-11', '2030-06-13', status: AbsenceRequest::STATUS_APPROVED);
+        $next = $this->factory->absenceRequest($user, $type, '2030-07-01', status: AbsenceRequest::STATUS_APPROVED);
+        // A later pending request does not push an earlier approved one off the card (pending only wins ties)
+        $this->factory->absenceRequest($user, $type, '2030-08-01');
+        // Cancelled and rejected requests are not shown
+        $this->factory->absenceRequest($user, $type, '2030-06-20', status: AbsenceRequest::STATUS_CANCELLED);
+        $this->factory->absenceRequest($user, $type, '2030-06-10', status: AbsenceRequest::STATUS_REJECTED);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame($last->getId(), $data['lastAbsence']?->getId());
+        self::assertSame($current->getId(), $data['currentAbsence']?->getId());
+        self::assertSame($next->getId(), $data['nextAbsence']?->getId());
+    }
+
+    public function testAbsenceStartingTodayIsTheCurrentOne(): void
+    {
+        $user  = $this->factory->user();
+        $today = $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-06-12', '2030-06-14', status: AbsenceRequest::STATUS_APPROVED);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame($today->getId(), $data['currentAbsence']?->getId());
+        self::assertNull($data['nextAbsence']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function halfDayCards(): iterable
+    {
+        // "Now" is 2030-06-12
+        yield 'yesterday: last'   => ['2030-06-11', 'lastAbsence'];
+        yield 'today: current'    => ['2030-06-12', 'currentAbsence'];
+        yield 'tomorrow: next'    => ['2030-06-13', 'nextAbsence'];
+    }
+
+    #[DataProvider('halfDayCards')]
+    public function testPendingHalfDayWinsOverAnApprovedOneOnTheSameDay(string $day, string $card): void
+    {
+        $type = $this->factory->absenceType();
+        // Both orders of creation, so the result does not depend on the order the database returns
+        foreach ([[AbsenceRequest::STATUS_APPROVED, AbsenceRequest::STATUS_PENDING], [AbsenceRequest::STATUS_PENDING, AbsenceRequest::STATUS_APPROVED]] as $statuses) {
+            $user = $this->factory->user();
+            foreach ($statuses as $status) {
+                $this->factory->absenceRequest($user, $type, $day, status: $status, halfDay: true);
+            }
+
+            self::assertSame(AbsenceRequest::STATUS_PENDING, $this->builder()->build($user)[$card]?->getStatus(), implode(', ', $statuses));
+        }
+    }
+
+    public function testPendingRequestThatEndsLaterIsTheLastAbsence(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType();
+        $this->factory->absenceRequest($user, $type, '2030-06-03', status: AbsenceRequest::STATUS_APPROVED);
+        $later = $this->factory->absenceRequest($user, $type, '2030-06-05');
+
+        self::assertSame($later->getId(), $this->builder()->build($user)['lastAbsence']?->getId());
+    }
+
+    public function testNoAbsences(): void
+    {
+        $data = $this->builder()->build($this->factory->user());
+
+        self::assertNull($data['lastAbsence']);
+        self::assertNull($data['currentAbsence']);
+        self::assertNull($data['nextAbsence']);
+    }
+
+    private function builder(): DashboardDataBuilder
+    {
+        return static::getContainer()->get(DashboardDataBuilder::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function summary(array $data, string $typeName): array
+    {
+        foreach ($data['absenceSummaries'] as $row) {
+            if ($row['type']->getName() === $typeName) {
+                return $row;
+            }
+        }
+
+        self::fail("No summary for $typeName");
+    }
+}

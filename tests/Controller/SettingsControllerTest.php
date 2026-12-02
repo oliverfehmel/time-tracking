@@ -8,6 +8,7 @@ use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
 use App\Tests\Support\FunctionalTestCase;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\String\Slugger\SluggerInterface;
 
@@ -106,6 +107,43 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertNull($this->storedSettings()->getLogoFilename());
         // A rejected file is not stored either (guards against uploading before validation)
         self::assertDirectoryDoesNotExist($this->projectDir . '/public/uploads/branding');
+    }
+
+    /**
+     * Files that pass the type check (the content starts like an SVG or a PNG) but cannot be processed.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function brokenLogos(): iterable
+    {
+        yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'];
+        yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60)];
+    }
+
+    private static function png(int $width, int $height): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    #[DataProvider('brokenLogos')]
+    public function testBrokenLogoIsAFieldErrorAndNothingIsStored(string $name, string $content): void
+    {
+        $this->useTemporaryBrandingDirectory();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $form    = $crawler->filter('form[name="settings"]')->form();
+        $form['settings[logoFile]']->upload($this->file($name, $content));
+        $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#settings_logoFile.is-invalid');
+        self::assertNull($this->storedSettings()->getLogoFilename());
+        self::assertSame([], glob($this->projectDir . '/public/uploads/branding/*') ?: []);
     }
 
     /**

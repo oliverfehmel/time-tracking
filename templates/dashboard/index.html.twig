@@ -219,7 +219,12 @@
                         {% if currentAbsence %}
                             <div class="h5 fw-bold mt-2 mb-1">
                                 {{ currentAbsence.type.name }}
-                                <span class="badge text-bg-info ms-1">{{ 'general.current'|trans }}</span>
+                                <span class="badge text-bg-info ms-1" data-testid="current-absence">{{ 'general.current'|trans }}</span>
+                                {% if currentAbsence.status == absenceRequestPending %}
+                                    <span class="badge text-bg-warning ms-1" data-testid="current-absence-pending">{{ 'general.pending'|trans }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-success ms-1" data-testid="current-absence-approved">{{ 'general.approved'|trans }}</span>
+                                {% endif %}
                             </div>
                             <div class="text-muted small">
                                 {{ currentAbsence.startDate|date('d.m.Y') }} - {{ currentAbsence.endDate|date('d.m.Y') }}{% if currentAbsence.halfDay %} <span class="badge text-bg-light border ms-1">{{ 'general.half_day_short'|trans }}</span>{% endif %}

@@ -5,8 +5,10 @@ namespace App\Controller;
 use App\Form\SettingsType;
 use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
+use App\Service\DomainRuleViolation;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -36,21 +38,26 @@ final class SettingsController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             $logoFile = $form->get('logoFile')->getData();
 
-            if ($logoFile !== null) {
-                $result = $brandingManager->handleLogoUpload(
-                    $logoFile,
-                    $settings->getLogoFilename()
-                );
+            try {
+                if ($logoFile !== null) {
+                    $result = $brandingManager->handleLogoUpload(
+                        $logoFile,
+                        $settings->getLogoFilename()
+                    );
 
-                $settings->setLogoFilename($result['logoFilename']);
-                $settings->setFaviconVersion($result['faviconVersion']);
+                    $settings->setLogoFilename($result['logoFilename']);
+                    $settings->setFaviconVersion($result['faviconVersion']);
+                }
+
+                $em->flush();
+
+                $this->addFlash('success', $translator->trans('settings.successfully_saved'));
+
+                return $this->redirectToRoute('_settings_edit');
+            } catch (DomainRuleViolation $violation) {
+                // Nothing is saved; the form is shown again with the message at the logo field (422)
+                $form->get('logoFile')->addError(new FormError($violation->trans($translator)));
             }
-
-            $em->flush();
-
-            $this->addFlash('success', $translator->trans('settings.successfully_saved'));
-
-            return $this->redirectToRoute('_settings_edit');
         }
 
         return $this->render('admin/settings/edit.html.twig', [

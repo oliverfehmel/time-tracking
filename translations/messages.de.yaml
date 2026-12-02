@@ -94,7 +94,7 @@ general:
   allowed: erlaubt
   blocked: gesperrt
   by_type: vom Typ
-  pending: Pending
+  pending: Ausstehend
   approved: Genehmigt
   rejected: Abgelehnt
   cancelled: Storniert
@@ -156,7 +156,7 @@ dashboard:
   stopped: Gestoppt
   since: seit time
   absences_year: "Abwesenheiten (year)"
-  absences_meta: Kontingent / Genehmigt / Pending
+  absences_meta: Kontingent / Genehmigt / Ausstehend
   last_absence: Letzte Abwesenheit
   next_absence: Nächste Abwesenheit
 
@@ -471,6 +471,7 @@ settings:
   logo:
     section_title: Logo & Favicon
     title: Logo hochladen
+    unreadable: Die Datei konnte nicht als Bild gelesen werden. Bitte lade eine gültige PNG-, JPG-, WEBP- oder SVG-Datei hoch.
     help: "Empfohlen: quadratisches PNG oder WEBP mit transparentem Hintergrund, mindestens 512x512 Pixel."
     current: Aktuelles Logo
     invalid_type: Bitte lade ein gültiges Bild hoch (PNG, JPG, WEBP oder SVG).
