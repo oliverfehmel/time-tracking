@@ -18,6 +18,9 @@ php bin/phpunit
 # Dump the generated OpenAPI document
 php bin/console nelmio:apidoc:dump
 
+# Coverage report (needs pcov, or Xdebug with XDEBUG_MODE=coverage; CI shows the summary on the run page and uploads the HTML report)
+php bin/phpunit --coverage-text --show-uncovered-for-coverage-text
+
 # Run a single test file
 php bin/phpunit tests/Service/TimeTrackingCalculatorTest.php
 
