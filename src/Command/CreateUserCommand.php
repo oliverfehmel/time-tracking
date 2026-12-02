@@ -8,6 +8,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -29,7 +30,8 @@ class CreateUserCommand extends Command
         $this
             ->addArgument('email', InputArgument::REQUIRED)
             ->addArgument('password', InputArgument::REQUIRED)
-            ->addArgument('role', InputArgument::OPTIONAL, 'User role', 'ROLE_USER');
+            ->addArgument('role', InputArgument::OPTIONAL, 'User role', 'ROLE_USER')
+            ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Display name (required to save the profile later)', '');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -40,6 +42,7 @@ class CreateUserCommand extends Command
 
         $user = new User();
         $user->setEmail($email);
+        $user->setName(trim((string) $input->getOption('name')));
         $user->setRoles([$role]);
         $user->setPassword(
             $this->passwordHasher->hashPassword($user, $plainPassword)
