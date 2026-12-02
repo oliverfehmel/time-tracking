@@ -6,6 +6,7 @@ use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
 use App\Entity\User;
 use App\Tests\Support\FunctionalTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Characterisation tests for the user's absence pages (request, cancel).
@@ -51,6 +52,34 @@ final class AbsenceControllerTest extends FunctionalTestCase
         self::assertResponseStatusCodeSame(422);
         // The rule message is shown translated (it used to show the raw translation key).
         self::assertSelectorTextContains('form[name="absence_request"]', 'Enddatum darf nicht vor dem Startdatum liegen.');
+        self::assertNull($this->findRequest($user));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function missingFieldProvider(): iterable
+    {
+        yield 'type'       => ['type'];
+        yield 'start date' => ['startDate'];
+        yield 'end date'   => ['endDate'];
+    }
+
+    #[DataProvider('missingFieldProvider')]
+    public function testMissingFieldIsAFieldError(string $field): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/absence/2030/new');
+        $form    = $crawler->filter('form[name="absence_request"]')->form();
+        $values  = ['type' => (string) $type->getId(), 'startDate' => '2030-03-04', 'endDate' => '2030-03-04'];
+        $values[$field] = '';
+        $this->client->request('POST', '/absence/2030/new', ['absence_request' => $values + ['_token' => $form['absence_request[_token]']->getValue()]]);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertCount(1, $this->client->getCrawler()->filter(sprintf('#absence_request_%s.is-invalid', $field)));
         self::assertNull($this->findRequest($user));
     }
 

@@ -15,6 +15,7 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\DivisibleBy;
 use Symfony\Component\Validator\Constraints\LessThanOrEqual;
+use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
 
 class AbsenceQuotaType extends AbstractType
@@ -56,14 +57,33 @@ class AbsenceQuotaType extends AbstractType
                 'label' => 'absence.quota.user',
                 'class' => User::class,
                 'choice_label' => 'email',
+                'constraints' => [new NotNull()],
+                // An empty field fails NotNull; keep the quota as it is instead of writing null into it
+                'setter' => static function (AbsenceQuota $quota, ?User $user): void {
+                    if ($user !== null) {
+                        $quota->setUser($user);
+                    }
+                },
             ])
             ->add('type', EntityType::class, [
                 'label' => 'absence.quota.type',
                 'class' => AbsenceType::class,
                 'choice_label' => 'name',
+                'constraints' => [new NotNull()],
+                'setter' => static function (AbsenceQuota $quota, ?AbsenceType $type): void {
+                    if ($type !== null) {
+                        $quota->setType($type);
+                    }
+                },
             ])
             ->add('year', IntegerType::class, [
                 'label' => 'absence.quota.year',
+                'constraints' => [new NotNull()],
+                'setter' => static function (AbsenceQuota $quota, ?int $year): void {
+                    if ($year !== null) {
+                        $quota->setYear($year);
+                    }
+                },
             ])
             ->add('quotaDays', NumberType::class, self::quotaDaysOptions(
                 $this->settingsRepository->getOrCreate()->isHalfDaysEnabled(),

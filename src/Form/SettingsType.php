@@ -32,6 +32,12 @@ class SettingsType extends AbstractType
                     new NotNull(),
                     new GreaterThanOrEqual(0),
                 ],
+                // An empty field fails NotNull; keep the stored minutes instead of writing null into them
+                'setter' => static function (Settings $settings, ?int $minutes): void {
+                    if ($minutes !== null) {
+                        $settings->setAutoPauseAfterSixHours($minutes);
+                    }
+                },
             ])
             ->add('autoPauseAfterNineHours', IntegerType::class, [
                 'label' => 'settings.auto_pause_after_nine_hours.title',
@@ -45,6 +51,12 @@ class SettingsType extends AbstractType
                     new NotNull(),
                     new GreaterThanOrEqual(0),
                 ],
+                // An empty field fails NotNull; keep the stored minutes instead of writing null into them
+                'setter' => static function (Settings $settings, ?int $minutes): void {
+                    if ($minutes !== null) {
+                        $settings->setAutoPauseAfterNineHours($minutes);
+                    }
+                },
             ])
             ->add('usersAreAllowedToChangeTimeEntries', CheckboxType::class, [
                 'label' => 'settings.users_are_allowed_to_change_time_entries',

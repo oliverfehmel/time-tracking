@@ -73,6 +73,19 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertSame(30, $this->storedSettings()->getAutoPauseAfterSixHours());
     }
 
+    public function testEmptyPauseMinutesAreAFieldError(): void
+    {
+        $this->factory->settings(['autoPauseAfterNineHours' => 45]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $this->client->submit($crawler->filter('form[name="settings"]')->form(['settings[autoPauseAfterNineHours]' => '']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#settings_autoPauseAfterNineHours.is-invalid');
+        self::assertSame(45, $this->storedSettings()->getAutoPauseAfterNineHours());
+    }
+
     public function testUploadSvgLogo(): void
     {
         $this->useTemporaryBrandingDirectory();

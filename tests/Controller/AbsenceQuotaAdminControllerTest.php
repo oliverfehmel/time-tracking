@@ -75,6 +75,19 @@ final class AbsenceQuotaAdminControllerTest extends FunctionalTestCase
         self::assertSame(27.5, $this->reload($quota)->getQuotaDays());
     }
 
+    public function testEmptyYearIsAFieldError(): void
+    {
+        $quota = $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2030, 28);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/absence-quotas/' . $quota->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="absence_quota"]')->form(['absence_quota[year]' => '']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#absence_quota_year.is-invalid');
+        self::assertSame(2030, $this->reload($quota)->getYear());
+    }
+
     public function testQuotaMustBeWithinOneYear(): void
     {
         $quota = $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2030, 28);
