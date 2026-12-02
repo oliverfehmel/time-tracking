@@ -13,8 +13,8 @@ The point of this skill is **objectivity**: the review is done by the `reviewer`
 From `$ARGUMENTS`:
 
 - A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the head SHA — the review covers exactly that commit.
-- A branch name → diff `main...<branch>`. Note `git rev-parse <branch>` as the reviewed head SHA.
-- Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop. Uncommitted changes have no SHA: commit them first if a re-review will follow, otherwise say in the report that the review covers an uncommitted state.
+- A branch name → `git fetch origin`, then diff `origin/main...origin/<branch>` (or the local branch if it was never pushed). Note `git rev-parse origin/<branch>` as the reviewed head SHA.
+- Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop. Uncommitted changes have no SHA: say in the report that the review covers an uncommitted state; a later re-review then covers the whole current diff again (commit only if the user asks).
 
 ## 2. Spawn the reviewer
 
@@ -46,4 +46,9 @@ Give the user the confirmed findings ranked by severity (file links as `[File.ph
 Posting and fixing happen only on the user's request. **Once fixes are made, the re-review is mandatory.**
 
 - **Post to GitHub**: `gh pr review <n> --comment --body-file <file>` (or `--request-changes` / `--approve` only if the user says so). Never approve your own PR.
-- **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. Until the fix commits are reviewed, the PR is not reviewed. Give the reviewer the fix commits individually: list them with `git log --no-merges <reviewed-sha>..<new-head>` and pass one `git show <sha>` per commit (a plain `git diff <reviewed-sha>..<new-head>` would also pull in everything a merge from `main` brought along). After a rebase the reviewed SHA is no longer in the history: use `git range-diff` or review the whole PR again. Resolve the GitHub review threads only after the re-review found nothing new (or its findings are fixed and reviewed again).
+- **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. Until the fix commits are reviewed, the PR is not reviewed. Resolve the GitHub review threads only after the re-review found nothing new (or its findings are fixed and reviewed again).
+
+  Scope of the re-review (`R` = reviewed SHA, `H` = new head, after `git fetch origin`):
+  1. Check for a rebase or force-push: `git merge-base --is-ancestor R H || echo rebased`. If rebased, give the reviewer `git range-diff origin/main R H`, or review the whole PR again.
+  2. The branch's own new commits: `git log --first-parent --no-merges --format=%h R..H` — one `git show <sha>` each. `--first-parent` matters: without it, the commits a merge from `main` brings in are listed too (`--no-merges` only hides the merge commit itself).
+  3. Merges in that range (`git log --first-parent --merges --format=%h R..H`): pass `git show --remerge-diff <sha>` each, which shows only what was changed by hand while merging (conflict resolutions).

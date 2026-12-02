@@ -75,7 +75,12 @@ When reporting, name the reviewed head SHA and list what was *not* checked.
 
 - Only when the user asks. Use a merge commit: `gh pr merge <n> --merge --delete-branch`.
 - Never enable auto-merge or force-push to `main` unless explicitly told to.
-- After every merge (also when the user merged), check that the change is on `main` and that CI on `main` is green. Use the commit GitHub created, which works for merge, squash and rebase merges and still catches a PR that merged into another branch: `gh pr view <n> --json baseRefName,mergeCommit` (base must be `main`), then `git fetch origin && git merge-base --is-ancestor <mergeCommit> origin/main && echo on-main`.
+- After every merge (also when the user merged), check that the change is on `main` and that CI on `main` is green. Use the commit GitHub created, which works for merge, squash and rebase merges and still catches a PR that merged into another branch:
+  ```bash
+  gh pr view <n> --json state,baseRefName,mergeCommit --jq '[.state, .baseRefName, .mergeCommit.oid]'
+  git fetch origin && git merge-base --is-ancestor <mergeCommit.oid> origin/main && echo on-main
+  ```
+  State must be `MERGED` and base `main`. If the base is another branch, the change did not reach `main`: tell the user and open a PR against `main` that brings it over (as #28 did).
 
 ## Issues
 
