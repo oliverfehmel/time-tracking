@@ -108,6 +108,33 @@ final class DashboardControllerTest extends FunctionalTestCase
         }
     }
 
+    public function testStopWithInvalidCsrfTokenKeepsTimerRunning(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, new DateTimeImmutable('-1 hour')->format('Y-m-d H:i:s'), null);
+        $this->loginAs($user);
+
+        $this->client->request('POST', '/time/stop', ['_token' => 'invalid']);
+
+        self::assertResponseRedirects('/');
+        $this->assertFlash('error', 'flash.invalid_csrf');
+        self::assertNotNull(static::getContainer()->get(TimeEntryRepository::class)->findRunningForUser($user));
+    }
+
+    public function testSetTodayWorkLocationWithInvalidCsrfTokenIsRejected(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->workLocationType();
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => true]);
+        $this->loginAs($user);
+
+        $this->client->request('POST', '/time/work-location', ['_token' => 'invalid', 'location_type_id' => $type->getId()]);
+
+        self::assertResponseRedirects('/');
+        $this->assertFlash('error', 'flash.invalid_csrf');
+        self::assertNull($this->em->getRepository(WorkLocation::class)->findOneBy(['user' => $user]));
+    }
+
     public function testSetTodayWorkLocation(): void
     {
         $user   = $this->factory->user();

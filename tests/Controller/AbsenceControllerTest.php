@@ -166,6 +166,18 @@ final class AbsenceControllerTest extends FunctionalTestCase
         self::assertSame(['Quota Vacation', '20', '3', '1', '17'], $cells->each(static fn($td) => trim($td->text())));
     }
 
+    public function testCancelRequiresPost(): void
+    {
+        $user    = $this->factory->user();
+        $request = $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-03-04');
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/absence/' . $request->getId() . '/cancel');
+
+        self::assertResponseStatusCodeSame(405);
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->reload($request)->getStatus());
+    }
+
     public function testCancelForeignRequestIsForbidden(): void
     {
         $request = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2030-03-04');

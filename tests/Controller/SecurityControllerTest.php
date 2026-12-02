@@ -78,15 +78,18 @@ final class SecurityControllerTest extends FunctionalTestCase
         self::assertSame($user->getEmail(), $this->loggedInEmail());
     }
 
-    public function testLogoutEndsTheSession(): void
+    public function testLogoutEndsTheSessionAndForgetsTheUser(): void
     {
-        $this->loginAs($this->factory->user());
+        $user = $this->userWithPassword();
+        $this->login((string) $user->getEmail(), self::PASSWORD);
+        self::assertNotNull($this->client->getCookieJar()->get('REMEMBERME'));
         $this->client->request('GET', '/');
         self::assertResponseIsSuccessful();
 
         $this->client->request('GET', '/logout');
 
         self::assertResponseRedirects('/');
+        self::assertNull($this->client->getCookieJar()->get('REMEMBERME'), 'The remember-me cookie would log the user in again');
         $this->client->followRedirect();
         self::assertResponseRedirects('/login');
     }
