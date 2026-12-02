@@ -112,6 +112,7 @@ final class ApiTokenControllerTest extends FunctionalTestCase
         $this->client->request('POST', '/profile/api-tokens', ['api_token_create' => ['name' => 'sneaky', 'scope' => 'read', 'validity' => 'never']]);
         self::assertResponseRedirects('/profile/api-tokens');
         self::assertNull($this->em->getRepository(ApiToken::class)->findOneBy(['user' => $user]));
+        self::assertSame(0, $this->em->getRepository(ApiToken::class)->count([]), 'not for the impersonating admin either');
     }
 
     public function testAdminSeesAndRevokesTokensOfUser(): void
