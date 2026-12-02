@@ -472,7 +472,7 @@ settings:
     section_title: Logo & Favicon
     title: Logo hochladen
     unreadable: Die Datei konnte nicht als Bild gelesen werden. Bitte lade eine gültige PNG-, JPG-, WEBP- oder SVG-Datei hoch.
-    svg_unsupported: "Das SVG lässt sich nicht sicher übernehmen: Es bettet Bilder oder Schriften ein, verwendet Inhalte per Verweis wieder oder lädt etwas nach, oder nach der Bereinigung bleibt nichts Sichtbares übrig. Bitte als einfaches SVG exportieren oder ein PNG hochladen."
+    svg_unsupported: "Das SVG lässt sich nicht sicher übernehmen: Es lädt Inhalte aus anderen Dateien, bettet Schriften ein, verschachtelt Verweise oder enthält nach der Bereinigung nichts Sichtbares mehr. Bitte als einfaches SVG exportieren oder ein PNG hochladen."
     help: "Empfohlen: quadratisches PNG oder WEBP mit transparentem Hintergrund, mindestens 512x512 Pixel."
     current: Aktuelles Logo
     invalid_type: Bitte lade ein gültiges Bild hoch (PNG, JPG, WEBP oder SVG).

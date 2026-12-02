@@ -95,10 +95,8 @@ final class SvgSanitizerTest extends TestCase
     {
         yield 'empty'                       => [''];
         yield 'only definitions'            => ['<defs><linearGradient id="g"/></defs>'];
-        yield 'artwork inside a link'       => ['<a href="https://example.com"><rect width="1" height="1"/></a>'];
+        yield 'shapes only in definitions'  => ['<defs><path id="p1" d="M0 0h10v10H0z"/></defs>'];
         yield 'artwork in a foreign object' => ['<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">ACME</div></foreignObject>'];
-        yield 'shapes only used via <use>'  => ['<defs><path id="p1" d="M0 0h10v10H0z"/></defs><g><use xlink:href="#p1"/></g>'];
-        yield 'clip path around an image'   => ['<defs><clipPath id="c"><path d="M0 0h10v10H0z"/></clipPath></defs><g clip-path="url(#c)"><image href="logo.png" width="10" height="10"/></g>'];
         yield 'only a mask'                 => ['<mask id="m"><rect width="1" height="1"/></mask>'];
         yield 'only a symbol'               => ['<symbol id="s"><circle r="1"/></symbol>'];
         yield 'shape spelled in capitals'   => ['<PATH d="M0 0h10v10H0z"/>'];
@@ -115,11 +113,15 @@ final class SvgSanitizerTest extends TestCase
      */
     public static function contentThatWouldBeLost(): iterable
     {
-        yield 'image with external source' => ['<image href="https://evil.example/x.png" width="1" height="1"/>'];
-        yield 'embedded image'             => ['<image href="data:image/png;base64,AAAA" width="1" height="1"/>'];
-        yield 'use with external reference' => ['<use href="https://evil.example/s.svg#a"/>'];
-        yield 'use of a shape'             => ['<defs><path id="p1" d="M0 0h10v10H0z"/></defs><use xlink:href="#p1" x="5"/>'];
-        yield 'image as a pattern fill'    => ['<rect width="10" height="10" fill="url(#pattern0)"/><defs><pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use xlink:href="#image0"/></pattern><image id="image0" width="1" height="1" xlink:href="data:image/png;base64,AAAA"/></defs>'];
+        yield 'image with external source'   => ['<image href="https://evil.example/x.png" width="1" height="1"/>'];
+        yield 'image with a relative path'   => ['<defs><clipPath id="c"><path d="M0 0h10v10H0z"/></clipPath></defs><g clip-path="url(#c)"><image href="logo.png" width="10" height="10"/></g>'];
+        yield 'image with an SVG data URL'   => ['<image href="data:image/svg+xml;base64,PHN2Zy8+" width="1" height="1"/>'];
+        yield 'image with markup in its URL' => ['<image href="data:image/png;base64,AAAA&lt;script&gt;" width="1" height="1"/>'];
+        yield 'image without href'           => ['<image width="1" height="1"/>'];
+        yield 'use with external reference'  => ['<use href="https://evil.example/s.svg#a"/>'];
+        yield 'use of a use'                 => ['<path id="p" d="M0 0"/><use id="u1" href="#p"/><use href="#u1"/>'];
+        yield 'use of a group with a use'    => ['<path id="p" d="M0 0"/><g id="g1"><use href="#p"/><use href="#p"/></g><use href="#g1"/>'];
+        yield 'use of its own group'         => ['<g id="loop"><use href="#loop"/></g>'];
     }
 
     #[DataProvider('contentThatWouldBeLost')]
@@ -383,6 +385,40 @@ final class SvgSanitizerTest extends TestCase
         new SvgSanitizer()->sanitize($svg);
     }
 
+    public function testKeepsReferencesAndEmbeddedRasterImagesOfCommonExports(): void
+    {
+        $png = 'data:image/png;base64,iVBORw0KGgo' . "\n" . str_repeat('AAAA', 250_000);
+        $svg = self::OPEN . <<<SVG
+              <defs>
+                <rect id="SVGID_1_" width="10" height="10"/>
+                <path id="path-1" d="M0 0h5v5H0z"/>
+                <image id="_Image1" width="10" height="10" xlink:href="{$png}"/>
+                <pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use xlink:href="#_Image1"/></pattern>
+              </defs>
+              <clipPath id="SVGID_2_"><use xlink:href="#SVGID_1_" style="overflow:visible;"/></clipPath>
+              <path style="clip-path:url(#SVGID_2_)" d="M0 0h10v10H0z"/>
+              <use fill="#e30613" xlink:href="#path-1"/>
+              <rect width="10" height="10" fill="url(#pattern0)"/>
+              <use xlink:href="#_Image1" x="2"/>
+              <a href="https://example.com" transform="translate(1 1)"><circle r="1"/></a>
+            SVG . self::CLOSE;
+
+        $clean = new SvgSanitizer()->sanitize($svg);
+
+        foreach ([
+            '<clipPath id="SVGID_2_"><use xlink:href="#SVGID_1_" style="overflow:visible;"/></clipPath>',
+            '<use fill="#e30613" xlink:href="#path-1"/>',
+            '<pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use xlink:href="#_Image1"/></pattern>',
+            'xlink:href="data:image/png;base64,iVBORw0KGgo',
+            '<use xlink:href="#_Image1" x="2"/>',
+            '<g transform="translate(1 1)"><circle r="1"/></g>',
+        ] as $kept) {
+            self::assertStringContainsString($kept, $clean);
+        }
+        self::assertStringNotContainsString('example.com', $clean);
+        self::assertSame($clean, new SvgSanitizer()->sanitize($clean));
+    }
+
     public function testShapesInGroupsSwitchesNestedSvgAndTextAreDrawn(): void
     {
         $sanitizer = new SvgSanitizer();
@@ -393,6 +429,9 @@ final class SvgSanitizerTest extends TestCase
             '<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
             '<text x="1" y="1"><tspan>ACME</tspan></text>',
             '<defs><path id="unused" d="M0 0"/></defs><ellipse rx="1" ry="1"/>',
+            '<defs><path id="p" d="M0 0"/></defs><use href="#p"/>',
+            '<image width="1" height="1" href="data:image/webp;base64,UklGRg=="/>',
+            '<a href="https://example.com"><rect width="1" height="1"/></a>',
         ] as $content) {
             self::assertStringStartsWith('<svg', $sanitizer->sanitize(self::OPEN . $content . self::CLOSE));
         }

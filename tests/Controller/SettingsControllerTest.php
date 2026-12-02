@@ -123,7 +123,8 @@ final class SettingsControllerTest extends FunctionalTestCase
         yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>', $unreadable];
         yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60), $unreadable];
         yield 'SVG with an embedded font'    => ['font.svg', '<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><rect width="1" height="1"/></svg>', $unsupported];
-        yield 'SVG with nothing to draw'     => ['empty.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="logo.png"/></svg>', $unsupported];
+        yield 'SVG with nothing to draw'     => ['empty.svg', '<svg xmlns="http://www.w3.org/2000/svg"><defs><rect width="1" height="1"/></defs></svg>', $unsupported];
+        yield 'SVG with a linked image'      => ['linked.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/logo.png"/><rect width="1" height="1"/></svg>', $unsupported];
     }
 
     private static function png(int $width, int $height): string

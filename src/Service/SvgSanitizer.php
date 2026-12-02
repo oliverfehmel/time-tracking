@@ -5,14 +5,18 @@ namespace App\Service;
 use DOMAttr;
 use DOMDocument;
 use DOMElement;
+use DOMXPath;
 
 /**
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
- * images, links, animations (they can set href at runtime), href/xlink:href (except "#id" on gradients and patterns),
- * event handlers, external url(), comments and processing instructions. A DOCTYPE is removed before parsing (see
- * expandInternalEntities()). A file whose stylesheet is unsafe, that embeds images or reuses content via <use>, or that
- * has nothing to draw left, is rejected instead of being stored incomplete.
+ * animations (they can set href at runtime), event handlers, external url(), comments and processing instructions;
+ * links become plain groups. href/xlink:href is only kept as a reference into the document ("#id" on gradients,
+ * patterns and <use>) or as an embedded raster image (data:image/png|jpeg|gif|webp on <image>). A DOCTYPE is removed
+ * before parsing (see expandInternalEntities()). A file that would lose part of its picture (an <image> or <use> that
+ * points elsewhere, an unsafe stylesheet), that nests <use> (its rendering cost could grow exponentially) or that has
+ * nothing to draw left is rejected instead of being stored incomplete. Content inside a removed foreignObject (e.g. the
+ * private data of Illustrator exports) is dropped without a check.
  *
  * The logo is shown via <img>, where browsers never run scripts; the cleaning matters when the file is opened
  * directly from /uploads, which shares the app's origin.
@@ -28,24 +32,24 @@ final class SvgSanitizer
 
     /** Local names, compared lower-case */
     private const array ELEMENTS = [
-        'svg', 'g', 'defs', 'symbol', 'switch', 'title', 'desc', 'style',
-        'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
+        'svg', 'g', 'defs', 'symbol', 'switch', 'use', 'title', 'desc', 'style',
+        'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'image',
         'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern',
         'filter', 'feblend', 'fecolormatrix', 'fecomposite', 'fedropshadow', 'feflood', 'fegaussianblur',
         'femerge', 'femergenode', 'femorphology', 'feoffset',
     ];
 
     /** Elements that draw something (exact names, browsers ignore other spellings): a logo without any is empty */
-    private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text'];
+    private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'use', 'image'];
 
     /** Containers that draw their content (anything else, e.g. defs, clipPath or pattern, is only referenced) */
     private const array DRAWING_CONTAINERS = ['svg', 'g', 'switch'];
 
-    /** Removed elements that carry part of the picture: removing them silently would store an incomplete logo */
+    /** Elements that are nothing without their href: one whose href was removed would leave a gap in the picture */
     private const array CONTENT_ELEMENTS = ['image', 'use'];
 
-    /** Elements that may build on another one via href="#id" (Inkscape writes gradients as two linked elements) */
-    private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern'];
+    /** Elements that may refer to another one via href="#id" (Inkscape gradients, Illustrator clip groups, Sketch) */
+    private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern', 'use'];
 
     /** Local names without namespace, compared lower-case */
     private const array ATTRIBUTES = [
@@ -97,7 +101,7 @@ final class SvgSanitizer
         }
 
         $this->clean($root);
-        if (!self::drawsSomething($root)) {
+        if (self::nestsUse($dom) || !self::drawsSomething($root)) {
             throw LogoViolation::unsupportedSvg();
         }
         $clean = (string) $dom->saveXML($root);
@@ -198,6 +202,26 @@ final class SvgSanitizer
         return false;
     }
 
+    /**
+     * Whether a <use> refers to another <use> or to an element containing one: a few nested levels could make the
+     * browser draw millions of copies.
+     */
+    private static function nestsUse(DOMDocument $dom): bool
+    {
+        $xpath = new DOMXPath($dom);
+        foreach ($dom->getElementsByTagNameNS(self::SVG_NAMESPACE, 'use') as $use) {
+            $href   = $use->getAttribute('href') ?: $use->getAttributeNS(self::XLINK_NAMESPACE, 'href');
+            // The reference was checked by isAllowedAttribute(): "#" followed by name characters only
+            $target = $xpath->query('//*[@id="' . substr($href, 1) . '"]')->item(0);
+            if ($target instanceof DOMElement
+                && ($target->localName === 'use' || $target->getElementsByTagNameNS(self::SVG_NAMESPACE, 'use')->length > 0)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function clean(DOMElement $element): void
     {
         foreach (iterator_to_array($element->attributes) as $attribute) {
@@ -205,6 +229,12 @@ final class SvgSanitizer
             if (!$this->isAllowedAttribute($attribute)) {
                 $element->removeAttributeNode($attribute);
             }
+        }
+
+        // An <image> or <use> whose href pointed elsewhere would leave a gap in the picture
+        if (in_array($element->localName, self::CONTENT_ELEMENTS, true)
+            && !$element->hasAttribute('href') && !$element->hasAttributeNS(self::XLINK_NAMESPACE, 'href')) {
+            throw LogoViolation::unsupportedSvg();
         }
 
         if (strtolower($element->localName) === 'style') {
@@ -217,8 +247,8 @@ final class SvgSanitizer
             if ($child instanceof DOMElement) {
                 if ($this->isAllowedElement($child)) {
                     $this->clean($child);
-                } elseif ($child->namespaceURI === self::SVG_NAMESPACE && in_array(strtolower($child->localName), self::CONTENT_ELEMENTS, true)) {
-                    throw LogoViolation::unsupportedSvg();
+                } elseif ($child->namespaceURI === self::SVG_NAMESPACE && strtolower($child->localName) === 'a') {
+                    $this->clean($this->unwrapLink($child));
                 } else {
                     $element->removeChild($child);
                 }
@@ -227,6 +257,27 @@ final class SvgSanitizer
                 $element->removeChild($child);
             }
         }
+    }
+
+    /**
+     * Replaces a link by a group with its content, so that linked artwork stays (the link target is dropped with the
+     * attributes that clean() does not allow).
+     */
+    private function unwrapLink(DOMElement $link): DOMElement
+    {
+        $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, 'g');
+        foreach (iterator_to_array($link->attributes) as $attribute) {
+            /** @var DOMAttr $attribute */
+            if ($attribute->namespaceURI === null) {
+                $group->setAttribute($attribute->name, $attribute->value);
+            }
+        }
+        while ($link->firstChild !== null) {
+            $group->appendChild($link->firstChild);
+        }
+        $link->parentNode->replaceChild($group, $link);
+
+        return $group;
     }
 
     /**
@@ -263,10 +314,17 @@ final class SvgSanitizer
     {
         $name = strtolower($attribute->localName);
 
-        // A reference into the document cannot load anything
         if ($name === 'href' && ($attribute->namespaceURI === null || $attribute->namespaceURI === self::XLINK_NAMESPACE)) {
-            return in_array(strtolower($attribute->ownerElement->localName), self::REFERENCING_ELEMENTS, true)
-                && preg_match('/^#[A-Za-z_][\w.:-]*$/D', $attribute->value) === 1;
+            $element = strtolower($attribute->ownerElement->localName);
+
+            // A reference into the document cannot load anything
+            if (in_array($element, self::REFERENCING_ELEMENTS, true)) {
+                return preg_match('/^#[A-Za-z_][\w.:-]*$/D', $attribute->value) === 1;
+            }
+
+            // An embedded raster image cannot run script (an SVG image could contain more markup: not allowed)
+            return $element === 'image'
+                && preg_match('#^data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]*$#D', $attribute->value) === 1;
         }
         // Keeps the spaces of Illustrator text
         if ($attribute->namespaceURI === self::XML_NAMESPACE && $attribute->localName === 'space') {
