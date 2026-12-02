@@ -87,6 +87,7 @@ final class AbsenceNotifierTest extends DatabaseTestCase
         // The status is translated (test locale: German), not the raw value
         self::assertStringContainsString('>Ausstehend<', $html);
         self::assertStringNotContainsString('>pending<', $html);
+        self::assertStringNotContainsString('>Pending<', $html);
     }
 
     public function testNoAdminsNoMail(): void

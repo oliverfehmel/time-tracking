@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\AbsenceRequest;
 use App\Entity\TimeEntry;
 use App\Entity\WorkLocation;
 use App\Repository\TimeEntryRepository;
@@ -133,6 +134,25 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertResponseRedirects('/');
         $this->assertFlash('error', 'flash.invalid_csrf');
         self::assertNull($this->em->getRepository(WorkLocation::class)->findOneBy(['user' => $user]));
+    }
+
+    public function testCurrentAbsenceShowsWhetherItIsStillPending(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType();
+        $today = new DateTimeImmutable('today')->format('Y-m-d');
+        $this->factory->absenceRequest($user, $type, $today);
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/');
+        self::assertSelectorExists('[data-testid="current-absence"]');
+        self::assertSelectorExists('[data-testid="current-absence-pending"]');
+
+        $this->em->getRepository(AbsenceRequest::class)->findOneBy(['requestedBy' => $user])->setStatus(AbsenceRequest::STATUS_APPROVED);
+        $this->em->flush();
+        $this->client->request('GET', '/');
+        self::assertSelectorExists('[data-testid="current-absence"]');
+        self::assertSelectorNotExists('[data-testid="current-absence-pending"]');
     }
 
     public function testSetTodayWorkLocation(): void

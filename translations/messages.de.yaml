@@ -156,7 +156,7 @@ dashboard:
   stopped: Gestoppt
   since: seit time
   absences_year: "Abwesenheiten (year)"
-  absences_meta: Kontingent / Genehmigt / Pending
+  absences_meta: Kontingent / Genehmigt / Ausstehend
   last_absence: Letzte Abwesenheit
   next_absence: Nächste Abwesenheit
 
