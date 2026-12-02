@@ -12,7 +12,7 @@ The point of this skill is **objectivity**: the review is done by the `reviewer`
 
 From `$ARGUMENTS`:
 
-- A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state`.
+- A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the head SHA — the review covers exactly that commit.
 - A branch name → diff `main...<branch>`.
 - Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop.
 
@@ -37,9 +37,11 @@ The reviewer can be wrong too. For each finding:
 
 ## 4. Report
 
-Give the user the confirmed findings ranked by severity (file links as `[File.php:123](src/…/File.php:123)`), the reviewer's "not verified" list, and a one-line verdict: *ready to merge*, *merge after fixes*, or *needs rework*.
+Give the user the confirmed findings ranked by severity (file links as `[File.php:123](src/…/File.php:123)`), the reviewer's "not verified" list, the reviewed head SHA, and a one-line verdict: *ready to merge*, *merge after fixes*, or *needs rework*.
+
+*Ready to merge* additionally requires green CI on that head SHA (`gh pr checks <n>`). A PR without a CI run — e.g. one whose base is not `main` — is never *ready to merge*.
 
 ## 5. Optional follow-ups (only on the user's request)
 
 - **Post to GitHub**: `gh pr review <n> --comment --body-file <file>` (or `--request-changes` / `--approve` only if the user says so). Never approve your own PR.
-- **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent.
+- **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. This is **mandatory**, not optional: until the fix commits are reviewed, the PR is not reviewed. Scope the re-review to the new commits (`git diff <reviewed-sha>..<new-head>` or `git show <sha>`), and resolve the GitHub review threads only after it found nothing new (or its findings are fixed and reviewed again).
