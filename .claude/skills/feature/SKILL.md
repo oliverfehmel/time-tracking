@@ -63,5 +63,5 @@ Follow the `github` skill: `feature/<kebab-name>` (or `fix/…`) from up-to-date
 
 ## 9. Review and PR
 
-- Run the `pr-review` skill on the branch before opening the PR (fresh-context review), fix confirmed findings.
+- Run the `pr-review` skill on the branch before opening the PR (fresh-context review), fix confirmed findings, and review the fix commits again (see "Ready to merge" in the `github` skill).
 - Open the PR as described in the `github` skill — only when the user asks.
