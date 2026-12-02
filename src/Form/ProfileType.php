@@ -13,7 +13,6 @@ use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 
@@ -30,7 +29,7 @@ class ProfileType extends AbstractType
             ->add('email', EmailType::class, [
                 'label' => 'user.email',
                 'empty_data' => '',
-                'constraints' => [new NotBlank(), new Email()],
+                // NotBlank, Email and Length are on User::$email
             ])
             // Shown and entered in hours (e.g. 7.5), stored in minutes
             ->add('dailyWorkMinutes', NumberType::class, [

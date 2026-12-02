@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- **Name for users created on the command line**: `app:create-user` takes an optional `--name`; the profile can only be saved with a name. The command now reports invalid input (e.g. an e-mail address already in use or a name longer than 120 characters) instead of failing with a database error.
+- **Name for users created on the command line**: `app:create-user` takes an optional `--name`; the profile can only be saved with a name. The command now checks its input like the user administration — a valid, unused e-mail address, `ROLE_USER` or `ROLE_ADMIN`, a password of at least 8 characters, a name of at most 120 characters — and reports what is wrong instead of failing with a database error or creating an account that cannot log in.
 
 ### Fixed
 - **Admin forms show errors instead of failing**: In the administration, several inputs ended in an error page instead of a message at the field: an e-mail address that another user already has, an empty user name or e-mail address, an empty holiday name or date, a holiday that already exists with the same name on the same date, an absence type or work location type with an existing or empty name or key, and a second quota for the same user, type and year. These now show a message at the field and nothing is saved.

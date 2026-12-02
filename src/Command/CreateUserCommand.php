@@ -11,6 +11,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Validator\Constraints\Choice;
+use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[AsCommand(
@@ -19,6 +21,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 )]
 class CreateUserCommand extends Command
 {
+    private const array ROLES = ['ROLE_USER', 'ROLE_ADMIN'];
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private UserPasswordHasherInterface $passwordHasher,
@@ -50,11 +54,21 @@ class CreateUserCommand extends Command
             $this->passwordHasher->hashPassword($user, $plainPassword)
         );
 
-        // Same entity rules as the forms (unique e-mail, name length, ...) instead of a database error
-        $violations = $this->validator->validate($user);
-        if (count($violations) > 0) {
-            foreach ($violations as $violation) {
-                $output->writeln(sprintf('<error>%s: %s</error>', $violation->getPropertyPath(), $violation->getMessage()));
+        // The entity rules (e-mail, uniqueness, name length) plus what the admin form checks on top: role and password
+        $errors = [];
+        foreach ($this->validator->validate($user) as $violation) {
+            $errors[] = sprintf('%s: %s', $violation->getPropertyPath(), $violation->getMessage());
+        }
+        foreach ($this->validator->validate($role, new Choice(choices: self::ROLES)) as $violation) {
+            $errors[] = sprintf('role: %s (%s)', $violation->getMessage(), implode(', ', self::ROLES));
+        }
+        foreach ($this->validator->validate($plainPassword, new Length(min: 8, max: 4096)) as $violation) {
+            $errors[] = sprintf('password: %s', $violation->getMessage());
+        }
+
+        if ($errors !== []) {
+            foreach ($errors as $error) {
+                $output->writeln(sprintf('<error>%s</error>', $error));
             }
 
             return Command::INVALID;

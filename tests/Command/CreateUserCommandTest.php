@@ -51,4 +51,21 @@ final class CreateUserCommandTest extends DatabaseTestCase
         self::assertStringContainsString('name', $tester->getDisplay());
         self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'long.name@example.test']));
     }
+
+    public function testRejectsInvalidEmailRoleAndPassword(): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        foreach ([
+            'email'    => ['email' => 'not-an-email', 'password' => 'a-secure-password'],
+            'role'     => ['email' => 'typo.role@example.test', 'password' => 'a-secure-password', 'role' => 'ROLE_ADMN'],
+            'password' => ['email' => 'short.pw@example.test', 'password' => 'short'],
+        ] as $field => $arguments) {
+            $tester->execute($arguments);
+            self::assertSame(Command::INVALID, $tester->getStatusCode(), $field);
+            self::assertStringContainsString($field, $tester->getDisplay(), $field);
+        }
+
+        self::assertSame([], $this->em->getRepository(User::class)->findBy(['email' => ['not-an-email', 'typo.role@example.test', 'short.pw@example.test']]));
+    }
 }
