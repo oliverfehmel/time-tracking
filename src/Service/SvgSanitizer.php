@@ -127,7 +127,7 @@ final class SvgSanitizer
 
         $body = substr($svg, 0, $doctype[0][1]) . substr($svg, $doctype[0][1] + strlen($doctype[0][0]));
         // Any further "<!DOCTYPE" (a second one, or text in a comment or CDATA) is rejected: it could hide the real
-        // DOCTYPE, and a later run of the cleaning (on every deployment) would trip over it
+        // DOCTYPE from this step, and the output would no longer clean to itself
         if (stripos($body, '<!DOCTYPE') !== false) {
             throw self::notAnSvg();
         }

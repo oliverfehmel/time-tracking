@@ -157,7 +157,7 @@ final class SvgSanitizerTest extends TestCase
     }
 
     /**
-     * The cleaning runs again on every deployment, so cleaning a cleaned file must change nothing.
+     * Cleaning a cleaned file must change nothing (e.g. when a downloaded logo is uploaded again).
      *
      * @return iterable<string, array{string}>
      */
