@@ -189,7 +189,8 @@ final readonly class McpContext
      * the gap of the switch to summer time) is rejected instead of being moved by an hour.
      *
      * Callers that still choose the day of a bare "HH:MM" (a night shift ending the next morning) pass $strict = false
-     * to compare candidates — a time in the gap is then moved — and parse again strictly on the day they chose.
+     * to compare candidates — a time in the gap then stands for the moment the gap begins, so it sorts before every
+     * time after the gap — and parse again strictly on the day they chose.
      */
     public function parseDateTime(string $value, DateTimeImmutable $day, bool $strict = true): DateTimeImmutable
     {
@@ -197,16 +198,22 @@ final readonly class McpContext
 
         if (preg_match('/^(\d{1,2})[:.](\d{2})$/', $value, $m) === 1 && (int) $m[1] < 24 && (int) $m[2] < 60) {
             $time = $day->setTime((int) $m[1], (int) $m[2]);
-            if (!$strict || self::isWallClock($time, (int) $m[1], (int) $m[2])) {
+            if (self::isWallClock($time, (int) $m[1], (int) $m[2])) {
                 return $time;
+            }
+            if (!$strict) {
+                return self::gapStart($time);
             }
         }
 
         if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1
             && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
             $time = $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
-            if (!$strict || self::isWallClock($time, (int) $m[2], (int) $m[3])) {
+            if (self::isWallClock($time, (int) $m[2], (int) $m[3])) {
                 return $time;
+            }
+            if (!$strict) {
+                return self::gapStart($time);
             }
         }
 
@@ -296,6 +303,15 @@ final readonly class McpContext
     public static function timeZone(): DateTimeZone
     {
         return new DateTimeZone(date_default_timezone_get());
+    }
+
+    /** The moment the clock jumped over a time that PHP moved forward because it lies in the gap */
+    private static function gapStart(DateTimeImmutable $moved): DateTimeImmutable
+    {
+        $transitions = $moved->getTimezone()->getTransitions($moved->getTimestamp() - 86400, $moved->getTimestamp());
+        $last        = $transitions === false ? null : end($transitions);
+
+        return $last === null || $last === false ? $moved : $moved->setTimestamp($last['ts']);
     }
 
     /** Whether the clock shows the time that was asked for (not so in the gap of the switch to summer time) */

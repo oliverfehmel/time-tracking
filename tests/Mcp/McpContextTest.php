@@ -35,6 +35,8 @@ final class McpContextTest extends DatabaseTestCase
         yield 'dot separator'          => ['8.30', '2026-11-04 08:30:00'];
         yield 'date and time'          => ['2026-10-31 23:59', '2026-10-31 23:59:00'];
         yield 'ISO without offset'     => ['2026-10-31T07:00:30', '2026-10-31 07:00:30'];
+        yield 'largest offset'         => ['2026-11-05T23:59:00+23:59', '2026-11-05 00:00:00'];
+        yield 'smallest offset'        => ['2026-11-05T00:00:00-23:59', '2026-11-05 23:59:00'];
         yield 'RFC 3339 with offset'   => ['2026-11-05T09:30:00+01:00', '2026-11-05 08:30:00'];
         yield 'RFC 3339 Z, fractional' => ['2026-11-05T09:30:00.123Z', '2026-11-05 09:30:00'];
         yield 'surrounding whitespace' => ["  07:45	", '2026-11-04 07:45:00'];
@@ -169,6 +171,9 @@ final class McpContextTest extends DatabaseTestCase
         self::assertSame('2026-03-29T01:59:00+01:00', $this->context->parseDateTime('01:59', new DateTimeImmutable('2026-03-29'))->format(DATE_ATOM), 'before the switch');
         // On the switch back, 02:30 exists twice: the first one counts
         self::assertSame('2026-10-25T02:30:00+02:00', $this->context->parseDateTime('2026-10-25 02:30', $day)->format(DATE_ATOM));
+
+        // Callers that still choose the day compare a time in the gap as the moment the gap begins (01:00 UTC)
+        self::assertSame('2026-03-29T03:00:00+02:00', $this->context->parseDateTime('02:30', new DateTimeImmutable('2026-03-29'), strict: false)->format(DATE_ATOM));
 
         // 02:00 to 02:59 does not exist on the day of the switch to summer time: rejected, not moved to 03:xx
         foreach (['02:30' => new DateTimeImmutable('2026-03-29'), '2026-03-29 02:30' => $day, '2026-03-29T02:00:15' => $day] as $input => $on) {
