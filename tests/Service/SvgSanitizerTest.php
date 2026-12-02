@@ -204,9 +204,16 @@ final class SvgSanitizerTest extends TestCase
         } catch (DomainRuleViolation) {
         }
 
-        // Predefined entities cannot be redefined
-        $this->expectException(DomainRuleViolation::class);
-        $sanitizer->sanitize('<!DOCTYPE svg [<!ENTITY lt "X">]>' . self::OPEN . '<text>a &lt; b</text>' . self::CLOSE);
+        // A "<!--" inside a quoted value does not start a comment (markup in values is rejected)
+        try {
+            $sanitizer->sanitize('<!DOCTYPE svg [<!ENTITY a "x<!--"><!ENTITY b "-->">]>' . self::OPEN . '<rect width="1" height="1" fill="&a;"/>' . self::CLOSE);
+            self::fail('a comment was read inside a quoted value');
+        } catch (DomainRuleViolation) {
+        }
+
+        // Declaring a predefined entity is allowed in XML and changes nothing
+        $clean = $sanitizer->sanitize('<!DOCTYPE svg [<!ENTITY gt ">"><!ENTITY lt "X">]>' . self::OPEN . '<text>a &gt; b &lt; c</text>' . self::CLOSE);
+        self::assertStringContainsString('<text>a &gt; b &lt; c</text>', $clean);
     }
 
     public function testRejectsEntitiesThatWouldBlowUpTheDocument(): void

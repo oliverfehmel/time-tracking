@@ -97,10 +97,11 @@ final class SvgSanitizer
     }
 
     /**
-     * Illustrator exports declare e.g. <!ENTITY ns_svg "http://www.w3.org/2000/svg"> and use xmlns="&ns_svg;". Simple
-     * internal text entities are replaced in the text and the DOCTYPE is removed; anything else in an internal subset
-     * (external or parameter entities, markup in values, other declarations) is rejected. An external DTD reference
-     * without internal subset is just removed.
+     * Illustrator exports declare e.g. <!ENTITY ns_svg "http://www.w3.org/2000/svg"> and use xmlns="&ns_svg;". The
+     * DOCTYPE is removed and simple internal text entities are replaced in the text. The internal subset may contain
+     * only comments and such entities (the first declaration of a name counts; declarations of the predefined entities
+     * are ignored); anything else — external or parameter entities, markup in values, other declarations — is
+     * rejected, as is any further "<!DOCTYPE" in the file. An external DTD reference is just removed.
      */
     private static function expandInternalEntities(string $svg): string
     {
@@ -108,27 +109,24 @@ final class SvgSanitizer
             return $svg;
         }
 
-        // Comments first, so a commented-out declaration is not used (a failing regex rejects the document)
-        $subset = preg_replace('/<!--.*?-->/s', '', $doctype[1][0] ?? '');
-        if ($subset === null) {
-            throw self::notAnSvg();
-        }
-
+        // One pass from left to right, so a "<!--" inside a quoted value never starts a comment and a commented-out
+        // declaration is never used. Whatever is not a comment or a simple text entity is left over and rejected.
         $entities = [];
         $rest     = preg_replace_callback(
-            '/<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/',
+            '/<!--.*?-->|<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/s',
             static function (array $m) use (&$entities): string {
-                // The predefined entities cannot be redefined; for a repeated declaration the first counts, as in XML
-                if (in_array($m[1], ['lt', 'gt', 'amp', 'quot', 'apos'], true)) {
-                    throw self::notAnSvg();
+                $name = $m[1] ?? '';
+                // Comments, and declarations of the predefined entities (allowed in XML, they keep their meaning)
+                if ($name === '' || in_array($name, ['lt', 'gt', 'amp', 'quot', 'apos'], true)) {
+                    return '';
                 }
-                $entities[$m[1]] ??= $m[3];
+                // For a repeated declaration the first one counts, as in XML
+                $entities[$name] ??= $m[3];
 
                 return '';
             },
-            $subset,
+            $doctype[1][0] ?? '',
         );
-        // Only entity declarations (and the comments removed above) are accepted in the internal subset
         if ($rest === null || trim($rest) !== '') {
             throw self::notAnSvg();
         }
