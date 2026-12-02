@@ -61,6 +61,8 @@ final class SettingsTypeTest extends DatabaseTestCase
     {
         yield 'negative pause'      => [['autoPauseAfterSixHours' => '-1'], 'autoPauseAfterSixHours'];
         yield 'empty pause'         => [['autoPauseAfterNineHours' => ''], 'autoPauseAfterNineHours'];
+        yield 'pause over a day'    => [['autoPauseAfterSixHours' => '1441'], 'autoPauseAfterSixHours'];
+        yield 'pause beyond INT'    => [['autoPauseAfterNineHours' => '3000000000'], 'autoPauseAfterNineHours'];
         yield 'not a number'        => [['autoPauseAfterSixHours' => 'thirty'], 'autoPauseAfterSixHours'];
         yield 'unknown access'      => [['apiAccess' => 'everyone'], 'apiAccess'];
         yield 'empty API access'    => [['apiAccess' => ''], 'apiAccess'];
@@ -86,6 +88,18 @@ final class SettingsTypeTest extends DatabaseTestCase
         if (in_array($field, ['apiAccess', 'mcpAccess'], true)) {
             self::assertSame(ExternalAccess::Admins, $field === 'apiAccess' ? $settings->getApiAccess() : $settings->getMcpAccess(), 'the stored level is kept');
         }
+    }
+
+    public function testPausesOfAWholeDayAreAllowed(): void
+    {
+        $settings = new Settings();
+        $form     = $this->form($settings);
+
+        $form->submit($this->valid(['autoPauseAfterSixHours' => '1440', 'autoPauseAfterNineHours' => '1440']));
+
+        self::assertTrue($form->isValid(), (string) $form->getErrors(true));
+        self::assertSame(1440, $settings->getAutoPauseAfterSixHours());
+        self::assertSame(1440, $settings->getAutoPauseAfterNineHours());
     }
 
     public function testLogoMustBeAnImage(): void

@@ -13,10 +13,14 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\File;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
+use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotNull;
 
 class SettingsType extends AbstractType
 {
+    /** A pause of at most a day; larger numbers would not fit the INT column */
+    public const int MAX_PAUSE_MINUTES = 1440;
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -26,11 +30,13 @@ class SettingsType extends AbstractType
                 'help' => 'settings.auto_pause_after_six_hours.help',
                 'attr' => [
                     'min' => 0,
+                    'max' => self::MAX_PAUSE_MINUTES,
                     'inputmode' => 'numeric',
                 ],
                 'constraints' => [
                     new NotNull(),
                     new GreaterThanOrEqual(0),
+                    new LessThanOrEqual(self::MAX_PAUSE_MINUTES),
                 ],
                 // An empty field fails NotNull; keep the stored minutes instead of writing null into them
                 'setter' => static function (Settings $settings, ?int $minutes): void {
@@ -45,11 +51,13 @@ class SettingsType extends AbstractType
                 'help' => 'settings.auto_pause_after_nine_hours.help',
                 'attr' => [
                     'min' => 0,
+                    'max' => self::MAX_PAUSE_MINUTES,
                     'inputmode' => 'numeric',
                 ],
                 'constraints' => [
                     new NotNull(),
                     new GreaterThanOrEqual(0),
+                    new LessThanOrEqual(self::MAX_PAUSE_MINUTES),
                 ],
                 // An empty field fails NotNull; keep the stored minutes instead of writing null into them
                 'setter' => static function (Settings $settings, ?int $minutes): void {

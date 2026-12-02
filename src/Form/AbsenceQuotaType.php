@@ -17,10 +17,13 @@ use Symfony\Component\Validator\Constraints\DivisibleBy;
 use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
+use Symfony\Component\Validator\Constraints\Range;
 
 class AbsenceQuotaType extends AbstractType
 {
     public const int MAX_QUOTA_DAYS = 366;
+    public const int MIN_YEAR       = 1970;
+    public const int MAX_YEAR       = 2999;
 
     public function __construct(private readonly SettingsRepository $settingsRepository) {}
 
@@ -78,7 +81,9 @@ class AbsenceQuotaType extends AbstractType
             ])
             ->add('year', IntegerType::class, [
                 'label' => 'absence.quota.year',
-                'constraints' => [new NotNull()],
+                'attr' => ['min' => self::MIN_YEAR, 'max' => self::MAX_YEAR],
+                // the same years as the API accepts; larger numbers would not fit the INT column
+                'constraints' => [new NotNull(), new Range(min: self::MIN_YEAR, max: self::MAX_YEAR)],
                 'setter' => static function (AbsenceQuota $quota, ?int $year): void {
                     if ($year !== null) {
                         $quota->setYear($year);

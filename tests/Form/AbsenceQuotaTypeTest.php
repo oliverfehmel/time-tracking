@@ -91,6 +91,28 @@ final class AbsenceQuotaTypeTest extends DatabaseTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function yearProvider(): iterable
+    {
+        yield 'first year'        => ['1970', true];
+        yield 'last year'         => ['2999', true];
+        yield 'before the range'  => ['1969', false];
+        yield 'after the range'   => ['3000', false];
+        yield 'beyond INT'        => ['3000000000', false];
+    }
+
+    #[DataProvider('yearProvider')]
+    public function testYearIsWithinTheRangeTheApiAccepts(string $year, bool $valid): void
+    {
+        $form = $this->form(new AbsenceQuota());
+
+        $form->submit($this->valid(['year' => $year]));
+
+        self::assertSame($valid, $form->get('year')->isValid(), (string) $form->get('year')->getErrors());
+    }
+
     public function testOnlyOneQuotaPerUserTypeAndYear(): void
     {
         $this->factory->quota($this->user, $this->type, 2026, 25.0);
