@@ -37,7 +37,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Every label, help text, placeholder and choice of the forms is a translation key that exists in German and English
- * (a missing key is shown to the user as the raw key).
+ * (a missing key is shown to the user as the raw key), and every visible field has a label or explicitly none
+ * (`label => false`): without one, Symfony shows the humanized field name, in English.
  */
 final class FormTranslationTest extends DatabaseTestCase
 {
@@ -86,9 +87,11 @@ final class FormTranslationTest extends DatabaseTestCase
         $this->factory->absenceType();
         $view = $this->service(FormFactoryInterface::class)->create($type, $data(), $options + ['csrf_protection' => false])->createView();
 
-        $keys = [];
-        $this->collect($view, $keys);
+        $keys       = [];
+        $unlabelled = [];
+        $this->collect($view, $keys, $unlabelled);
         self::assertNotSame([], $keys);
+        self::assertSame([], $unlabelled, 'fields without a label show their humanized name');
 
         /** @var TranslatorBagInterface&TranslatorInterface $translator */
         $translator = $this->service(TranslatorInterface::class);
@@ -107,12 +110,19 @@ final class FormTranslationTest extends DatabaseTestCase
 
     /**
      * @param list<array{string, string, string}> $keys
+     * @param list<string> $unlabelled
      */
-    private function collect(FormView $view, array &$keys): void
+    private function collect(FormView $view, array &$keys, array &$unlabelled): void
     {
         $vars   = $view->vars;
         $domain = $vars['translation_domain'] ?? null;
         $where  = $vars['full_name'] ?? '?';
+
+        // the root form and hidden fields render no label
+        $visible = $view->parent !== null && !in_array('hidden', $vars['block_prefixes'] ?? [], true);
+        if ($visible && !is_string($vars['label'] ?? null) && ($vars['label'] ?? null) !== false) {
+            $unlabelled[] = $where;
+        }
 
         if ($domain !== false) {
             $domain ??= 'messages';
@@ -133,7 +143,7 @@ final class FormTranslationTest extends DatabaseTestCase
         }
 
         foreach ($view->children as $child) {
-            $this->collect($child, $keys);
+            $this->collect($child, $keys, $unlabelled);
         }
     }
 

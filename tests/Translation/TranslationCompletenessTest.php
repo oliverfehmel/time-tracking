@@ -24,18 +24,22 @@ use Symfony\Component\Yaml\Yaml;
  * option, and the keys {@see \App\Service\AbsenceRequestValidator} returns. Keys built at runtime are enumerated in
  * {@see testKeysBuiltAtRuntimeExist()}, and a new dynamic prefix fails {@see testEveryDynamicKeyPrefixIsEnumerated()}.
  *
- * Blind spots: keys passed around in variables before they reach one of the places above (except the validator's
- * return values and the render parameter `title`); double-quoted strings with interpolation and literals with
+ * Blind spots: keys passed around in variables before they reach one of the places above (except the validator's return
+ * values) — a render parameter `title` counts only as a literal `'title' => 'key'`, not when passed through a variable,
+ * and whether the template translates it is not checked; double-quoted strings with interpolation and literals with
  * escapes; Twig ternaries whose condition contains parentheses or quotes, `??` fallbacks and single-segment keys in
- * templates; dynamic prefixes in src/ without a dot or not followed directly by a variable (`'foo.' . self::X`);
- * keys built with sprintf(); a literal message key of `new ApiProblem(status, code, key)`; problem codes created
- * with a constant status; values outside the enumerated sets for an existing dynamic prefix; keys translated in
- * other domains (`security`, `ResetPasswordBundle` come from vendor packages); and texts that are not translated
- * at all (e.g. hard-coded strings outside these places).
+ * templates; dynamic prefixes in src/ without a dot or not followed directly by a variable (`'foo.' . self::X`); keys
+ * built with sprintf(); a literal message key of `new ApiProblem(status, code, key)`; problem codes created with a
+ * constant status; values outside the enumerated sets for an existing dynamic prefix; keys translated in the vendor
+ * domains {@see self::VENDOR_DOMAINS} (any other unknown domain fails); and texts that are not translated at all (e.g.
+ * hard-coded strings outside these places).
  */
 final class TranslationCompletenessTest extends TestCase
 {
     private const array LOCALES = ['de', 'en'];
+
+    /** Domains translated by vendor packages; any other domain than these and the app's own is a typo */
+    private const array VENDOR_DOMAINS = ['security', 'ResetPasswordBundle'];
 
     /** Dotted prefixes concatenated in src/ that are no translation keys (none so far) */
     private const array NOT_TRANSLATED_PREFIXES = [];
@@ -234,8 +238,12 @@ final class TranslationCompletenessTest extends TestCase
     {
         $missing = [];
         foreach ($found as [$where, $key, $domain]) {
+            if (in_array($domain, self::VENDOR_DOMAINS, true)) {
+                continue;
+            }
             if (!in_array($domain, ['messages', 'validators'], true)) {
-                continue; // vendor domains (security, ResetPasswordBundle)
+                $missing[] = sprintf('%s: %s (unknown domain %s)', $where, $key, $domain);
+                continue;
             }
             foreach (self::LOCALES as $locale) {
                 if (!isset(self::messages($domain, $locale)[$key])) {
