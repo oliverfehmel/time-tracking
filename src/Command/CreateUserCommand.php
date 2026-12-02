@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -50,11 +51,9 @@ class CreateUserCommand extends Command
         $user->setEmail($email);
         $user->setName(trim((string) $input->getOption('name')));
         $user->setRoles([$role]);
-        $user->setPassword(
-            $this->passwordHasher->hashPassword($user, $plainPassword)
-        );
 
-        // The entity rules (e-mail, uniqueness, name length) plus what the admin form checks on top: role and password
+        // Validate before hashing (the hasher throws for passwords over 4096 bytes): the entity rules (e-mail,
+        // uniqueness, name length) plus what the admin form checks on top, role and password
         $errors = [];
         foreach ($this->validator->validate($user) as $violation) {
             $errors[] = sprintf('%s: %s', $violation->getPropertyPath(), $violation->getMessage());
@@ -62,7 +61,9 @@ class CreateUserCommand extends Command
         foreach ($this->validator->validate($role, new Choice(choices: self::ROLES)) as $violation) {
             $errors[] = sprintf('role: %s (%s)', $violation->getMessage(), implode(', ', self::ROLES));
         }
-        foreach ($this->validator->validate($plainPassword, new Length(min: 8, max: 4096)) as $violation) {
+        // Minimum as in the admin form (characters), maximum as the hasher counts it (bytes)
+        $passwordRules = [new Length(min: 8), new Length(max: PasswordHasherInterface::MAX_PASSWORD_LENGTH, countUnit: Length::COUNT_BYTES)];
+        foreach ($this->validator->validate($plainPassword, $passwordRules) as $violation) {
             $errors[] = sprintf('password: %s', $violation->getMessage());
         }
 
@@ -74,6 +75,7 @@ class CreateUserCommand extends Command
             return Command::INVALID;
         }
 
+        $user->setPassword($this->passwordHasher->hashPassword($user, $plainPassword));
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 

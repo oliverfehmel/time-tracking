@@ -60,12 +60,17 @@ final class CreateUserCommandTest extends DatabaseTestCase
             'email'    => ['email' => 'not-an-email', 'password' => 'a-secure-password'],
             'role'     => ['email' => 'typo.role@example.test', 'password' => 'a-secure-password', 'role' => 'ROLE_ADMN'],
             'password' => ['email' => 'short.pw@example.test', 'password' => 'short'],
+            // Over the hasher's limit: reported, not thrown by hashPassword()
+            'password ' => ['email' => 'long.pw@example.test', 'password' => str_repeat('x', 5000)],
+            // 2000 characters, but 6000 bytes
+            'password  ' => ['email' => 'long.pw@example.test', 'password' => str_repeat('€', 2000)],
+            'email '    => ['email' => str_repeat('a', 170) . '@example.test', 'password' => 'a-secure-password'],
         ] as $field => $arguments) {
             $tester->execute($arguments);
             self::assertSame(Command::INVALID, $tester->getStatusCode(), $field);
-            self::assertStringContainsString($field, $tester->getDisplay(), $field);
+            self::assertStringContainsString(trim($field), $tester->getDisplay(), $field);
         }
 
-        self::assertSame([], $this->em->getRepository(User::class)->findBy(['email' => ['not-an-email', 'typo.role@example.test', 'short.pw@example.test']]));
+        self::assertSame([], $this->em->getRepository(User::class)->findBy(['email' => ['not-an-email', 'typo.role@example.test', 'short.pw@example.test', 'long.pw@example.test']]));
     }
 }
