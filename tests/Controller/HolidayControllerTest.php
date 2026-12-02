@@ -102,6 +102,50 @@ final class HolidayControllerTest extends FunctionalTestCase
         self::assertSame([$ben->getId()], array_values($users));
     }
 
+    public function testNameAndDateAreRequired(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/holidays/new');
+        $this->client->submit($crawler->filter('form[name="holiday"]')->form([
+            'holiday[name]' => '',
+            'holiday[date]' => '',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#holiday_name.is-invalid');
+        self::assertSelectorExists('#holiday_date.is-invalid');
+        self::assertCount(0, $this->em->getRepository(Holiday::class)->findAll());
+    }
+
+    public function testSameHolidayCannotBeCreatedTwice(): void
+    {
+        $this->factory->holiday('2030-12-24', name: 'Christmas Eve');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/holidays/new');
+        $this->client->submit($crawler->filter('form[name="holiday"]')->form([
+            'holiday[name]' => 'Christmas Eve',
+            'holiday[date]' => '2030-12-24',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#holiday_name.is-invalid');
+        self::assertCount(1, $this->em->getRepository(Holiday::class)->findBy(['name' => 'Christmas Eve']));
+    }
+
+    public function testEditCannotClearTheDate(): void
+    {
+        $holiday = $this->factory->holiday('2030-12-24');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/holidays/' . $holiday->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="holiday"]')->form(['holiday[date]' => '']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('2030-12-24', $this->reload($holiday)->getDate()->format('Y-m-d'));
+    }
+
     public function testDelete(): void
     {
         $holiday   = $this->factory->holiday('2030-12-24');
@@ -125,6 +169,7 @@ final class HolidayControllerTest extends FunctionalTestCase
         $this->client->request('POST', '/admin/holidays/' . $holiday->getId() . '/delete', ['_token' => 'invalid']);
 
         self::assertResponseRedirects('/admin/holidays');
+        $this->assertFlash('error', 'flash.invalid_csrf');
         self::assertNotNull($this->reload($holiday));
     }
 }

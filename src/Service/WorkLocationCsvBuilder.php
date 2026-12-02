@@ -2,8 +2,12 @@
 
 namespace App\Service;
 
+use Symfony\Contracts\Translation\TranslatorInterface;
+
 final class WorkLocationCsvBuilder
 {
+    public function __construct(private readonly TranslatorInterface $translator) {}
+
     public function build(array $months): string
     {
         $counts = [];
@@ -18,7 +22,9 @@ final class WorkLocationCsvBuilder
 
         arsort($counts);
 
-        $rows = ["\xEF\xBB\xBF" . "Arbeitsort,Tage\r\n"];
+        $header = $this->escapeValue($this->translator->trans('time_tracking.csv.location'))
+            . ',' . $this->escapeValue($this->translator->trans('time_tracking.csv.days'));
+        $rows   = ["\xEF\xBB\xBF" . $header . "\r\n"];
         foreach ($counts as $name => $days) {
             $rows[] = $this->escapeValue($name) . ',' . $days . "\r\n";
         }

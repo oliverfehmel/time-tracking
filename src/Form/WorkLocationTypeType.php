@@ -8,6 +8,7 @@ use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\NotBlank;
 
 class WorkLocationTypeType extends AbstractType
 {
@@ -16,10 +17,14 @@ class WorkLocationTypeType extends AbstractType
         $builder
             ->add('name', TextType::class, [
                 'label' => 'work_location_type.name',
+                'empty_data' => '',
+                'constraints' => [new NotBlank()],
             ])
             ->add('keyName', TextType::class, [
                 'label' => 'work_location_type.key_name',
                 'help' => 'work_location_type.key_name_help',
+                'empty_data' => '',
+                'constraints' => [new NotBlank()],
             ])
             ->add('isActive', CheckboxType::class, [
                 'label' => 'work_location_type.is_active',

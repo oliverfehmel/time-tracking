@@ -20,9 +20,14 @@ use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\PreloadedExtension;
 use Symfony\Component\Form\Test\TypeTestCase;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\ConstraintValidator;
+use Symfony\Component\Validator\ConstraintValidatorFactory;
+use Symfony\Component\Validator\ConstraintValidatorInterface;
 use Symfony\Component\Validator\Validation;
 
 /**
@@ -63,7 +68,24 @@ final class HalfDayFormFieldsTest extends TypeTestCase
                 new AbsenceQuotaType($settingsRepo),
                 new AbsenceTypeType($settingsRepo),
             ], []),
-            new ValidatorExtension(Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator()),
+            new ValidatorExtension(
+                Validation::createValidatorBuilder()
+                    ->enableAttributeMapping()
+                    ->setConstraintValidatorFactory(new class extends ConstraintValidatorFactory {
+                        // UniqueEntity needs the database; the controller tests cover it
+                        public function getInstance(Constraint $constraint): ConstraintValidatorInterface
+                        {
+                            if ($constraint instanceof UniqueEntity) {
+                                return new class extends ConstraintValidator {
+                                    public function validate(mixed $value, Constraint $constraint): void {}
+                                };
+                            }
+
+                            return parent::getInstance($constraint);
+                        }
+                    })
+                    ->getValidator(),
+            ),
         ];
     }
 

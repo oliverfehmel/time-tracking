@@ -4,10 +4,12 @@ namespace App\Entity;
 
 use App\Repository\AbsenceQuotaRepository;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 
 #[ORM\Entity(repositoryClass: AbsenceQuotaRepository::class)]
 #[ORM\Table(name: 'absence_quota')]
 #[ORM\UniqueConstraint(name: 'uniq_user_type_year', columns: ['user_id', 'absence_type_id', 'year'])]
+#[UniqueEntity(fields: ['user', 'type', 'year'], message: 'absence.quota.duplicate', errorPath: 'year')]
 class AbsenceQuota
 {
     #[ORM\Id]

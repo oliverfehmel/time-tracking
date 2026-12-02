@@ -99,7 +99,6 @@ general:
   rejected: Abgelehnt
   cancelled: Storniert
   current: Läuft
-  impersonate: Impersonate
 
 navbar:
   dashboard: Dashboard
@@ -166,6 +165,10 @@ time_tracking:
   subtitle: Übersicht nach Monat und Tag (nur Ansicht).
   year_selection: Jahresauswahl
   work_locations_csv: Arbeitsorte CSV
+  csv:
+    location: Arbeitsort
+    days: Tage
+    filename: arbeitsorte
   no_times_year: Für year wurden noch keine Zeiten erfasst.
   month: Monat
   actual: Ist
@@ -348,6 +351,9 @@ user:
   edit: User bearbeiten
   none: Keine User vorhanden.
   confirm_delete: User wirklich löschen?
+  impersonate: Als User anmelden
+  cannot_delete_self: Du kannst deinen eigenen Account nicht löschen.
+  delete_has_data: "Dieser User kann nicht gelöscht werden: Es gibt noch Zeiteinträge, Abwesenheiten, Kontingente oder Arbeitsorte von ihm, oder er hat als Admin über Abwesenheiten anderer entschieden."
   name: Name
   email: E-Mail-Adresse
   daily_work_minutes:

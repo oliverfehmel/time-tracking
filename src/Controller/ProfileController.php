@@ -43,6 +43,12 @@ final class ProfileController extends AbstractController
             return $this->redirectToRoute('_profile');
         }
 
+        if ($form->isSubmitted()) {
+            // The form wrote the rejected values into the session user, which would then be stored with them
+            // (a changed e-mail logs the user out), so discard them
+            $em->refresh($user);
+        }
+
         return $this->render('profile/edit.html.twig', [
             'form' => $form,
         ]);

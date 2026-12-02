@@ -9,3 +9,12 @@ absence.quota.whole_day_steps: Bitte nur ganze Tage angeben.
 api.stopped_before_started: Das Ende muss nach dem Start liegen.
 api.half_days_disabled: Halbe Tage sind deaktiviert.
 api.entry_too_long: Ein Eintrag darf höchstens 24 Stunden dauern.
+user.email_taken: Diese E-Mail-Adresse wird bereits verwendet.
+user.cannot_demote_self: Du kannst dir die Admin-Rechte nicht selbst entziehen.
+absence.type.name_taken: Es gibt bereits eine Abwesenheitsart mit diesem Namen.
+absence.type.key_taken: Es gibt bereits eine Abwesenheitsart mit diesem Schlüssel.
+absence.quota.duplicate: Für diesen User gibt es bereits ein Kontingent für diese Art und dieses Jahr.
+work_location_type.name_taken: Es gibt bereits einen Arbeitsort-Typ mit diesem Namen.
+work_location_type.key_taken: Es gibt bereits einen Arbeitsort-Typ mit diesem Schlüssel.
+holiday.duplicate: An diesem Datum gibt es bereits einen Feiertag mit diesem Namen.
+user.daily_work_minutes.range: Die tägliche Arbeitszeit muss zwischen 0 und 24 Stunden liegen.

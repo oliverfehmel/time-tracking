@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Name for users created on the command line**: `app:create-user` takes an optional `--name`; the profile can only be saved with a name.
+
+### Fixed
+- **Admin forms show errors instead of failing**: In the administration, several inputs ended in an error page instead of a message at the field: an e-mail address that another user already has, an empty user name or e-mail address, an empty holiday name or date, a holiday that already exists with the same name on the same date, an absence type or work location type with an existing or empty name or key, and a second quota for the same user, type and year. These now show a message at the field and nothing is saved.
+- **Admins cannot lock themselves out**: Admins can no longer delete their own account or remove their own admin rights in the user administration (the REST API already prevented both). The delete button is no longer shown for your own account. An invalid change to your own account (e.g. an e-mail address already in use) no longer logs you out.
+- **Deleting users with data**: Deleting a user who still has time entries, absences, quotas or work locations, or who decided absence requests of others as admin, showed an error page; it now keeps the user and explains why. A pending password reset no longer prevents deleting a user.
+- **Settings errors**: Invalid values on the settings page (e.g. negative pause minutes or a logo that is not an image) did not show their error message; the message now appears at the field.
+- **"Impersonate" button**: The button in the user list is now translated ("Als User anmelden" in German).
+- **Deleting a holiday with an expired form**: When the security token of the delete button had expired, nothing happened without any message; the page now says so.
+- **Profile with half-hour daily time**: Users whose daily work time is not a whole number of hours (e.g. 7.5 h) could not save their profile ("not a valid integer"). The field now takes hours with decimals, as in the user administration.
+- **Profile errors**: An empty name or e-mail address in the profile showed an error page; an invalid e-mail address was accepted. Both now show a message at the field. An invalid change no longer logs you out.
+- **Password reset mail sender**: The password reset mail was sent from a fixed address (`time-tracking@time-tracking.de`) instead of the configured `MAIL_FROM`.
+- **Absence overview with an invalid month**: Opening the absence overview with an impossible month in the address (e.g. `?month=2030-13`) showed an error page, and month `00` showed December of the previous year; both now show the current month.
+- **Daily work time message**: A daily work time above 24 hours in the profile was rejected with a message in minutes ("between 0 and 1440"), shown twice; it now says once that the time must be between 0 and 24 hours (also in the user administration).
+- **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
+
 ## [1.4.0] - 2026-12-01
 
 ### Added

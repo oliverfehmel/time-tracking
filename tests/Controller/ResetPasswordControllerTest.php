@@ -22,6 +22,7 @@ final class ResetPasswordControllerTest extends FunctionalTestCase
         $email = self::getMailerMessage();
         self::assertInstanceOf(TemplatedEmail::class, $email);
         self::assertSame('forgetful@example.test', $email->getTo()[0]->getAddress());
+        self::assertSame(static::getContainer()->getParameter('app.mail_from'), $email->getFrom()[0]->getAddress());
         self::assertMatchesRegularExpression('#/reset-password/reset/[A-Za-z0-9]+#', (string) $email->getHtmlBody());
         self::assertCount(1, $this->em->getRepository(ResetPasswordRequest::class)->findBy(['user' => $user]));
     }
