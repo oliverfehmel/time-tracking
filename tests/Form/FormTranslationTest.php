@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Tests\Form;
+
+use App\Entity\AbsenceQuota;
+use App\Entity\AbsenceRequest;
+use App\Entity\AbsenceType;
+use App\Entity\Holiday;
+use App\Entity\Settings;
+use App\Entity\TimeEntry;
+use App\Entity\User;
+use App\Entity\WorkLocationType;
+use App\Form\AbsenceQuotaType;
+use App\Form\AbsenceRequestType;
+use App\Form\AbsenceTypeType;
+use App\Form\ApiTokenCreateType;
+use App\Form\ChangePasswordFormType;
+use App\Form\HolidayType;
+use App\Form\ProfileType;
+use App\Form\ResetPasswordRequestFormType;
+use App\Form\SettingsType;
+use App\Form\TimeEntryType;
+use App\Form\UserCreateType;
+use App\Form\UserEditType;
+use App\Form\WorkLocationTypeType;
+use App\Tests\Support\DatabaseTestCase;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Finder\Finder;
+use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormView;
+use Symfony\Component\Translation\TranslatableMessage;
+use Symfony\Contracts\Translation\TranslatorInterface;
+use Symfony\Component\Translation\TranslatorBagInterface;
+
+/**
+ * Every label, help text, placeholder and choice of the forms is a translation key that exists in German and English
+ * (a missing key is shown to the user as the raw key).
+ */
+final class FormTranslationTest extends DatabaseTestCase
+{
+    /**
+     * @return iterable<string, array{class-string, \Closure(): ?object, array<string,mixed>}>
+     */
+    public static function formProvider(): iterable
+    {
+        yield 'absence quota'          => [AbsenceQuotaType::class, static fn() => new AbsenceQuota(), []];
+        yield 'absence request'        => [AbsenceRequestType::class, static fn() => new AbsenceRequest(), []];
+        yield 'absence type'           => [AbsenceTypeType::class, static fn() => new AbsenceType(), []];
+        yield 'api token'              => [ApiTokenCreateType::class, static fn() => null, []];
+        yield 'change password'        => [ChangePasswordFormType::class, static fn() => null, []];
+        yield 'holiday'                => [HolidayType::class, static fn() => new Holiday(), []];
+        yield 'profile'                => [ProfileType::class, static fn() => new User(), []];
+        yield 'reset password request' => [ResetPasswordRequestFormType::class, static fn() => null, []];
+        yield 'settings'               => [SettingsType::class, static fn() => new Settings(), []];
+        yield 'time entry'             => [TimeEntryType::class, static fn() => new TimeEntry(), ['day_start' => new DateTimeImmutable('2026-11-05')]];
+        yield 'user create'            => [UserCreateType::class, static fn() => new User(), []];
+        yield 'user edit'              => [UserEditType::class, static fn() => new User(), []];
+        yield 'work location type'     => [WorkLocationTypeType::class, static fn() => new WorkLocationType(), []];
+    }
+
+    public function testEveryFormTypeIsChecked(): void
+    {
+        $checked = array_map(static fn(array $case) => $case[0], iterator_to_array(self::formProvider()));
+        $all     = [];
+        foreach (new Finder()->files()->in(dirname(__DIR__, 2) . '/src/Form')->name('*Type.php') as $file) {
+            $all[] = 'App\\Form\\' . $file->getBasename('.php');
+        }
+
+        // PersonalTimeZoneType is a field type, checked as part of the user and profile forms
+        self::assertEqualsCanonicalizing(array_values(array_diff($all, ['App\\Form\\PersonalTimeZoneType'])), array_values($checked));
+    }
+
+    /**
+     * @param class-string $type
+     * @param \Closure(): ?object $data
+     * @param array<string,mixed> $options
+     */
+    #[DataProvider('formProvider')]
+    public function testAllTextsAreTranslated(string $type, \Closure $data, array $options): void
+    {
+        // half-day fields are only added when the feature is on
+        $this->factory->settings(['halfDaysEnabled' => true]);
+        $this->factory->absenceType();
+        $view = $this->service(FormFactoryInterface::class)->create($type, $data(), $options + ['csrf_protection' => false])->createView();
+
+        $keys = [];
+        $this->collect($view, $keys);
+        self::assertNotSame([], $keys);
+
+        /** @var TranslatorBagInterface&TranslatorInterface $translator */
+        $translator = $this->service(TranslatorInterface::class);
+        $missing    = [];
+        foreach (['de', 'en'] as $locale) {
+            $catalogue = $translator->getCatalogue($locale);
+            foreach ($keys as [$key, $domain, $where]) {
+                if (!$catalogue->defines($key, $domain)) {
+                    $missing[] = sprintf('%s: %s (%s, %s)', $where, $key, $domain, $locale);
+                }
+            }
+        }
+
+        self::assertSame([], $missing);
+    }
+
+    /**
+     * @param list<array{string, string, string}> $keys
+     */
+    private function collect(FormView $view, array &$keys): void
+    {
+        $vars   = $view->vars;
+        $domain = $vars['translation_domain'] ?? null;
+        $where  = $vars['full_name'] ?? '?';
+
+        if ($domain !== false) {
+            $domain ??= 'messages';
+            foreach (['label', 'help'] as $var) {
+                $this->add($keys, $vars[$var] ?? null, $domain, $where . ' ' . $var);
+            }
+            foreach (['placeholder', 'title'] as $attr) {
+                $this->add($keys, $vars['attr'][$attr] ?? null, $domain, $where . ' attr.' . $attr);
+            }
+            $this->add($keys, $vars['placeholder'] ?? null, $domain, $where . ' placeholder');
+
+            if (($vars['choice_translation_domain'] ?? false) !== false && isset($vars['choices'])) {
+                foreach ($vars['choices'] as $choice) {
+                    $this->add($keys, $choice->label, $vars['choice_translation_domain'], $where . ' choice');
+                }
+            }
+        }
+
+        foreach ($view->children as $child) {
+            $this->collect($child, $keys);
+        }
+    }
+
+    /**
+     * @param list<array{string, string, string}> $keys
+     */
+    private function add(array &$keys, mixed $text, string $domain, string $where): void
+    {
+        if ($text instanceof TranslatableMessage) {
+            $keys[] = [$text->getMessage(), $text->getDomain() ?? 'messages', $where];
+        } elseif (is_string($text) && $text !== '') {
+            $keys[] = [$text, $domain, $where];
+        }
+    }
+}
