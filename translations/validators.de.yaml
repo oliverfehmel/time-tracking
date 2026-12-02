@@ -18,3 +18,4 @@ work_location_type.name_taken: Es gibt bereits einen Arbeitsort-Typ mit diesem N
 work_location_type.key_taken: Es gibt bereits einen Arbeitsort-Typ mit diesem Schlüssel.
 holiday.duplicate: An diesem Datum gibt es bereits einen Feiertag mit diesem Namen.
 user.daily_work_minutes.range: Die tägliche Arbeitszeit muss zwischen 0 und 24 Stunden liegen.
+user.password_too_long: Das Passwort ist zu lang.

@@ -82,6 +82,23 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'nameless@example.test']));
     }
 
+    public function testTooLongEmailIsAFieldError(): void
+    {
+        $email = str_repeat('a', 170) . '@example.test';
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => $email,
+            'user_create[name]'          => 'Long Mail',
+            'user_create[plainPassword]' => 'long enough password',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_email.is-invalid');
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => $email]));
+    }
+
     public function testEmailIsRequired(): void
     {
         $user = $this->factory->user(email: 'kept@example.test');

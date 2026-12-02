@@ -79,6 +79,27 @@ final class ProfileControllerTest extends FunctionalTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testTooLongEmailAndPasswordAreFieldErrors(): void
+    {
+        $user = $this->factory->user(email: 'mine@example.test');
+        $hash = $user->getPassword();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[email]'                 => str_repeat('a', 170) . '@example.test',
+            'profile[plainPassword][first]'  => str_repeat('€', 2000),
+            'profile[plainPassword][second]' => str_repeat('€', 2000),
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#profile_email.is-invalid');
+        self::assertSelectorExists('#profile_plainPassword_first.is-invalid');
+        $user = $this->reload($user);
+        self::assertSame('mine@example.test', $user->getEmail());
+        self::assertSame($hash, $user->getPassword());
+    }
+
     public function testInvalidEmailIsRejected(): void
     {
         $user = $this->factory->user(email: 'valid@example.test');

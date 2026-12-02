@@ -73,6 +73,23 @@ final class ResetPasswordControllerTest extends FunctionalTestCase
         self::assertResponseRedirects('/reset-password');
     }
 
+    public function testResetRejectsPasswordOverTheHasherLimit(): void
+    {
+        $user  = $this->factory->user(email: 'forgetful@example.test');
+        $hash  = $user->getPassword();
+        $token = $this->requestTokenFor('forgetful@example.test');
+
+        $this->client->request('GET', '/reset-password/reset/' . $token);
+        $crawler = $this->client->followRedirect();
+        $this->client->submit($crawler->filter('form')->form([
+            'change_password_form[plainPassword][first]'  => str_repeat('€', 2000),
+            'change_password_form[plainPassword][second]' => str_repeat('€', 2000),
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
     public function testResetRejectsMismatchingPasswords(): void
     {
         $user  = $this->factory->user(email: 'forgetful@example.test');

@@ -3,6 +3,7 @@
 namespace App\Form;
 
 use App\Entity\User;
+use App\Validator\HashablePassword;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
@@ -60,7 +61,8 @@ class UserEditType extends AbstractType
                 'attr' => ['autocomplete' => 'new-password'],
                 'help' => 'user.password_optional.hint',
                 'constraints' => [
-                    new Length(min: 8, max: 4096),
+                    new Length(min: 8),
+                    new HashablePassword(),
                 ],
             ]);
 

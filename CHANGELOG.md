@@ -17,6 +17,7 @@
 - **Password reset mail sender**: The password reset mail was sent from a fixed address (`time-tracking@time-tracking.de`) instead of the configured `MAIL_FROM`.
 - **Absence overview with an invalid month**: Opening the absence overview with an impossible month in the address (e.g. `?month=2030-13`) showed an error page, and month `00` showed December of the previous year; both now show the current month.
 - **Daily work time message**: A daily work time above 24 hours in the profile was rejected with a message in minutes ("between 0 and 1440"), shown twice; it now says once that the time must be between 0 and 24 hours (also in the user administration).
+- **Very long passwords**: A password of more than 4096 bytes — e.g. 2000 characters such as `€`, which take three bytes each — passed the length check but could not be hashed, so the profile, the user administration, the password reset and `POST`/`PATCH /api/v1/users` showed an error page or answered 500. It is now rejected with "The password is too long".
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
 
 ## [1.4.0] - 2026-12-01

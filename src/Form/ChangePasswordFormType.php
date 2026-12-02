@@ -2,6 +2,7 @@
 
 namespace App\Form;
 
+use App\Validator\HashablePassword;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\RepeatedType;
@@ -32,9 +33,9 @@ class ChangePasswordFormType extends AbstractType
                         ),
                         new Length(
                             min: 12,
-                            max: 4096,
                             minMessage: 'Your password should be at least {{ limit }} characters',
                         ),
+                        new HashablePassword(),
                         new PasswordStrength(
                             minScore: PasswordStrength::STRENGTH_MEDIUM
                         ),

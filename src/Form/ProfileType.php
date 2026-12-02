@@ -3,6 +3,7 @@
 namespace App\Form;
 
 use App\Entity\User;
+use App\Validator\HashablePassword;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
@@ -56,7 +57,8 @@ class ProfileType extends AbstractType
                 ],
                 'invalid_message' => 'user.password_mismatch',
                 'constraints' => [
-                    new Length(min: 8, max: 4096, minMessage: 'user.password_min_length'),
+                    new Length(min: 8, minMessage: 'user.password_min_length'),
+                    new HashablePassword(),
                 ],
             ]);
 

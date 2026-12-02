@@ -122,6 +122,16 @@ final class UserApiTest extends ApiTestCase
         self::assertSame('New', $body['data']['name']);
     }
 
+    public function testMultiBytePasswordOverTheHasherLimitIsRejected(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $body = $this->api('POST', '/api/v1/users', ['email' => 'mb@example.test', 'name' => 'MB', 'password' => str_repeat('€', 2000)]);
+
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'password');
+    }
+
     public function testPasswordOfSpacesIsRejected(): void
     {
         $this->actAs($this->factory->admin());
