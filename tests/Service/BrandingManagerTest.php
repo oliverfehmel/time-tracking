@@ -4,6 +4,7 @@ namespace App\Tests\Service;
 
 use App\Service\BrandingManager;
 use App\Service\DomainRuleViolation;
+use App\Service\SvgSanitizer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -26,7 +27,7 @@ final class BrandingManagerTest extends TestCase
     protected function setUp(): void
     {
         $this->projectDir = sys_get_temp_dir() . '/tt-branding-test-' . bin2hex(random_bytes(4));
-        $this->manager    = new BrandingManager($this->projectDir, new AsciiSlugger());
+        $this->manager    = new BrandingManager($this->projectDir, new AsciiSlugger(), new SvgSanitizer());
     }
 
     protected function tearDown(): void
@@ -70,7 +71,8 @@ final class BrandingManagerTest extends TestCase
             <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10" onload="alert(1)">
               <script>alert(2)</script>
               <foreignObject><iframe src="https://example.org"/></foreignObject>
-              <a xlink:href="javascript:alert(3)"><rect width="10" height="10" onclick="alert(4)" fill="#123456"/></a>
+              <rect width="10" height="10" onclick="alert(4)" fill="#123456"/>
+              <a xlink:href="javascript:alert(3)"><circle r="2" fill="#654321"/></a>
             </svg>
             SVG;
 
@@ -79,7 +81,9 @@ final class BrandingManagerTest extends TestCase
         self::assertMatchesRegularExpression('/^logo-brand-[0-9a-f]+\.svg$/', $result['logoFilename']);
         $stored = (string) file_get_contents($this->brandingDir() . '/' . $result['logoFilename']);
         self::assertStringContainsString('fill="#123456"', $stored);
-        foreach (['<script', 'foreignObject', '<iframe', 'onload', 'onclick', 'javascript:'] as $dangerous) {
+        // A link keeps its artwork and loses its target
+        self::assertStringContainsString('<a><circle r="2" fill="#654321"/></a>', $stored);
+        foreach (['<script', 'foreignObject', '<iframe', 'onload', 'onclick', 'javascript:', 'href'] as $dangerous) {
             self::assertStringNotContainsString($dangerous, $stored, $dangerous);
         }
         self::assertFileEquals($this->brandingDir() . '/' . $result['logoFilename'], $this->faviconDir() . '/favicon.svg');
@@ -93,6 +97,16 @@ final class BrandingManagerTest extends TestCase
 
         self::assertFileDoesNotExist($this->brandingDir() . '/' . $first['logoFilename']);
         self::assertFileExists($this->brandingDir() . '/' . $second['logoFilename']);
+    }
+
+    public function testRasterLogoRemovesTheSvgFaviconOfAnEarlierSvgLogo(): void
+    {
+        $svg = $this->manager->handleLogoUpload($this->upload('brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'));
+        self::assertFileExists($this->faviconDir() . '/favicon.svg');
+
+        $this->manager->handleLogoUpload($this->raster('logo', 'png', 64, 64), $svg['logoFilename']);
+
+        self::assertFileDoesNotExist($this->faviconDir() . '/favicon.svg');
     }
 
     public function testMissingOldLogoIsIgnored(): void

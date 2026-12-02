@@ -12,11 +12,13 @@ class BrandingManager
     public function __construct(
         private readonly string $projectDir,
         private readonly SluggerInterface $slugger,
+        private readonly SvgSanitizer $svgSanitizer,
     ) {
     }
 
     /**
-     * @throws DomainRuleViolation when the file cannot be read as an image (the form only checks its type)
+     * @throws DomainRuleViolation when the file cannot be read as an image (the form only checks its type), or an SVG
+     *                             cannot be stored safely and completely (see {@see LogoViolation})
      */
     public function handleLogoUpload(UploadedFile $file, ?string $oldFilename = null): array
     {
@@ -67,7 +69,7 @@ class BrandingManager
 
         if (!$sourceImage) {
             $filesystem->remove($sourcePath);
-            throw self::unreadableLogo();
+            throw LogoViolation::unreadable();
         }
 
         $sizes = [
@@ -89,6 +91,8 @@ class BrandingManager
 
         $this->writeManifest($faviconDir);
         $this->deleteOldLogo($brandingDir, $oldFilename);
+        // An SVG favicon from an earlier SVG logo would otherwise stay the preferred icon
+        $filesystem->remove($faviconDir . '/favicon.svg');
 
         return [
             'logoFilename' => $filename,
@@ -105,11 +109,6 @@ class BrandingManager
             'image/webp' => @imagecreatefromwebp($path),
             default => null,
         };
-    }
-
-    private static function unreadableLogo(): DomainRuleViolation
-    {
-        return new DomainRuleViolation('logo_unreadable', 'settings.logo.unreadable', propertyPath: 'logoFile');
     }
 
     private function resizeToPng(mixed $sourceImage, string $targetPath, int $targetWidth, int $targetHeight): void
@@ -180,47 +179,10 @@ class BrandingManager
     {
         $content = file_get_contents($file->getPathname());
         if ($content === false) {
-            throw self::unreadableLogo();
+            throw LogoViolation::unreadable();
         }
 
-        $previousUseErrors = libxml_use_internal_errors(true);
-        $dom = new \DOMDocument();
-        $loaded = $dom->loadXML($content, LIBXML_NONET);
-        libxml_clear_errors();
-        libxml_use_internal_errors($previousUseErrors);
-
-        if (!$loaded || $dom->documentElement?->tagName !== 'svg') {
-            throw self::unreadableLogo();
-        }
-
-        foreach (['script', 'foreignObject', 'iframe', 'object', 'embed'] as $tagName) {
-            $nodes = $dom->getElementsByTagName($tagName);
-            for ($i = $nodes->length - 1; $i >= 0; $i--) {
-                $node = $nodes->item($i);
-                $node?->parentNode?->removeChild($node);
-            }
-        }
-
-        foreach ($dom->getElementsByTagName('*') as $element) {
-            if (!$element instanceof \DOMElement) {
-                continue;
-            }
-
-            for ($i = $element->attributes->length - 1; $i >= 0; $i--) {
-                $attribute = $element->attributes->item($i);
-                if (!$attribute instanceof \DOMAttr) {
-                    continue;
-                }
-
-                $name = strtolower($attribute->name);
-                $value = strtolower(trim($attribute->value));
-                if (str_starts_with($name, 'on') || str_starts_with($value, 'javascript:')) {
-                    $element->removeAttributeNode($attribute);
-                }
-            }
-        }
-
-        if (file_put_contents($targetPath, $dom->saveXML()) === false) {
+        if (file_put_contents($targetPath, $this->svgSanitizer->sanitize($content)) === false) {
             // A server problem (permissions, disk), not the uploaded file's fault
             throw new \RuntimeException(sprintf('Could not write the logo to %s.', $targetPath));
         }

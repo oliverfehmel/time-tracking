@@ -6,6 +6,7 @@ use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
+use App\Service\SvgSanitizer;
 use App\Tests\Support\FunctionalTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -112,12 +113,18 @@ final class SettingsControllerTest extends FunctionalTestCase
     /**
      * Files that pass the type check (the content starts like an SVG or a PNG) but cannot be processed.
      *
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, string, string}>
      */
     public static function brokenLogos(): iterable
     {
-        yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'];
-        yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60)];
+        $unreadable  = 'konnte nicht als Bild gelesen werden';
+        $unsupported = 'lässt sich nicht sicher übernehmen';
+
+        yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>', $unreadable];
+        yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60), $unreadable];
+        yield 'SVG with an embedded font'    => ['font.svg', '<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><rect width="1" height="1"/></svg>', $unsupported];
+        yield 'SVG with nothing to draw'     => ['empty.svg', '<svg xmlns="http://www.w3.org/2000/svg"><defs><rect width="1" height="1"/></defs></svg>', $unsupported];
+        yield 'SVG with a linked image'      => ['linked.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/logo.png"/><rect width="1" height="1"/></svg>', $unsupported];
     }
 
     private static function png(int $width, int $height): string
@@ -130,7 +137,7 @@ final class SettingsControllerTest extends FunctionalTestCase
     }
 
     #[DataProvider('brokenLogos')]
-    public function testBrokenLogoIsAFieldErrorAndNothingIsStored(string $name, string $content): void
+    public function testBrokenLogoIsAFieldErrorAndNothingIsStored(string $name, string $content, string $message): void
     {
         $this->useTemporaryBrandingDirectory();
         $this->loginAs($this->factory->admin());
@@ -142,8 +149,34 @@ final class SettingsControllerTest extends FunctionalTestCase
 
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#settings_logoFile.is-invalid');
+        self::assertAnySelectorTextContains('.invalid-feedback', $message);
         self::assertNull($this->storedSettings()->getLogoFilename());
         self::assertSame([], glob($this->projectDir . '/public/uploads/branding/*') ?: []);
+    }
+
+    /**
+     * An SVG favicon may be left over from an earlier SVG logo; it is only linked while the logo is an SVG.
+     *
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function svgFavicons(): iterable
+    {
+        yield 'SVG logo' => ['logo-acme-1a2b.svg', 1];
+        yield 'PNG logo' => ['logo-acme-1a2b.png', 0];
+        yield 'no logo'  => [null, 0];
+    }
+
+    #[DataProvider('svgFavicons')]
+    public function testSvgFaviconIsOnlyLinkedForAnSvgLogo(?string $logoFilename, int $links): void
+    {
+        $this->factory->settings()->setLogoFilename($logoFilename);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $this->client->request('GET', '/login');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorCount($links, 'link[rel="icon"][type="image/svg+xml"]');
+        self::assertSelectorExists('link[rel="icon"][type="image/png"]');
     }
 
     /**
@@ -165,7 +198,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         $this->projectDir = sys_get_temp_dir() . '/tt-branding-' . bin2hex(random_bytes(4));
         $this->client->disableReboot();
         $container = static::getContainer();
-        $container->set(BrandingManager::class, new BrandingManager($this->projectDir, $container->get(SluggerInterface::class)));
+        $container->set(BrandingManager::class, new BrandingManager($this->projectDir, $container->get(SluggerInterface::class), new SvgSanitizer()));
     }
 
     private function file(string $name, string $content): string
