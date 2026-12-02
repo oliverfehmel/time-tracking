@@ -27,7 +27,7 @@
         </tr>
         <tr>
             <td style="padding: 6px 0;"><strong>{{ 'general.status'|trans }}</strong></td>
-            <td style="padding: 6px 0;">{{ absence.status }}</td>
+            <td style="padding: 6px 0;">{{ ('general.' ~ absence.status)|trans }}</td>
         </tr>
     </table>
 
