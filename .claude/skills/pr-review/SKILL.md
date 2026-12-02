@@ -13,8 +13,8 @@ The point of this skill is **objectivity**: the review is done by the `reviewer`
 From `$ARGUMENTS`:
 
 - A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the head SHA — the review covers exactly that commit.
-- A branch name → diff `main...<branch>`.
-- Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop.
+- A branch name → diff `main...<branch>`. Note `git rev-parse <branch>` as the reviewed head SHA.
+- Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop. Uncommitted changes have no SHA: commit them first if a re-review will follow, otherwise say in the report that the review covers an uncommitted state.
 
 ## 2. Spawn the reviewer
 
@@ -41,7 +41,9 @@ Give the user the confirmed findings ranked by severity (file links as `[File.ph
 
 *Ready to merge* additionally requires green CI on that head SHA (`gh pr checks <n>`). A PR without a CI run — e.g. one whose base is not `main` — is never *ready to merge*.
 
-## 5. Optional follow-ups (only on the user's request)
+## 5. Follow-ups
+
+Posting and fixing happen only on the user's request. **Once fixes are made, the re-review is mandatory.**
 
 - **Post to GitHub**: `gh pr review <n> --comment --body-file <file>` (or `--request-changes` / `--approve` only if the user says so). Never approve your own PR.
-- **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. This is **mandatory**, not optional: until the fix commits are reviewed, the PR is not reviewed. Scope the re-review to the new commits (`git diff <reviewed-sha>..<new-head>` or `git show <sha>`), and resolve the GitHub review threads only after it found nothing new (or its findings are fixed and reviewed again).
+- **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. Until the fix commits are reviewed, the PR is not reviewed. Give the reviewer the fix commits individually: list them with `git log --no-merges <reviewed-sha>..<new-head>` and pass one `git show <sha>` per commit (a plain `git diff <reviewed-sha>..<new-head>` would also pull in everything a merge from `main` brought along). After a rebase the reviewed SHA is no longer in the history: use `git range-diff` or review the whole PR again. Resolve the GitHub review threads only after the re-review found nothing new (or its findings are fixed and reviewed again).
