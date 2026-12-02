@@ -5,6 +5,7 @@ namespace App\Tests\Service;
 use App\Entity\AbsenceRequest;
 use App\Service\DashboardDataBuilder;
 use App\Tests\Support\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Week and month figures, the running timer and the absence summary of the dashboard, against the database.
@@ -151,19 +152,29 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertNull($data['nextAbsence']);
     }
 
-    public function testPendingHalfDayWinsOverAnApprovedOneOnTheSameDay(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function halfDayCards(): iterable
     {
-        $user = $this->factory->user();
+        // "Now" is 2030-06-12
+        yield 'yesterday: last'   => ['2030-06-11', 'lastAbsence'];
+        yield 'today: current'    => ['2030-06-12', 'currentAbsence'];
+        yield 'tomorrow: next'    => ['2030-06-13', 'nextAbsence'];
+    }
+
+    #[DataProvider('halfDayCards')]
+    public function testPendingHalfDayWinsOverAnApprovedOneOnTheSameDay(string $day, string $card): void
+    {
         $type = $this->factory->absenceType();
         // Both orders of creation, so the result does not depend on the order the database returns
-        foreach ([[AbsenceRequest::STATUS_APPROVED, AbsenceRequest::STATUS_PENDING], [AbsenceRequest::STATUS_PENDING, AbsenceRequest::STATUS_APPROVED]] as $i => $statuses) {
-            $day = $i === 0 ? '2030-06-12' : '2030-06-13';
-            self::mockTime($day . ' 15:00:00');
+        foreach ([[AbsenceRequest::STATUS_APPROVED, AbsenceRequest::STATUS_PENDING], [AbsenceRequest::STATUS_PENDING, AbsenceRequest::STATUS_APPROVED]] as $statuses) {
+            $user = $this->factory->user();
             foreach ($statuses as $status) {
                 $this->factory->absenceRequest($user, $type, $day, status: $status, halfDay: true);
             }
 
-            self::assertSame(AbsenceRequest::STATUS_PENDING, $this->builder()->build($user)['currentAbsence']?->getStatus(), $day);
+            self::assertSame(AbsenceRequest::STATUS_PENDING, $this->builder()->build($user)[$card]?->getStatus(), implode(', ', $statuses));
         }
     }
 

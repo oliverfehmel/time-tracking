@@ -170,6 +170,23 @@ final class DashboardDataBuilder
         return array_values($summaries);
     }
 
+    /**
+     * Picks the request a dashboard card shows. $order > 0: the candidate fits better (later end, earlier start);
+     * 0: equally good — this happens with two half days on the same day, and then a pending request wins, so a
+     * partly approved day does not look approved.
+     */
+    private static function prefer(?AbsenceRequest $chosen, AbsenceRequest $candidate, int $order): AbsenceRequest
+    {
+        if ($chosen === null || $order > 0) {
+            return $candidate;
+        }
+
+        $candidatePending = $candidate->getStatus() === AbsenceRequest::STATUS_PENDING;
+        $chosenPending    = $chosen->getStatus() === AbsenceRequest::STATUS_PENDING;
+
+        return $order === 0 && $candidatePending && !$chosenPending ? $candidate : $chosen;
+    }
+
     private function buildAbsenceNavigation(User $user, DateTimeImmutable $today): array
     {
         $requests = $this->absenceRequestRepo->findForUserOverlappingRangeAllTypes(
@@ -185,17 +202,11 @@ final class DashboardDataBuilder
 
         foreach ($requests as $r) {
             if ($r->getEndDate() < $today) {
-                if ($last === null || $r->getEndDate() > $last->getEndDate()) {
-                    $last = $r;
-                }
+                $last = self::prefer($last, $r, $last === null ? 1 : $r->getEndDate() <=> $last->getEndDate());
             } elseif ($r->getStartDate() > $today) {
-                if ($next === null || $r->getStartDate() < $next->getStartDate()) {
-                    $next = $r;
-                }
-            } elseif ($current === null || ($r->getStatus() === AbsenceRequest::STATUS_PENDING && $current->getStatus() !== AbsenceRequest::STATUS_PENDING)) {
-                // Several requests can cover today (two half days); a pending one wins, so nothing looks approved
-                // that is not
-                $current = $r;
+                $next = self::prefer($next, $r, $next === null ? 1 : $next->getStartDate() <=> $r->getStartDate());
+            } else {
+                $current = self::prefer($current, $r, $current === null ? 1 : 0);
             }
         }
 

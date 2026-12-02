@@ -20,7 +20,7 @@
 - **Very long passwords**: A password of more than 4096 bytes — e.g. 2000 characters such as `€`, which take three bytes each — passed the length check but could not be hashed, so the profile, the user administration, the password reset and `POST`/`PATCH /api/v1/users` showed an error page or answered 500. It is now rejected with "The password is too long".
 - **Broken logo upload**: A logo that looked like an image but could not be read (e.g. an SVG that is not well-formed or a truncated PNG) showed an error page; the settings page now shows a message at the logo field and keeps everything unchanged.
 - **Status "pending" in German**: The mail to admins about a new absence request showed the internal value "pending", and the app showed "Pending" in German too (absence list, approvals, dashboard); all now say "Ausstehend".
-- **Absence starting today on the dashboard**: An absence that starts today was shown as the next absence instead of the current one. A current absence that is not approved yet is now marked as pending.
+- **Absence starting today on the dashboard**: An absence that starts today was shown as the next absence instead of the current one. The current absence is now marked as pending or approved like the others, and when two half days fall on the same day and one of them is still pending, the dashboard shows the pending one.
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
 
 ## [1.4.0] - 2026-12-01
