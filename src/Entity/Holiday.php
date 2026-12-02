@@ -7,10 +7,12 @@ use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 
 #[ORM\Entity(repositoryClass: HolidayRepository::class)]
 #[ORM\Table(name: 'holiday')]
 #[ORM\UniqueConstraint(name: 'uniq_holiday_date_name', columns: ['date', 'name'])]
+#[UniqueEntity(fields: ['date', 'name'], message: 'holiday.duplicate', errorPath: 'name')]
 class Holiday
 {
     #[ORM\Id]

@@ -4,9 +4,12 @@ namespace App\Entity;
 
 use App\Repository\AbsenceTypeRepository;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 
 #[ORM\Entity(repositoryClass: AbsenceTypeRepository::class)]
 #[ORM\Table(name: 'absence_type')]
+#[UniqueEntity(fields: ['name'], message: 'absence.type.name_taken')]
+#[UniqueEntity(fields: ['keyName'], message: 'absence.type.key_taken')]
 class AbsenceType
 {
     #[ORM\Id]

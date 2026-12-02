@@ -46,7 +46,7 @@
                                     <div class="d-inline-flex gap-2 justify-content-end">
                                         <a class="btn btn-sm btn-outline-secondary" href="{{ path('_home', {'_switch_user': u.email}) }}" data-turbo-prefetch="false">
                                             <i class="fa-solid fa-user"></i>
-                                            Impersonate
+                                            {{ 'user.impersonate'|trans }}
                                         </a>
 
                                         <a class="btn btn-sm btn-outline-secondary" href="{{ path('_admin_users_edit', {id: u.id}) }}">
@@ -54,14 +54,16 @@
                                             {{ 'general.edit'|trans }}
                                         </a>
 
-                                        <form method="post" action="{{ path('_admin_users_delete', {id: u.id}) }}"
-                                              class="m-0 d-inline" onsubmit="return confirm('{{ 'user.confirm_delete'|trans|e('js') }}');">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('delete_user_' ~ u.id) }}">
-                                            <button class="btn btn-sm btn-outline-danger" type="submit">
-                                                <i class="fa-regular fa-trash-can me-1"></i>
-                                                {{ 'general.delete'|trans }}
-                                            </button>
-                                        </form>
+                                        {% if u.id != app.user.id %}
+                                            <form method="post" action="{{ path('_admin_users_delete', {id: u.id}) }}"
+                                                  class="m-0 d-inline" data-turbo-confirm="{{ 'user.confirm_delete'|trans }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('delete_user_' ~ u.id) }}">
+                                                <button class="btn btn-sm btn-outline-danger" type="submit">
+                                                    <i class="fa-regular fa-trash-can me-1"></i>
+                                                    {{ 'general.delete'|trans }}
+                                                </button>
+                                            </form>
+                                        {% endif %}
                                     </div>
                                 </td>
                             </tr>

@@ -4,9 +4,12 @@ namespace App\Entity;
 
 use App\Repository\WorkLocationTypeRepository;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 
 #[ORM\Entity(repositoryClass: WorkLocationTypeRepository::class)]
 #[ORM\Table(name: 'work_location_type')]
+#[UniqueEntity(fields: ['name'], message: 'work_location_type.name_taken')]
+#[UniqueEntity(fields: ['keyName'], message: 'work_location_type.key_taken')]
 class WorkLocationType
 {
     #[ORM\Id]

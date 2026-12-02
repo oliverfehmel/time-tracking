@@ -55,7 +55,8 @@ final class SettingsController extends AbstractController
 
         return $this->render('admin/settings/edit.html.twig', [
             'settings' => $settings,
-            'form' => $form->createView(),
+            // Passing the form (not its view) answers 422 on validation errors, which Turbo needs to show them
+            'form' => $form,
         ]);
     }
 }

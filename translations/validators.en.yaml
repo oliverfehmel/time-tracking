@@ -9,3 +9,11 @@ absence.quota.whole_day_steps: Please enter whole days only.
 api.stopped_before_started: The end must be after the start.
 api.half_days_disabled: Half days are disabled.
 api.entry_too_long: An entry can last at most 24 hours.
+user.email_taken: This email address is already in use.
+user.cannot_demote_self: You cannot remove your own admin rights.
+absence.type.name_taken: An absence type with this name already exists.
+absence.type.key_taken: An absence type with this key already exists.
+absence.quota.duplicate: This user already has a quota for this type and year.
+work_location_type.name_taken: A work location type with this name already exists.
+work_location_type.key_taken: A work location type with this key already exists.
+holiday.duplicate: A holiday with this name already exists on this date.

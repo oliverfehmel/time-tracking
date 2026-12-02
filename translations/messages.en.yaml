@@ -99,7 +99,6 @@ general:
   rejected: Rejected
   cancelled: Cancelled
   current: Running
-  impersonate: Impersonate
 
 navbar:
   dashboard: Dashboard
@@ -348,6 +347,9 @@ user:
   edit: Edit user
   none: No users available.
   confirm_delete: Really delete this user?
+  impersonate: Impersonate
+  cannot_delete_self: You cannot delete your own account.
+  delete_has_data: "This user cannot be deleted: time entries, absences, quotas or work locations still belong to them, or they decided absence requests of others as admin."
   name: Name
   email: Email address
   daily_work_minutes:
