@@ -107,7 +107,7 @@ final class SvgSanitizer
 
         $subset   = $doctype[1][0] ?? '';
         $entities = [];
-        $rest     = (string) preg_replace_callback(
+        $rest     = preg_replace_callback(
             '/<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/',
             static function (array $m) use (&$entities): string {
                 $entities[$m[1]] = $m[3];
@@ -116,8 +116,9 @@ final class SvgSanitizer
             },
             $subset,
         );
-        // Only entity declarations and comments are accepted in the internal subset
-        if (trim((string) preg_replace('/<!--.*?-->/s', '', $rest)) !== '') {
+        // Only entity declarations and comments are accepted in the internal subset (a failing regex counts as "more")
+        $withoutComments = $rest === null ? null : preg_replace('/<!--.*?-->/s', '', $rest);
+        if ($withoutComments === null || trim($withoutComments) !== '') {
             throw self::notAnSvg();
         }
 

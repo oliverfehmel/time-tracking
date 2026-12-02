@@ -76,6 +76,25 @@ final class SanitizeLogoCommandTest extends DatabaseTestCase
         self::assertStringContainsString('Permission denied', $output->fetch());
     }
 
+    public function testRemovedLogoDoesNotClearANewerLogoSavedMeanwhile(): void
+    {
+        $settings = $this->factory->settings();
+        $settings->setLogoFilename('logo-old.svg');
+        $this->factory->save($settings);
+        // While the command runs, an upload saves a new logo
+        $manager = $this->createStub(BrandingManager::class);
+        $manager->method('resanitizeLogo')->willReturnCallback(function (): string {
+            $this->em->getConnection()->executeStatement("UPDATE settings SET logo_filename = 'logo-new.svg'");
+
+            return BrandingManager::LOGO_REMOVED;
+        });
+        $command = new SanitizeLogoCommand(static::getContainer()->get(SettingsRepository::class), $manager, $this->em);
+
+        $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput()));
+
+        self::assertSame('logo-new.svg', $this->em->getConnection()->fetchOne('SELECT logo_filename FROM settings'));
+    }
+
     public function testUnreadableLogoIsRemovedFromTheSettingsWithoutFailing(): void
     {
         $settings = $this->factory->settings();

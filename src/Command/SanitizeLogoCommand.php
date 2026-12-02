@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Entity\Settings;
 use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -44,8 +45,11 @@ final class SanitizeLogoCommand
                 $io->success('The SVG logo and its favicon were cleaned again.');
                 break;
             case BrandingManager::LOGO_REMOVED:
-                $settings->setLogoFilename(null);
-                $this->em->flush();
+                // Only if the settings still name that logo: an upload may have saved a new one meanwhile
+                $this->em->createQuery('UPDATE ' . Settings::class . ' s SET s.logoFilename = NULL WHERE s.id = :id AND s.logoFilename = :logo')
+                    ->setParameter('id', $settings->getId())
+                    ->setParameter('logo', $settings->getLogoFilename())
+                    ->execute();
                 $io->warning('The SVG logo could not be read under the current rules and was removed. Upload the logo again in the settings.');
                 break;
             default:

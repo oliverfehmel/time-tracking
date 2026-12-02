@@ -135,15 +135,34 @@ final class BrandingManagerTest extends TestCase
 
     public function testResanitizeDeletesOrphanedSvgUploads(): void
     {
-        new Filesystem()->dumpFile($this->brandingDir() . '/logo-current.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>');
-        new Filesystem()->dumpFile($this->brandingDir() . '/logo-orphan.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
-        new Filesystem()->dumpFile($this->brandingDir() . '/logo-raster.png', 'png');
+        $fs = new Filesystem();
+        $fs->dumpFile($this->brandingDir() . '/logo-current.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>');
+        $fs->dumpFile($this->brandingDir() . '/logo-orphan.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+        $fs->dumpFile($this->brandingDir() . '/logo-uploading.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        $fs->dumpFile($this->brandingDir() . '/logo-raster.png', 'png');
+        $fs->touch($this->brandingDir() . '/logo-orphan.svg', time() - 3600);
 
         $this->manager->resanitizeLogo('logo-current.svg');
 
         self::assertFileExists($this->brandingDir() . '/logo-current.svg');
         self::assertFileDoesNotExist($this->brandingDir() . '/logo-orphan.svg');
+        self::assertFileExists($this->brandingDir() . '/logo-uploading.svg', 'a just written file may belong to an upload in progress');
         self::assertFileExists($this->brandingDir() . '/logo-raster.png', 'only SVGs can carry script');
+    }
+
+    public function testResanitizeDoesNotRewriteAlreadyCleanFiles(): void
+    {
+        $result = $this->manager->handleLogoUpload($this->upload('brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'));
+        $logo   = $this->brandingDir() . '/' . $result['logoFilename'];
+        $fs     = new Filesystem();
+        $fs->touch([$logo, $this->faviconDir() . '/favicon.svg'], time() - 3600);
+        clearstatcache();
+        $before = [filemtime($logo), filemtime($this->faviconDir() . '/favicon.svg')];
+
+        self::assertSame(BrandingManager::LOGO_CLEANED, $this->manager->resanitizeLogo($result['logoFilename']));
+
+        clearstatcache();
+        self::assertSame($before, [filemtime($logo), filemtime($this->faviconDir() . '/favicon.svg')]);
     }
 
     public function testResanitizeRemovesAnSvgLogoItCannotClean(): void
