@@ -179,6 +179,16 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         }
     }
 
+    public function testPendingRequestThatEndsLaterIsTheLastAbsence(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType();
+        $this->factory->absenceRequest($user, $type, '2030-06-03', status: AbsenceRequest::STATUS_APPROVED);
+        $later = $this->factory->absenceRequest($user, $type, '2030-06-05');
+
+        self::assertSame($later->getId(), $this->builder()->build($user)['lastAbsence']?->getId());
+    }
+
     public function testNoAbsences(): void
     {
         $data = $this->builder()->build($this->factory->user());

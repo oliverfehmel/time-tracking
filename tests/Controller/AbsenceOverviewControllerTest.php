@@ -23,6 +23,19 @@ final class AbsenceOverviewControllerTest extends FunctionalTestCase
         self::assertStringContainsString('2030-06-05', (string) $bars->outerHtml());
     }
 
+    public function testTooltipShowsTheTranslatedStatus(): void
+    {
+        $type = $this->factory->absenceType();
+        $this->factory->absenceRequest($this->factory->user(), $type, '2030-06-03');
+        $this->loginAs($this->factory->user());
+
+        $crawler = $this->client->request('GET', '/absences/overview?month=2030-06');
+
+        $tooltip = (string) $crawler->filter('.absence-bar')->attr('data-absence-tooltip');
+        self::assertStringContainsString('Ausstehend', $tooltip);
+        self::assertStringNotContainsString('pending', $tooltip);
+    }
+
     public function testInvalidMonthFallsBackToTheCurrentMonth(): void
     {
         self::mockTime('2030-06-15 12:00:00');
