@@ -23,6 +23,9 @@ $PHP bin/console cache:warmup --env=prod
 echo "==> Migrations"
 $PHP bin/console doctrine:migrations:migrate --no-interaction --env=prod
 
+echo "==> Clean the SVG logo with the current rules"
+$PHP bin/console app:branding:sanitize-logo --env=prod
+
 echo "==> Compile asset map"
 $PHP bin/console asset-map:compile --env=prod
 

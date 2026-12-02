@@ -2,11 +2,11 @@
 
 namespace App\Tests\Command;
 
+use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
 use App\Service\SvgSanitizer;
 use App\Tests\Support\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\String\Slugger\SluggerInterface;
@@ -57,13 +57,19 @@ final class SanitizeLogoCommandTest extends DatabaseTestCase
         $this->sanitizeLogo()->assertCommandIsSuccessful();
     }
 
-    public function testUnreadableLogoFails(): void
+    public function testUnreadableLogoIsRemovedFromTheSettingsWithoutFailing(): void
     {
         $settings = $this->factory->settings();
         $settings->setLogoFilename('logo-missing.svg');
         $this->factory->save($settings);
 
-        self::assertSame(Command::FAILURE, $this->sanitizeLogo()->getStatusCode());
+        // Never fails: it runs in deploy.sh and the Docker entrypoint
+        $tester = $this->sanitizeLogo();
+
+        $tester->assertCommandIsSuccessful();
+        self::assertStringContainsString('removed', $tester->getDisplay());
+        $this->em->clear();
+        self::assertNull(static::getContainer()->get(SettingsRepository::class)->getOrCreate()->getLogoFilename());
     }
 
     private function sanitizeLogo(): CommandTester

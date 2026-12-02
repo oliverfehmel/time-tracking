@@ -115,7 +115,7 @@ final class BrandingManagerTest extends TestCase
         new Filesystem()->dumpFile($this->brandingDir() . '/logo-old.svg', $old);
         new Filesystem()->dumpFile($this->faviconDir() . '/favicon.svg', $old);
 
-        self::assertTrue($this->manager->resanitizeLogo('logo-old.svg'));
+        self::assertSame(BrandingManager::LOGO_CLEANED, $this->manager->resanitizeLogo('logo-old.svg'));
 
         foreach ([$this->brandingDir() . '/logo-old.svg', $this->faviconDir() . '/favicon.svg'] as $file) {
             $content = (string) file_get_contents($file);
@@ -128,9 +128,22 @@ final class BrandingManagerTest extends TestCase
     {
         new Filesystem()->dumpFile($this->faviconDir() . '/favicon.svg', '<svg/>');
 
-        self::assertFalse($this->manager->resanitizeLogo('logo-x.png'));
-        self::assertFalse($this->manager->resanitizeLogo(null));
+        self::assertSame(BrandingManager::LOGO_NOT_SVG, $this->manager->resanitizeLogo('logo-x.png'));
+        self::assertSame(BrandingManager::LOGO_NOT_SVG, $this->manager->resanitizeLogo(null));
         self::assertFileDoesNotExist($this->faviconDir() . '/favicon.svg');
+    }
+
+    public function testResanitizeRemovesAnSvgLogoItCannotClean(): void
+    {
+        // Stored by an older version with a DOCTYPE the current rules reject
+        $old = '<!DOCTYPE svg [<!ATTLIST svg onload CDATA "alert(1)">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
+        new Filesystem()->dumpFile($this->brandingDir() . '/logo-old.svg', $old);
+        new Filesystem()->dumpFile($this->faviconDir() . '/favicon.svg', $old);
+
+        self::assertSame(BrandingManager::LOGO_REMOVED, $this->manager->resanitizeLogo('logo-old.svg'));
+        self::assertFileDoesNotExist($this->brandingDir() . '/logo-old.svg');
+        self::assertFileDoesNotExist($this->faviconDir() . '/favicon.svg');
+        self::assertSame(BrandingManager::LOGO_REMOVED, $this->manager->resanitizeLogo('logo-missing.svg'));
     }
 
     public function testMissingOldLogoIsIgnored(): void

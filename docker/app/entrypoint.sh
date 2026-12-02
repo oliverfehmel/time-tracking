@@ -38,6 +38,7 @@ if [ "${1:-}" = "apache2-foreground" ] || [ "${1:-}" = "php" ]; then
 
     if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
         as_www_data "php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration"
+        as_www_data "php bin/console app:branding:sanitize-logo"
     fi
 
     as_www_data "php bin/console cache:warmup"

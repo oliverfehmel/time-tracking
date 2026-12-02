@@ -64,6 +64,11 @@ final class SvgSanitizer
         if (!$loaded || !$root instanceof DOMElement || $root->namespaceURI !== self::SVG_NAMESPACE || strtolower($root->localName) !== 'svg') {
             throw self::notAnSvg();
         }
+        // The DOCTYPE was removed before parsing; one that is still there was hidden from that step (e.g. behind a
+        // "<!DOCTYPE" inside a comment) and would reach libxml unchecked
+        if ($dom->doctype !== null) {
+            throw self::notAnSvg();
+        }
 
         // DOCTYPE, comments and processing instructions (e.g. xml-stylesheet) next to the root
         foreach (iterator_to_array($dom->childNodes) as $node) {
@@ -73,8 +78,19 @@ final class SvgSanitizer
         }
 
         $this->clean($root);
+        $clean = (string) $dom->saveXML($root);
 
-        return (string) $dom->saveXML($root);
+        // Never store a file that is no longer well-formed (it would show as a broken image)
+        $check = new DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $valid = $check->loadXML($clean, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (!$valid) {
+            throw self::notAnSvg();
+        }
+
+        return $clean;
     }
 
     /**
@@ -189,27 +205,29 @@ final class SvgSanitizer
      */
     private static function isSafeValue(string $value): bool
     {
-        $normalized = strtolower((string) preg_replace('/[\x00-\x20\x7f]+/', '', $value));
+        $normalize  = static fn(string $text): string => strtolower((string) preg_replace('/[\x00-\x20\x7f]+/', '', $text));
+        $normalized = $normalize($value);
 
         if (str_contains($normalized, '\\')) {
             return false;
         }
 
-        // image-set() and src() load images from plain strings; "//" catches absolute and protocol-relative URLs
-        foreach (['javascript:', 'vbscript:', 'data:', 'expression(', '@import', 'behavior:', '-moz-binding', 'image-set(', 'src(', '//'] as $needle) {
+        // Functions that load something from a plain string (url() is handled below; data: URLs need one of these)
+        foreach (['javascript:', 'vbscript:', 'expression(', '@import', 'behavior:', '-moz-binding', 'image-set(', 'image(', 'cross-fade(', 'element(', 'src('] as $needle) {
             if (str_contains($normalized, $needle)) {
                 return false;
             }
         }
 
-        preg_match_all('/url\(([^)]*)\)/', $normalized, $matches);
-        foreach ($matches[1] as $target) {
-            if (!str_starts_with(trim($target, '\'"'), '#')) {
-                return false;
-            }
+        // "//" catches absolute and protocol-relative URLs. Only this check ignores CSS comments ("/* see https://… */"),
+        // because stripping comments could also hide a url() behind a "/*" inside a CSS string from the checks above.
+        if (str_contains($normalize((string) preg_replace('#/\*.*?\*/#s', '', $value)), '//')) {
+            return false;
         }
 
-        // An unterminated url( would hide its target from the check above
-        return substr_count($normalized, 'url(') === count($matches[1]);
+        // Every url( must be a complete reference into the document: url(#id), url('#id') or url("#id")
+        $references = preg_match_all('/url\((["\']?)#[^"\'()]*\1\)/', $normalized);
+
+        return substr_count($normalized, 'url(') === $references;
     }
 }

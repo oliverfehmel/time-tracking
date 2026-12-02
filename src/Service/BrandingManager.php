@@ -99,15 +99,19 @@ class BrandingManager
         ];
     }
 
+    public const string LOGO_CLEANED = 'cleaned';
+    public const string LOGO_NOT_SVG = 'not_svg';
+    public const string LOGO_REMOVED = 'removed';
+
     /**
      * Cleans the current SVG logo and its favicon copy again, e.g. after the cleaning rules changed. Raster logos are
-     * left alone; a leftover favicon.svg next to a raster logo is removed.
+     * left alone; a leftover favicon.svg next to a raster logo is removed. An SVG logo that cannot be read under the
+     * current rules is deleted together with its favicon, so no uncleaned file stays public — the caller must then
+     * clear the logo in the settings.
      *
-     * @return bool whether an SVG logo was cleaned
-     *
-     * @throws DomainRuleViolation when the stored SVG cannot be read
+     * @return self::LOGO_* what happened
      */
-    public function resanitizeLogo(?string $logoFilename): bool
+    public function resanitizeLogo(?string $logoFilename): string
     {
         $brandingDir = $this->projectDir . '/public/uploads/branding';
         $favicon     = $this->projectDir . '/public/favicon/favicon.svg';
@@ -116,19 +120,26 @@ class BrandingManager
         if ($logoFilename === null || !str_ends_with(strtolower($logoFilename), '.svg')) {
             $filesystem->remove($favicon);
 
-            return false;
+            return self::LOGO_NOT_SVG;
         }
 
         $path    = $brandingDir . '/' . basename($logoFilename);
         $content = is_file($path) ? file_get_contents($path) : false;
-        if ($content === false) {
-            throw self::unreadableLogo();
+
+        try {
+            if ($content === false) {
+                throw self::unreadableLogo();
+            }
+            $filesystem->dumpFile($path, $this->svgSanitizer->sanitize($content));
+        } catch (DomainRuleViolation) {
+            $filesystem->remove([$path, $favicon]);
+
+            return self::LOGO_REMOVED;
         }
 
-        $filesystem->dumpFile($path, $this->svgSanitizer->sanitize($content));
         $filesystem->copy($path, $favicon, true);
 
-        return true;
+        return self::LOGO_CLEANED;
     }
 
     private function createImageResource(string $path, ?string $mimeType): mixed

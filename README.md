@@ -132,9 +132,8 @@ X-Content-Type-Options: nosniff
 
 Send them on error responses too: `Header always set …` in Apache, `add_header … always;` in nginx. An uploaded SVG
 logo is cleaned when it is uploaded; the headers keep scripts from running even if the file is opened directly in the
-browser. After updating from a version before the SVG cleaning was tightened, clean an existing SVG logo once with
-`php bin/console app:branding:sanitize-logo` (Docker: `docker compose exec -u www-data app php bin/console
-app:branding:sanitize-logo`).
+browser. `php bin/console app:branding:sanitize-logo` cleans an existing SVG logo with the current rules (or removes
+it if it cannot be cleaned); `deploy.sh` and the Docker image run it on every deployment or start.
 
 ## REST API
 

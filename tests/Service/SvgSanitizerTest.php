@@ -46,6 +46,9 @@ final class SvgSanitizerTest extends TestCase
         yield 'image-set in style attribute'   => ['<rect width="1" height="1" style="background-image:image-set(\'https://evil.example/p.png\' 1x)"/>', 'evil.example'];
         yield 'webkit image-set in style'      => ['<style>rect{background:-webkit-image-set("https://evil.example/p.png" 1x)}</style>', 'evil.example'];
         yield 'protocol-relative string'       => ['<style>rect{background:image("//evil.example/p.png")}</style>', 'evil.example'];
+        yield 'url hidden by "/*" in a string' => ['<style>rect{content:"/*";background:url(https://evil.example/p)} /*"*/</style>', 'evil.example'];
+        yield 'image() with a relative path'   => ['<style>rect{background:image("evil.example.png")}</style>', 'evil.example'];
+        yield 'cross-fade()'                   => ['<style>rect{background:cross-fade("evil.example/a.png", "b.png")}</style>', 'evil.example'];
     }
 
     #[DataProvider('attacks')]
@@ -109,6 +112,40 @@ final class SvgSanitizerTest extends TestCase
         $this->expectException(DomainRuleViolation::class);
 
         new SvgSanitizer()->sanitize('<!DOCTYPE svg [' . $declaration . ']>' . self::OPEN . '<rect width="1" height="1"/>' . self::CLOSE);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function hiddenDoctypes(): iterable
+    {
+        yield 'behind a comment' => ['<!-- <!DOCTYPE x> -->'];
+        yield 'behind a PI'      => ['<?x <!DOCTYPE x> ?>'];
+    }
+
+    #[DataProvider('hiddenDoctypes')]
+    public function testRejectsADoctypeHiddenFromTheEntityStep(string $decoy): void
+    {
+        $this->expectException(DomainRuleViolation::class);
+
+        new SvgSanitizer()->sanitize($decoy . '<!DOCTYPE svg [<!ENTITY c "#e30613"><!ELEMENT svg ANY>]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/>' . self::CLOSE);
+    }
+
+    public function testHarmlessCssMentioningUrlsOrDataIsKept(): void
+    {
+        $css = '/* exported from https://example.com */ .metadata:hover{fill:#123456} .a{fill:url(\'#grad\')}';
+
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::CLOSE);
+
+        self::assertStringContainsString('.metadata:hover{fill:#123456}', $clean);
+        self::assertStringContainsString("url('#grad')", $clean);
+    }
+
+    public function testMismatchedQuotesInUrlAreNotAReference(): void
+    {
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<rect width="1" height="1" fill="url(\'&quot;#x\')"/><style>rect{fill:url(\'"#x\')}</style>' . self::CLOSE);
+
+        self::assertStringNotContainsString('#x', $clean);
     }
 
     public function testKeepsATypicalExportedLogo(): void
