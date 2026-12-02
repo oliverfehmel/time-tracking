@@ -7,6 +7,7 @@ use App\Security\ApiTokenManager;
 use App\Tests\Support\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Every admin route (`/admin/*`, `/settings`) is closed to regular users and anonymous visitors.
@@ -119,8 +120,30 @@ final class AdminAccessTest extends FunctionalTestCase
     }
 
     /**
-     * Creates the records the route needs (entity parameters are resolved before the access check, so a missing
-     * record would answer 404 instead of 403).
+     * The tests above mostly hit `access_control` (`^/admin` in security.yaml) before a controller runs; the
+     * controllers must still carry their own check (convention, and the only check for `/settings`).
+     */
+    public function testEveryAdminControllerRequiresTheAdminRole(): void
+    {
+        $controllers = [];
+        foreach (static::getContainer()->get(RouterInterface::class)->getRouteCollection() as $name => $route) {
+            if (array_key_exists($name, self::ROUTES)) {
+                $controllers[] = explode('::', (string) $route->getDefault('_controller'))[0];
+            }
+        }
+
+        foreach (array_unique($controllers) as $class) {
+            $roles = array_map(
+                static fn(\ReflectionAttribute $attribute) => $attribute->getArguments()[0] ?? null,
+                new \ReflectionClass($class)->getAttributes(IsGranted::class),
+            );
+            self::assertContains('ROLE_ADMIN', $roles, $class . ' lacks #[IsGranted(\'ROLE_ADMIN\')]');
+        }
+    }
+
+    /**
+     * Creates the records the route needs, so that every page renders for admins (and so the access tests do not
+     * depend on the order of the access check and the entity lookup).
      */
     private function path(string $template): string
     {

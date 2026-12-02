@@ -5,6 +5,7 @@ namespace App\Tests\Support;
 use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
+use App\Entity\ApiToken;
 use App\Entity\Holiday;
 use App\Entity\OAuthClient;
 use App\Entity\OAuthGrant;
@@ -186,7 +187,7 @@ final class TestDataFactory
     /**
      * A connected MCP app of $user (an OAuth client with a grant, without tokens).
      */
-    public function oauthGrant(User $user, string $scope = 'read_write', ?string $clientName = null): OAuthGrant
+    public function oauthGrant(User $user, string $scope = ApiToken::SCOPE_READ_WRITE, ?string $clientName = null): OAuthGrant
     {
         $n      = ++self::$sequence;
         $now    = new DateTimeImmutable();
