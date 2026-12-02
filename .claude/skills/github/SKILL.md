@@ -73,7 +73,8 @@ When reporting, name the reviewed head SHA and list what was *not* checked.
 
 ## Merging
 
-- Only when the user asks. Use a merge commit: `gh pr merge <n> --merge --delete-branch`.
+- Only when the user asks. Use a merge commit: `gh pr merge <n> --merge`.
+- **Never delete branches** — not after a merge, not on GitHub, not locally — and don't offer to clean them up (no `--delete-branch`, no `git push --delete`, no "Automatically delete head branches" setting). Merged branches stay; this is also why stacked PRs are never retargeted automatically (see "Pull requests").
 - Never enable auto-merge or force-push to `main` unless explicitly told to.
 - After every merge (also when the user merged), check that the change is on `main` and that CI on `main` is green. Use the commit GitHub created, which works for merge, squash and rebase merges and still catches a PR that merged into another branch:
   ```bash

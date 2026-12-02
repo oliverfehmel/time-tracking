@@ -43,7 +43,7 @@ gh pr create --base main --title "Release x.y.z" --body-file <file>
 
 PR body: the finalized changelog section, plus "After the merge: tag `x.y.z` on the release commit and publish the GitHub release". Keep the PR to the release commit (and, if needed, tooling changes that belong to the release process).
 
-The user merges the PR (or tells you to: `gh pr merge <n> --merge --delete-branch`). Use a **merge commit**, not squash or rebase — otherwise the release commit gets a new SHA and the tag would point to a commit that is not on `main`.
+The user merges the PR (or tells you to: `gh pr merge <n> --merge` — the release branch is kept, branches are never deleted). Use a **merge commit**, not squash or rebase — otherwise the release commit gets a new SHA and the tag would point to a commit that is not on `main`.
 
 ## 5. Tag (after the merge)
 
