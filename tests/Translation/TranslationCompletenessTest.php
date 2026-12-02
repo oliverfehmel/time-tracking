@@ -31,8 +31,9 @@ use Symfony\Component\Yaml\Yaml;
  * templates; dynamic prefixes in src/ without a dot or not followed directly by a variable (`'foo.' . self::X`); keys
  * built with sprintf(); a literal message key of `new ApiProblem(status, code, key)`; problem codes created with a
  * constant status; values outside the enumerated sets for an existing dynamic prefix; keys translated in the vendor
- * domains {@see self::VENDOR_DOMAINS} (any other unknown domain fails); and texts that are not translated at all (e.g.
- * hard-coded strings outside these places).
+ * domains {@see self::VENDOR_DOMAINS} (any other unknown literal domain fails; a domain passed as a variable or
+ * constant counts as `messages`); and texts that are not translated at all (e.g. hard-coded strings outside these
+ * places).
  */
 final class TranslationCompletenessTest extends TestCase
 {

@@ -120,7 +120,9 @@ final class FormTranslationTest extends DatabaseTestCase
 
         // the root form and hidden fields render no label
         $visible = $view->parent !== null && !in_array('hidden', $vars['block_prefixes'] ?? [], true);
-        if ($visible && !is_string($vars['label'] ?? null) && ($vars['label'] ?? null) !== false) {
+        // a key or a translatable message; null and '' show the humanized field name instead
+        $label = $vars['label'] ?? null;
+        if ($visible && $label !== false && !$label instanceof TranslatableInterface && (!is_string($label) || $label === '')) {
             $unlabelled[] = $where;
         }
 
