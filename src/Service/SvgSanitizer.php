@@ -17,8 +17,10 @@ use DOMElement;
  * being stored incomplete. Content inside a removed foreignObject (e.g. the private data of Illustrator exports) is
  * dropped without a check.
  *
- * A file with more than MAX_ELEMENTS elements is rejected. Not limited: how much work the browser has to do to draw the file (references via <use>, masks, clip paths or
- * patterns can multiply each other). Only admins can upload a logo.
+ * A file with more than MAX_ELEMENTS elements is rejected, and the checks after parsing are linear. Not limited: how
+ * long libxml needs to parse a pathological file (e.g. hundreds of thousands of attributes on one element) and how much
+ * work the browser has to do to draw the file (references via <use>, masks, clip paths or patterns can multiply each
+ * other). Only admins can upload a logo.
  *
  * The logo is shown via <img>, where browsers never run scripts; the cleaning matters when the file is opened
  * directly from /uploads, which shares the app's origin.
@@ -102,7 +104,7 @@ final class SvgSanitizer
         }
 
         // Comments and processing instructions (e.g. xml-stylesheet) next to the root
-        foreach (iterator_to_array($dom->childNodes) as $node) {
+        foreach (iterator_to_array($dom->childNodes, false) as $node) {
             if ($node !== $root) {
                 $dom->removeChild($node);
             }
@@ -186,12 +188,13 @@ final class SvgSanitizer
 
     /**
      * Whether anything is drawn: a shape, text with content, an embedded image with data, or a <use> of an element that
-     * draws something. It only counts when every element above it draws its content (shapes in definitions, clip
-     * paths, masks or patterns are only referenced). Two passes over the document keep this linear in its size.
+     * draws something (followed through chains; a cycle draws nothing). It only counts when every element above it
+     * draws its content (shapes in definitions, clip paths, masks or patterns are only referenced). Each element is
+     * visited a fixed number of times, so this stays linear in the size of the document.
      */
     private static function drawsSomething(DOMElement $root): bool
     {
-        $elements = iterator_to_array($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*'), false);
+        $elements = [$root, ...iterator_to_array($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*'), false)];
         $ids      = [];
         foreach ($elements as $element) {
             $id = $element->getAttribute('id');
@@ -201,47 +204,59 @@ final class SvgSanitizer
             }
         }
 
-        // Bottom-up: whether an element draws something once it is shown. A <use> inside counts when its target
-        // exists (the chain is not followed further).
-        $draws   = [];
+        // Bottom-up: text content (text in <title> or <desc> is not drawn) and what draws by itself
         $hasText = [];
-        foreach ([...array_reverse($elements), $root] as $element) {
-            $childDraws = false;
-            $text       = false;
+        $queue   = [];
+        foreach (array_reverse($elements) as $element) {
+            $text = false;
             foreach ($element->childNodes as $child) {
                 if ($child instanceof DOMElement) {
-                    $childDraws = $childDraws || ($draws[spl_object_id($child)] ?? false);
-                    $text       = $text || ($hasText[spl_object_id($child)] ?? false);
+                    $text = $text || ($hasText[spl_object_id($child)] ?? false);
                 } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
                     $text = trim($child->nodeValue) !== '';
                 }
             }
-            $key           = spl_object_id($element);
-            $hasText[$key] = $text;
-            $draws[$key]   = match ($element->localName) {
+            $hasText[spl_object_id($element)] = $text && !in_array($element->localName, ['title', 'desc'], true);
+            $drawsByItself = match ($element->localName) {
                 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon' => true,
                 'text'  => $text,
                 'image' => self::hasImageData($element),
-                'use'   => self::target($element, $ids) !== null,
-                // A symbol only draws through a <use>, and it is only shown there
-                'svg', 'g', 'switch', 'symbol' => $childDraws,
                 default => false,
             };
+            if ($drawsByItself) {
+                $queue[] = $element;
+            }
+        }
+
+        $referrers = [];
+        foreach ($elements as $element) {
+            if ($element->localName === 'use' && ($target = self::target($element, $ids)) !== null) {
+                $referrers[spl_object_id($target)][] = $element;
+            }
+        }
+
+        // What draws something makes its container draw (a symbol through a <use>) and every <use> of it
+        $draws = [];
+        while (($element = array_pop($queue)) !== null) {
+            $key = spl_object_id($element);
+            if (isset($draws[$key])) {
+                continue;
+            }
+            $draws[$key] = true;
+            $parent      = $element->parentNode;
+            if ($parent instanceof DOMElement && in_array($parent->localName, [...self::DRAWING_CONTAINERS, 'symbol'], true)) {
+                $queue[] = $parent;
+            }
+            array_push($queue, ...$referrers[$key] ?? []);
         }
 
         // Top-down: an element is shown when everything above it draws its content
         $shown = [spl_object_id($root) => true];
-        foreach ($elements as $element) {
-            $parent = $element->parentNode;
+        foreach (array_slice($elements, 1) as $element) {
+            $parent  = $element->parentNode;
             $isShown = ($shown[spl_object_id($parent)] ?? false) && in_array($parent->localName, self::DRAWING_CONTAINERS, true);
             $shown[spl_object_id($element)] = $isShown;
-            if (!$isShown || !in_array($element->localName, self::DRAWING_ELEMENTS, true)) {
-                continue;
-            }
-            $drawn = $element->localName === 'use'
-                ? ($target = self::target($element, $ids)) !== null && $draws[spl_object_id($target)]
-                : $draws[spl_object_id($element)];
-            if ($drawn) {
+            if ($isShown && in_array($element->localName, self::DRAWING_ELEMENTS, true) && isset($draws[spl_object_id($element)])) {
                 return true;
             }
         }
@@ -276,7 +291,9 @@ final class SvgSanitizer
 
     private function clean(DOMElement $element): void
     {
-        foreach (iterator_to_array($element->attributes) as $attribute) {
+        // A list, not the attribute map: its keys are local names, so "onload" and "x:onload" would share one entry
+        // and only one of them would be checked
+        foreach (iterator_to_array($element->attributes, false) as $attribute) {
             /** @var DOMAttr $attribute */
             if (!$this->isAllowedAttribute($attribute)) {
                 $element->removeAttributeNode($attribute);
@@ -295,7 +312,7 @@ final class SvgSanitizer
             return;
         }
 
-        foreach (iterator_to_array($element->childNodes) as $child) {
+        foreach (iterator_to_array($element->childNodes, false) as $child) {
             if ($child instanceof DOMElement) {
                 if ($this->isAllowedElement($child)) {
                     $this->clean($child);
@@ -319,7 +336,7 @@ final class SvgSanitizer
     private function unwrapLink(DOMElement $link, string $replacement): DOMElement
     {
         $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, $replacement);
-        foreach (iterator_to_array($link->attributes) as $attribute) {
+        foreach (iterator_to_array($link->attributes, false) as $attribute) {
             /** @var DOMAttr $attribute */
             if ($attribute->namespaceURI === null) {
                 $group->setAttribute($attribute->name, $attribute->value);
@@ -341,7 +358,7 @@ final class SvgSanitizer
     private function cleanStyle(DOMElement $style): void
     {
         $css = '';
-        foreach (iterator_to_array($style->childNodes) as $child) {
+        foreach (iterator_to_array($style->childNodes, false) as $child) {
             if ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE) {
                 $css .= $child->nodeValue;
             }

@@ -40,6 +40,10 @@ final class SvgSanitizerTest extends TestCase
         yield 'reference with more behind it'  => ['<linearGradient id="g" xlink:href="#a&#10;javascript:alert(1)"/>', 'javascript'];
         yield 'reference on a shape'           => ['<circle r="1" xlink:href="#evil"/>', '#evil'];
         yield 'unknown xml:space value'        => ['<text xml:space="evil">a</text>', 'evil'];
+        yield 'handler next to a namespaced twin' => ['<rect xmlns:x="urn:x" width="1" height="1" onload="alert(1)" x:onload=""/>', 'alert'];
+        yield 'namespaced twin first'          => ['<rect xmlns:x="urn:x" width="1" height="1" x:onload="alert(1)" onload=""/>', 'alert'];
+        yield 'external href before data'      => ['<image width="1" height="1" href="https://evil.example/x.png" xlink:href="data:image/png;base64,AAAA"/>', 'evil.example'];
+        yield 'link with a namespaced twin'    => ['<a xmlns:x="urn:x" onclick="alert(1)" x:onclick=""><rect width="1" height="1"/></a>', 'alert'];
         yield 'comment'                        => ['<!-- secret --><rect width="1" height="1"/>', 'secret'];
         yield 'processing instruction inside'  => ['<?xml-stylesheet href="https://evil.example/x.css"?><rect width="1" height="1"/>', 'evil.example'];
         yield 'image-set in style attribute'   => ['<rect width="1" height="1" style="background-image:image-set(\'https://evil.example/p.png\' 1x)"/>', 'evil.example'];
@@ -115,6 +119,10 @@ final class SvgSanitizerTest extends TestCase
         yield 'use of its own group'        => ['<g id="loop"><use href="#loop"/></g>'];
         yield 'use of a group with a clip path only' => ['<defs><g id="g"><clipPath id="c"><rect width="1" height="1"/></clipPath></g></defs><use href="#g"/>'];
         yield 'use of a symbol with nothing' => ['<symbol id="s"><title>x</title></symbol><use href="#s"/>'];
+        yield 'chain of uses ending empty'  => ['<defs><g id="e"/><use id="u" href="#e"/></defs><use href="#u"/>'];
+        yield 'use of a group with an empty use' => ['<defs><g id="e"/><g id="w"><use href="#e"/></g></defs><use href="#w"/>'];
+        yield 'mutual cycle'                => ['<defs><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/>'];
+        yield 'text only in a title'        => ['<text x="1" y="1"><title>Logo</title></text>'];
     }
 
     /**
@@ -141,6 +149,14 @@ final class SvgSanitizerTest extends TestCase
         } catch (DomainRuleViolation $violation) {
             self::assertSame('logo_svg_unsupported', $violation->rule);
         }
+    }
+
+    public function testAnIdOfTheRootWinsOverALaterDuplicate(): void
+    {
+        $this->expectException(DomainRuleViolation::class);
+
+        // The <use> refers to the root (a cycle), not to the path that has the same id
+        new SvgSanitizer()->sanitize('<svg xmlns="http://www.w3.org/2000/svg" id="a"><defs><path id="a" d="M0 0h1v1H0z"/></defs><use href="#a"/></svg>');
     }
 
     #[DataProvider('nothingVisibleLeft')]
@@ -434,6 +450,14 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringContainsString('<text x="1" y="9">Visit <tspan><tspan>acme</tspan></tspan></text>', $clean);
     }
 
+    public function testEveryAttributeOfTheRootIsChecked(): void
+    {
+        $clean = new SvgSanitizer()->sanitize('<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="urn:x" onload="alert(document.cookie)" x:onload="">' . self::DRAWING . self::CLOSE);
+
+        self::assertStringNotContainsString('alert', $clean);
+        self::assertSame($clean, new SvgSanitizer()->sanitize($clean));
+    }
+
     public function testAnImageKeepsOnlyItsEmbeddedData(): void
     {
         $clean = new SvgSanitizer()->sanitize(self::OPEN . '<image width="1" height="1" href="data:image/png;base64,iVBORw0KGgo=" xlink:href="https://evil.example/x.png"/>' . self::CLOSE);
@@ -445,11 +469,11 @@ final class SvgSanitizerTest extends TestCase
     /**
      * Crafted files must not make the cleaning itself slow (it runs within the request's time limit).
      *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, bool}>
      */
     public static function largeDocuments(): iterable
     {
-        yield 'many references' => [self::OPEN . '<defs><path id="a" d="M0 0h1v1H0z"/></defs>' . str_repeat('<use href="#a"/>', 20_000) . self::CLOSE];
+        yield 'many references' => [self::OPEN . '<defs><path id="a" d="M0 0h1v1H0z"/></defs>' . str_repeat('<use href="#a"/>', 20_000) . self::CLOSE, true];
 
         // Nested targets, each referenced once, around a large body that draws nothing: nothing returns early
         $levels = 250;
@@ -459,7 +483,7 @@ final class SvgSanitizerTest extends TestCase
             $head .= '<g id="g' . $i . '">';
             $uses .= '<use href="#g' . $i . '"/>';
         }
-        yield 'nested references' => [self::OPEN . '<defs>' . $head . str_repeat('<g/>', 49_000) . str_repeat('</g>', $levels) . '</defs>' . $uses . self::CLOSE];
+        yield 'nested references' => [self::OPEN . '<defs>' . $head . str_repeat('<g/>', 49_000) . str_repeat('</g>', $levels) . '</defs>' . $uses . self::CLOSE, false];
     }
 
     public function testRejectsFilesWithTooManyElements(): void
@@ -473,13 +497,18 @@ final class SvgSanitizerTest extends TestCase
     }
 
     #[DataProvider('largeDocuments')]
-    public function testLargeDocumentsAreCheckedQuickly(string $svg): void
+    public function testLargeDocumentsAreCheckedQuickly(string $svg, bool $accepted): void
     {
+        // Below the element cap, so the checks after parsing really run
+        self::assertLessThan(50_000, substr_count($svg, '<'));
         $start = microtime(true);
 
         try {
             new SvgSanitizer()->sanitize($svg);
-        } catch (DomainRuleViolation) {
+            self::assertTrue($accepted, 'accepted');
+        } catch (DomainRuleViolation $violation) {
+            self::assertFalse($accepted, 'rejected');
+            self::assertSame('logo_svg_unsupported', $violation->rule);
         }
 
         self::assertLessThan(5.0, microtime(true) - $start);
