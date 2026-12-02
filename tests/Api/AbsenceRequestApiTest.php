@@ -359,6 +359,19 @@ final class AbsenceRequestApiTest extends ApiTestCase
         $this->assertProblem(404, 'not_found');
     }
 
+    public function testYearFilterIsValidated(): void
+    {
+        $this->actAs($this->factory->user());
+
+        foreach ([1969, 3000] as $year) {
+            $body = $this->api('GET', '/api/v1/absence-requests?year=' . $year);
+            $this->assertProblem(422, 'validation_failed');
+            $this->assertViolation($body, 'year');
+        }
+        $this->api('GET', '/api/v1/absence-requests?year=2999');
+        $this->assertStatus(200);
+    }
+
     public function testOnlyOpenRequestsCanBeCancelledOrDecided(): void
     {
         $me         = $this->actAs($this->factory->user());
@@ -373,11 +386,12 @@ final class AbsenceRequestApiTest extends ApiTestCase
         $this->withToken($adminToken);
         $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/approve');
         $this->assertProblem(409, 'not_pending');
+        self::assertQueuedEmailCount(0); // per request: the kernel reboots before the next one
         $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/reject', ['reason' => 'Late']);
         $this->assertProblem(409, 'not_pending');
+        self::assertQueuedEmailCount(0);
 
         self::assertSame(AbsenceRequest::STATUS_CANCELLED, $this->reload($cancelled)->getStatus());
-        self::assertQueuedEmailCount(0);
     }
 
     public function testRejectNeedsAReason(): void

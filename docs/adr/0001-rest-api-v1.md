@@ -102,7 +102,7 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
     `{"notificationSent": false}` (mail could not be sent).
 - Pagination: `?page=1&perPage=50`, `perPage` max 200, `page` max 1,000,000.
 - Dates: `YYYY-MM-DD`; `from`/`to` filters are inclusive. Points in time: RFC 3339 with offset, returned in the app
-  time zone of the user (personal or `APP_TIMEZONE`, reported by `/me`; with `userId` the target user's); input with any offset (`Z` or `±hh:mm`) is converted, fractional seconds are accepted and dropped.
+  time zone of the user (personal or `APP_TIMEZONE`, reported by `/me`; with `userId` the target user's); input with an RFC 3339 offset (`Z` or `±hh:mm` up to ±23:59) is converted, fractional seconds are accepted and dropped.
 - PATCH is a merge patch: only the fields that were sent are validated (plus cross-field rules), so records created
   through the UI with values the API would not accept (e.g. an absence type key with spaces) stay editable.
 - Durations: integer seconds. Day counts and quotas: decimal numbers (`0.5` steps).

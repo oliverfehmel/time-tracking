@@ -161,10 +161,10 @@ final class UserTimeZoneTest extends McpTestCase
         self::assertSame('4:30', $created['entry']['duration']);
 
         // Ending in the gap (the night of the switch, 02:30 does not exist) is refused instead of moved to 03:30
-        self::assertStringContainsString('02:30', $this->toolError('create_time_entry', ['date' => '2026-03-28', 'start' => '22:00', 'end' => '02:30']));
+        self::assertStringContainsString('Ungültige Zeitangabe „02:30“', $this->toolError('create_time_entry', ['date' => '2026-03-28', 'start' => '22:00', 'end' => '02:30']));
         // The same through the next-day choice of an update (stored as 03:30 the next morning before)
         $evening = $this->callTool('create_time_entry', ['date' => '2026-03-28', 'start' => '20:00', 'end' => '23:00']);
-        self::assertStringContainsString('02:30', $this->toolError('update_time_entry', ['id' => $evening['entry']['id'], 'end' => '02:30']));
+        self::assertStringContainsString('Ungültige Zeitangabe „02:30“', $this->toolError('update_time_entry', ['id' => $evening['entry']['id'], 'end' => '02:30']));
         self::assertSame('2026-03-28 23:00', $this->callTool('list_time_entries', ['from' => '2026-03-28', 'to' => '2026-03-28'])['entries'][0]['end']);
     }
 
@@ -188,7 +188,7 @@ final class UserTimeZoneTest extends McpTestCase
         $this->actAs($me);
 
         // 02:30 does not exist today; it must not become yesterday's 02:30 (a timer running for almost a day)
-        self::assertStringContainsString('02:30', $this->toolError('start_timer', ['startTime' => '02:30']));
+        self::assertStringContainsString('Ungültige Zeitangabe „02:30“', $this->toolError('start_timer', ['startTime' => '02:30']));
         self::assertFalse($this->callTool('get_status')['timer']['running']);
 
         // A timer started after the gap and stopped "02:30" the next morning ends then

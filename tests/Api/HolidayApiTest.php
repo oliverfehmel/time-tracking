@@ -196,6 +196,7 @@ final class HolidayApiTest extends ApiTestCase
 
         $body = $this->api('PATCH', '/api/v1/holidays/' . $other->getId(), ['userIds' => [999999]]);
         $this->assertProblem(422, 'unknown_user');
+        $this->assertViolation($body, 'userIds', 'unknown_user');
 
         $this->api('PATCH', '/api/v1/holidays/' . $other->getId(), ['name' => 'Christmas', 'date' => '2030-12-25']);
         $this->assertProblem(409, 'duplicate');

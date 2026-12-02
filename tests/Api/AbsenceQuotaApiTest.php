@@ -8,6 +8,19 @@ use App\Tests\Support\ApiTestCase;
 
 final class AbsenceQuotaApiTest extends ApiTestCase
 {
+    public function testYearFilterIsValidated(): void
+    {
+        $me = $this->actAs($this->factory->user());
+
+        foreach ([1969, 3000] as $year) {
+            $body = $this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=%d', $me->getId(), $year));
+            $this->assertProblem(422, 'validation_failed');
+            $this->assertViolation($body, 'year');
+        }
+        $this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=1970', $me->getId()));
+        $this->assertStatus(200);
+    }
+
     public function testOverviewCountsHalfDays(): void
     {
         $me   = $this->actAs($this->factory->user());
