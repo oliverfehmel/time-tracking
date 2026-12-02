@@ -11,7 +11,7 @@ use DOMNode;
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
  * animations (they can set href at runtime), event handlers, external url(), comments and processing instructions;
- * links keep their content and attributes (as a group, inside text as a text span). href/xlink:href is only kept as a
+ * links lose their target (an <a> without href is a plain group or text span). href/xlink:href is only kept as a
  * reference into the document ("#id" on gradients, patterns, <use> and <textPath>) or as an embedded raster image
  * (data:image/png|jpeg|gif|webp on <image>). A DOCTYPE is removed before parsing (see expandInternalEntities()). A file
  * that would lose part of its picture (an <image>, <use> or <textPath> that points elsewhere, an unsafe stylesheet) or
@@ -40,7 +40,7 @@ final class SvgSanitizer
 
     /** Local names, compared lower-case */
     private const array ELEMENTS = [
-        'svg', 'g', 'defs', 'symbol', 'switch', 'use', 'title', 'desc', 'style',
+        'svg', 'g', 'a', 'defs', 'symbol', 'switch', 'use', 'title', 'desc', 'style',
         'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textpath', 'image',
         'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern',
         'filter', 'feblend', 'fecolormatrix', 'fecomposite', 'fedropshadow', 'feflood', 'fegaussianblur',
@@ -51,7 +51,7 @@ final class SvgSanitizer
     private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'use', 'image'];
 
     /** Containers that draw their content (anything else, e.g. defs, clipPath or pattern, is only referenced) */
-    private const array DRAWING_CONTAINERS = ['svg', 'g', 'switch'];
+    private const array DRAWING_CONTAINERS = ['svg', 'g', 'a', 'switch'];
 
     /** Elements that are nothing without their href: one whose href was removed would leave a gap in the picture */
     private const array CONTENT_ELEMENTS = ['image', 'use', 'textPath'];
@@ -217,13 +217,15 @@ final class SvgSanitizer
             $text = false;
             foreach ($element->childNodes as $child) {
                 if ($child instanceof DOMElement && !$text) {
-                    // Only text spans are drawn inside text (not e.g. the content of <style> or <title>); text on a
-                    // path only directly in <text> and along an existing <path> (browsers differ for basic shapes)
+                    // Only text spans (and links) are drawn inside text, not e.g. the content of <style> or <title>;
+                    // text on a path only directly in <text> (or a link in it) and along an existing <path> (browsers
+                    // differ for basic shapes)
                     $text = match ($child->localName) {
-                        'tspan'    => $hasText[spl_object_id($child)],
-                        'textPath' => $hasText[spl_object_id($child)] && $element->localName === 'text'
+                        'tspan', 'a' => $hasText[spl_object_id($child)],
+                        'textPath'   => $hasText[spl_object_id($child)]
+                            && ($element->localName === 'text' || ($element->localName === 'a' && $element->parentNode?->localName === 'text'))
                             && self::target($child, $ids)?->localName === 'path',
-                        default    => false,
+                        default      => false,
                     };
                 } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
                     $text = trim($child->nodeValue) !== '';
@@ -338,73 +340,12 @@ final class SvgSanitizer
         if ($child instanceof DOMElement) {
             if ($this->isAllowedElement($child)) {
                 $this->clean($child);
-            } elseif ($child->namespaceURI === self::SVG_NAMESPACE && strtolower($child->localName) === 'a') {
-                $this->unwrapLink($parent, $child);
             } else {
                 $parent->removeChild($child);
             }
         } elseif ($child->nodeType !== XML_TEXT_NODE && $child->nodeType !== XML_CDATA_SECTION_NODE) {
             // Comments, processing instructions, entity references
             $parent->removeChild($child);
-        }
-    }
-
-    /**
-     * Keeps the content of a link without the link (its target is dropped with the attributes that clean() does not
-     * allow): a group with the link's attributes (e.g. a transform), inside text a text span (e.g. its colour). Around a
-     * <textPath>, which a text span cannot hold, the content moves up and takes the link's attributes along.
-     */
-    private function unwrapLink(DOMElement $parent, DOMElement $link): void
-    {
-        $document = $link->ownerDocument;
-        $inText   = in_array($parent->localName, ['text', 'tspan', 'textPath'], true);
-        if (!$inText || $link->getElementsByTagNameNS(self::SVG_NAMESPACE, 'textPath')->length === 0) {
-            $group = $document->createElementNS(self::SVG_NAMESPACE, $inText ? 'tspan' : 'g');
-            self::copyLinkAttributes($link, $group, withId: true);
-            while ($link->firstChild !== null) {
-                $group->appendChild($link->firstChild);
-            }
-            $parent->replaceChild($group, $link);
-            $this->clean($group);
-
-            return;
-        }
-
-        $content = [];
-        foreach (iterator_to_array($link->childNodes, false) as $node) {
-            if ($node instanceof DOMElement) {
-                self::copyLinkAttributes($link, $node, withId: false);
-            } elseif (($node->nodeType === XML_TEXT_NODE || $node->nodeType === XML_CDATA_SECTION_NODE) && trim($node->nodeValue) !== '') {
-                $span = $document->createElementNS(self::SVG_NAMESPACE, 'tspan');
-                self::copyLinkAttributes($link, $span, withId: false);
-                $span->appendChild($node);
-                $node = $span;
-            }
-            $parent->insertBefore($node, $link);
-            $content[] = $node;
-        }
-        $parent->removeChild($link);
-        foreach ($content as $node) {
-            $this->cleanChild($parent, $node);
-        }
-    }
-
-    /**
-     * Copies the link's attributes without a namespace and xml:space where the element has none of its own (clean()
-     * checks them afterwards). The id only when the link is replaced by one element, so that ids stay unique.
-     */
-    private static function copyLinkAttributes(DOMElement $link, DOMElement $to, bool $withId): void
-    {
-        foreach (iterator_to_array($link->attributes, false) as $attribute) {
-            /** @var DOMAttr $attribute */
-            // Never the link target: on a <textPath> an href="#id" would move the text to another path
-            if ($attribute->namespaceURI === null && $attribute->name !== 'href' && ($withId || $attribute->name !== 'id')
-                && !$to->hasAttribute($attribute->name)) {
-                $to->setAttribute($attribute->name, $attribute->value);
-            } elseif ($attribute->namespaceURI === self::XML_NAMESPACE && $attribute->localName === 'space'
-                && !$to->hasAttributeNS(self::XML_NAMESPACE, 'space')) {
-                $to->setAttributeNS(self::XML_NAMESPACE, 'xml:space', $attribute->value);
-            }
         }
     }
 

@@ -134,6 +134,7 @@ final class SvgSanitizerTest extends TestCase
         yield 'text on a gradient'          => ['<defs><linearGradient id="g"/></defs><text><textPath href="#g">ACME</textPath></text>'];
         yield 'text on its own path'        => ['<text><textPath id="t" href="#t">ACME</textPath></text>'];
         yield 'text on a path in a span'    => ['<defs><path id="c" d="M0 0h9"/></defs><text><tspan><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></tspan></text>'];
+        yield 'text on a path in a link outside text' => ['<defs><path id="c" d="M0 0h9"/></defs><a><textPath href="#c">ACME</textPath></a>'];
         yield 'text on a basic shape'       => ['<defs><circle id="c" r="4"/></defs><text><textPath href="#c">ACME</textPath></text>'];
         yield 'text on a removed path'      => ['<foreignObject><path id="c" d="M0 0"/></foreignObject><text><textPath href="#c">ACME</textPath></text>'];
         yield 'symbol inside a used group'  => ['<defs><g id="x"><symbol><rect width="1" height="1"/></symbol></g></defs><use href="#x"/>'];
@@ -453,7 +454,7 @@ final class SvgSanitizerTest extends TestCase
             '<pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use xlink:href="#_Image1"/></pattern>',
             'xlink:href="data:image/png;base64,iVBORw0KGgo',
             '<use xlink:href="#_Image1" x="2"/>',
-            '<g transform="translate(1 1)"><circle r="1"/></g>',
+            '<a transform="translate(1 1)"><circle r="1"/></a>',
         ] as $kept) {
             self::assertStringContainsString($kept, $clean);
         }
@@ -471,38 +472,45 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringContainsString('<textPath xlink:href="#c" startOffset="50%" text-anchor="middle">ACME</textPath>', $clean);
     }
 
-    public function testLinkInsideTextBecomesATextSpan(): void
+    /**
+     * A link keeps its content and attributes and loses only its target: an <a> without href is a plain group.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function links(): iterable
     {
-        $sanitizer = new SvgSanitizer();
+        $path = '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs>';
 
-        // A text span keeps the link's styling
-        $clean = $sanitizer->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example" fill="red" class="k" style="font-weight:bold"><tspan>acme</tspan> now</a></text>' . self::CLOSE);
-        self::assertStringContainsString('<text x="1" y="9">Visit <tspan fill="red" class="k" style="font-weight:bold"><tspan>acme</tspan> now</tspan></text>', $clean);
+        yield 'around artwork' => [
+            '<a href="https://acme.example" target="_blank" transform="translate(1 1)"><circle r="1"/></a>',
+            '<a transform="translate(1 1)"><circle r="1"/></a>',
+        ];
+        yield 'styled, inside text' => [
+            '<text x="1" y="9">Visit <a href="https://acme.example" fill="red" class="k" style="font-weight:bold" dx="1"><tspan>acme</tspan> now</a></text>',
+            '<text x="1" y="9">Visit <a fill="red" class="k" style="font-weight:bold" dx="1"><tspan>acme</tspan> now</a></text>',
+        ];
+        yield 'inside text on a path' => [
+            $path . '<text><textPath href="#c"><a xlink:href="https://acme.example">ACME</a></textPath></text>',
+            '<text><textPath href="#c"><a>ACME</a></textPath></text>',
+        ];
+        yield 'around text on a path, with its own target' => [
+            $path . '<text><a href="#other" fill="red" xml:space="preserve"><textPath xlink:href="#c" style="font-size:2px">ACME</textPath></a></text>',
+            '<text><a fill="red" xml:space="preserve"><textPath xlink:href="#c" style="font-size:2px">ACME</textPath></a></text>',
+        ];
+        yield 'nested' => [
+            '<text><a id="l" fill="red"><a href="javascript:alert(1)">ACME</a></a></text>',
+            '<text><a id="l" fill="red"><a>ACME</a></a></text>',
+        ];
+    }
 
-        // Inside text on a path, and around it
-        $path  = '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><circle r="1"/>';
-        $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><textPath href="#c"><a href="https://acme.example">ACME</a></textPath></text>' . self::CLOSE);
-        self::assertStringContainsString('<text><textPath href="#c"><tspan>ACME</tspan></textPath></text>', $clean);
-        $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></text>' . self::CLOSE);
-        self::assertStringContainsString('<text><textPath href="#c">ACME</textPath></text>', $clean);
+    #[DataProvider('links')]
+    public function testLinksLoseOnlyTheirTarget(string $content, string $expected): void
+    {
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . $content . self::CLOSE);
+
+        self::assertStringContainsString($expected, $clean);
         self::assertStringNotContainsString('acme.example', $clean);
-
-        // Around text on a path, the content takes the link's styling along (but not its id, which stays unique)
-        $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><a id="l" href="https://acme.example" fill="#e30613" style="font-weight:bold">Hello <textPath href="#c" fill="#000">ACME</textPath></a></text>' . self::CLOSE);
-        self::assertStringContainsString('<text><tspan fill="#e30613" style="font-weight:bold">Hello </tspan><textPath href="#c" fill="#000" style="font-weight:bold">ACME</textPath></text>', $clean);
-        self::assertStringNotContainsString('id="l"', $clean);
-
-        // Also through nested links, which leaves the text on the path drawn
-        $clean = $sanitizer->sanitize(self::OPEN . '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><text><a fill="red"><a><textPath href="#c">ACME</textPath></a></a></text>' . self::CLOSE);
-        self::assertStringContainsString('<text><textPath href="#c" fill="red">ACME</textPath></text>', $clean);
-
-        // The link's own target never becomes the path of the text
-        $clean = $sanitizer->sanitize(self::OPEN . '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/><path id="other" d="M0 0h9"/></defs><text><a href="#other"><textPath xlink:href="#c">ACME</textPath></a></text>' . self::CLOSE);
-        self::assertStringContainsString('<text><textPath xlink:href="#c">ACME</textPath></text>', $clean);
-
-        // Spaces kept by the link stay kept
-        $clean = $sanitizer->sanitize(self::OPEN . '<text xml:space="default"><a xml:space="preserve">  a   b </a></text>' . self::CLOSE);
-        self::assertStringContainsString('<tspan xml:space="preserve">  a   b </tspan>', $clean);
+        self::assertSame($clean, new SvgSanitizer()->sanitize($clean));
     }
 
     public function testEveryAttributeOfTheRootIsChecked(): void

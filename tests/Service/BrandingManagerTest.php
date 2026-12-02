@@ -81,9 +81,9 @@ final class BrandingManagerTest extends TestCase
         self::assertMatchesRegularExpression('/^logo-brand-[0-9a-f]+\.svg$/', $result['logoFilename']);
         $stored = (string) file_get_contents($this->brandingDir() . '/' . $result['logoFilename']);
         self::assertStringContainsString('fill="#123456"', $stored);
-        // A link becomes a plain group: its artwork stays, its target does not
-        self::assertStringContainsString('<g><circle r="2" fill="#654321"/></g>', $stored);
-        foreach (['<script', 'foreignObject', '<iframe', 'onload', 'onclick', 'javascript:', '<a'] as $dangerous) {
+        // A link keeps its artwork and loses its target
+        self::assertStringContainsString('<a><circle r="2" fill="#654321"/></a>', $stored);
+        foreach (['<script', 'foreignObject', '<iframe', 'onload', 'onclick', 'javascript:', 'href'] as $dangerous) {
             self::assertStringNotContainsString($dangerous, $stored, $dangerous);
         }
         self::assertFileEquals($this->brandingDir() . '/' . $result['logoFilename'], $this->faviconDir() . '/favicon.svg');
