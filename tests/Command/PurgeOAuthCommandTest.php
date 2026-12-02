@@ -42,12 +42,16 @@ final class PurgeOAuthCommandTest extends DatabaseTestCase
         $usedClient   = $this->client('used', '2026-09-01', lastUsed: '2026-10-01');
         $recentClient = $this->client('recent', '2026-11-01');
         $oldClient    = $this->client('old-unused', '2026-10-28');
+        // The cut-off for unused registrations is exactly 7 days ago: 2026-10-29 10:00:00 is kept, a second before is not
+        $cutOffClient = $this->client('at-cut-off', '2026-10-29 10:00:00');
+        $beforeCutOff = $this->client('before-cut-off', '2026-10-29 09:59:59');
 
         $active  = $this->grant($usedClient, $user, expiresAt: '2027-01-01');
         $expired = $this->grant($this->client('expired-grant', '2026-06-01', lastUsed: '2026-06-01'), $user, expiresAt: '2026-11-05 10:00:00');
 
         $validToken   = $this->accessToken($active, '2026-11-05 10:30:00');
         $expiredToken = $this->accessToken($active, '2026-11-05 09:59:59');
+        $expiringNow  = $this->accessToken($active, '2026-11-05 10:00:00');
         $this->accessToken($expired, '2026-11-05 11:00:00');
 
         // Codes are kept for a day after they expire (a replayed code can still revoke its connection)
@@ -59,7 +63,7 @@ final class PurgeOAuthCommandTest extends DatabaseTestCase
 
         $tester->assertCommandIsSuccessful();
         self::assertStringContainsString(
-            'Deleted 1 authorization codes, 1 access tokens, 1 connections and 1 client registrations.',
+            'Deleted 1 authorization codes, 2 access tokens, 1 connections and 2 client registrations.',
             (string) preg_replace('/\s+/', ' ', $tester->getDisplay()),
         );
 
@@ -67,10 +71,13 @@ final class PurgeOAuthCommandTest extends DatabaseTestCase
         self::assertNotNull($this->em->find(OAuthClient::class, $usedClient->getId()));
         self::assertNotNull($this->em->find(OAuthClient::class, $recentClient->getId()), 'registered less than 7 days ago');
         self::assertNull($this->em->find(OAuthClient::class, $oldClient->getId()));
+        self::assertNotNull($this->em->find(OAuthClient::class, $cutOffClient->getId()), 'registered exactly at the cut-off');
+        self::assertNull($this->em->find(OAuthClient::class, $beforeCutOff->getId()));
         self::assertNotNull($this->em->find(OAuthGrant::class, $active->getId()));
         self::assertNull($this->em->find(OAuthGrant::class, $expired->getId()));
         self::assertNotNull($this->em->find(OAuthAccessToken::class, $validToken->getId()));
         self::assertNull($this->em->find(OAuthAccessToken::class, $expiredToken->getId()));
+        self::assertNull($this->em->find(OAuthAccessToken::class, $expiringNow->getId()), 'expires exactly now');
         self::assertSame(1, $this->em->getRepository(OAuthAccessToken::class)->count([]), 'tokens of the expired connection are gone with it');
         self::assertNotNull($this->em->find(OAuthAuthorizationCode::class, $recentCode->getId()));
         self::assertNull($this->em->find(OAuthAuthorizationCode::class, $oldCode->getId()));

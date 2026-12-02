@@ -126,7 +126,10 @@ final class OAuthServerTest extends DatabaseTestCase
         $tokens = $this->exchange($client, $code);
         $family = $this->em->getRepository(OAuthGrant::class)->findOneBy([])->getRefreshTokenFamily();
         $secret = (string) static::getContainer()->getParameter('kernel.secret');
-        $future = sprintf('ttr_%s.5.%s', $family, hash_hmac('sha256', 'oauth-refresh:' . $family . ':5', $secret));
+        $sign   = static fn(int $generation): string => sprintf('ttr_%s.%d.%s', $family, $generation, hash_hmac('sha256', 'oauth-refresh:' . $family . ':' . $generation, $secret));
+        // Signed exactly like the real tokens, so the rejection below comes from the generation, not the signature
+        self::assertSame($tokens['refresh_token'], $sign(1));
+        $future = $sign(5);
 
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $future]))->error);
         self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token']]));
@@ -232,6 +235,21 @@ final class OAuthServerTest extends DatabaseTestCase
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]))->error);
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $third['refresh_token']]))->error, 'the thief lost access, too');
         self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]));
+    }
+
+    public function testReuseOfAnOlderGenerationWithinTheGracePeriodRevokesTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $stolen = $this->exchange($client, $code);
+        $second = $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]);
+        self::mockTime('2026-11-05 10:00:10');
+        $third = $this->server->refresh($client, ['refresh_token' => $second['refresh_token']]);
+
+        // Within the grace period of the newest rotation only the previous generation is accepted, not generation 1
+        self::mockTime('2026-11-05 10:00:15');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]))->error);
+        self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]), 'the connection is revoked');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $third['refresh_token']]))->error);
     }
 
     public function testRefreshTokensAreSignedAndCarryNoSecretInTheDatabase(): void

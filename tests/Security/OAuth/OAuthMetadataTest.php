@@ -80,6 +80,9 @@ final class OAuthMetadataTest extends FunctionalTestCase
         self::assertSame(['https://time.example.org'], $resource['authorization_servers']);
     }
 
+    /**
+     * Relies on TRUSTED_PROXIES being empty (.env): with a trusted proxy, its forwarded host is meant to be used.
+     */
     public function testForwardedHeadersOfUntrustedProxiesAreIgnored(): void
     {
         $this->client->request('GET', '/.well-known/oauth-authorization-server', server: [

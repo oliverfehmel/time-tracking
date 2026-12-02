@@ -72,10 +72,10 @@ final class ExternalAccessListenerTest extends ApiTestCase
             self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         } else {
             self::assertSame(403, $response->getStatusCode());
-            self::assertSame(
-                ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Die Organisation hat die Verbindung von KI-Assistenten für dich deaktiviert.']],
-                json_decode((string) $response->getContent(), true),
-            );
+            $body = json_decode((string) $response->getContent(), true);
+            // The language of MCP messages is not settled yet (#37): only the error itself is checked
+            self::assertSame(['2.0', null, -32001], [$body['jsonrpc'], $body['id'], $body['error']['code']]);
+            self::assertNotSame('', $body['error']['message']);
         }
     }
 
@@ -109,10 +109,15 @@ final class ExternalAccessListenerTest extends ApiTestCase
     public function testRequestsWithoutAuthenticatedUserAreLeftToTheFirewall(): void
     {
         $this->factory->settings(['apiAccess' => ExternalAccess::Disabled, 'mcpAccess' => ExternalAccess::Disabled]);
+        static::getContainer()->get('security.token_storage')->setToken(null);
+        $listener = static::getContainer()->get(ExternalAccessListener::class);
 
-        $this->api('GET', '/api/v1/me');
-
-        $this->assertProblem(401, 'unauthorized');
+        // Called directly: over HTTP the firewall answers such requests before this listener runs
+        foreach (['/api/v1/me', '/mcp'] as $path) {
+            $event = new RequestEvent(static::$kernel, Request::create($path, 'POST'), HttpKernelInterface::MAIN_REQUEST);
+            $listener($event);
+            self::assertNull($event->getResponse(), $path);
+        }
     }
 
     /**

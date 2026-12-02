@@ -67,8 +67,7 @@ final class McpTokenHandlerTest extends DatabaseTestCase
         $grant = $this->factory->oauthGrant($this->factory->user());
         $plain = $this->factory->oauthAccessToken($grant, new DateTimeImmutable('2026-11-05 10:00:00'));
 
-        $this->expectException(BadCredentialsException::class);
-        $this->handler->getUserBadgeFrom($plain);
+        $this->assertRejectedWithoutCredential($plain);
     }
 
     public function testTokensOfARevokedConnectionAreRejected(): void
@@ -114,8 +113,17 @@ final class McpTokenHandlerTest extends DatabaseTestCase
     #[DataProvider('invalidTokens')]
     public function testInvalidTokensAreRejected(string $plain): void
     {
-        $this->expectException(BadCredentialsException::class);
-        $this->handler->getUserBadgeFrom($plain);
+        $this->assertRejectedWithoutCredential($plain);
+    }
+
+    private function assertRejectedWithoutCredential(string $plain): void
+    {
+        try {
+            $this->handler->getUserBadgeFrom($plain);
+            self::fail('the token was accepted');
+        } catch (BadCredentialsException) {
+        }
+        self::assertFalse($this->request->attributes->has(BearerCredential::REQUEST_ATTRIBUTE), 'no credential on the request');
     }
 
     public function testRefreshTokenIsNoAccessToken(): void
@@ -134,9 +142,9 @@ final class McpTokenHandlerTest extends DatabaseTestCase
         $tokens = $server->exchangeCode($client, ['code' => $server->issueCode($request, $this->factory->user(), true), 'code_verifier' => $verifier]);
 
         $this->handler->getUserBadgeFrom($tokens['access_token']);
+        $this->request->attributes->remove(BearerCredential::REQUEST_ATTRIBUTE);
 
-        $this->expectException(BadCredentialsException::class);
-        $this->handler->getUserBadgeFrom($tokens['refresh_token']);
+        $this->assertRejectedWithoutCredential($tokens['refresh_token']);
     }
 
     public function testConnectionUsageIsRecordedAtMostOncePerMinute(): void

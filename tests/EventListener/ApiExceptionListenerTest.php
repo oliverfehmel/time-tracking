@@ -107,7 +107,10 @@ final class ApiExceptionListenerTest extends KernelTestCase
     public static function httpExceptions(): iterable
     {
         yield 'bad request'            => [new HttpException(400), 400, 'bad_request'];
+        yield 'forbidden'              => [new HttpException(403), 403, 'forbidden'];
         yield 'not found'              => [new HttpException(404), 404, 'not_found'];
+        yield 'method not allowed'     => [new HttpException(405), 405, 'method_not_allowed'];
+        yield 'conflict'               => [new HttpException(409), 409, 'conflict'];
         yield 'unsupported media type' => [new HttpException(415), 415, 'unsupported_media_type'];
         yield 'unmapped status'        => [new HttpException(418, 'teapot'), 418, 'http_error'];
     }
@@ -120,7 +123,10 @@ final class ApiExceptionListenerTest extends KernelTestCase
         self::assertSame($status, $body['status']);
         self::assertSame($code, $body['code']);
         self::assertNotSame('', $body['detail']);
-        self::assertStringStartsNotWith('api.problem.', $body['detail'], 'every code has a translation');
+        // The translator falls back to German, so a missing English text would not show in the detail
+        $catalogue = static::getContainer()->get('translator')->getCatalogue('en');
+        self::assertTrue($catalogue->defines('api.problem.' . $code), 'English text for ' . $code);
+        self::assertSame($catalogue->get('api.problem.' . $code), $body['detail']);
     }
 
     public function testHttpExceptionHeadersArePassedOn(): void
@@ -128,6 +134,7 @@ final class ApiExceptionListenerTest extends KernelTestCase
         $response = $this->response(new MethodNotAllowedHttpException(['GET', 'PATCH']), 'en');
 
         self::assertSame(405, $response->getStatusCode());
+        self::assertSame('method_not_allowed', json_decode((string) $response->getContent(), true)['code']);
         self::assertSame('GET, PATCH', $response->headers->get('Allow'));
         self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
     }
