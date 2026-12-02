@@ -21,9 +21,9 @@ final class AbsenceQuotaRepositoryTest extends DatabaseTestCase
         $user     = $this->factory->user();
         $vacation = $this->factory->absenceType();
         $sick     = $this->factory->absenceType();
+        $this->factory->quota($this->factory->user(), $vacation, 2026, 25.0); // saved first, so a lookup without the user finds it
         $quota    = $this->factory->quota($user, $vacation, 2026, 30.0);
         $this->factory->quota($user, $vacation, 2027, 28.0);
-        $this->factory->quota($this->factory->user(), $vacation, 2026, 25.0);
 
         self::assertSame($quota, $this->repo->findOneFor($user, $vacation, 2026));
         self::assertNull($this->repo->findOneFor($user, $sick, 2026));

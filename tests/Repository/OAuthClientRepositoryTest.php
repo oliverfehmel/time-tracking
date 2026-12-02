@@ -24,7 +24,7 @@ final class OAuthClientRepositoryTest extends DatabaseTestCase
         $client = $this->client('repo-client', '2026-11-01');
 
         self::assertSame($client, $this->repo->findOneByClientId('repo-client'));
-        self::assertNull($this->repo->findOneByClientId('REPO-CLIENT-unknown'));
+        self::assertNull($this->repo->findOneByClientId('unknown-client'));
     }
 
     public function testDeletesOnlyOldRegistrationsThatNeverObtainedAToken(): void

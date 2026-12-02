@@ -106,6 +106,7 @@ final class AbsenceRequestRepositoryTest extends DatabaseTestCase
         $this->request('2026-10-27', '2026-10-31', AbsenceRequest::STATUS_APPROVED); // ends the day before
         $touchingStart = $this->request('2026-10-28', '2026-11-01', AbsenceRequest::STATUS_APPROVED);
         $this->request('2026-11-10', '2026-11-10'); // pending
+        $this->factory->absenceRequest($this->factory->user(), $this->type, '2026-11-12', status: AbsenceRequest::STATUS_APPROVED); // another user
 
         $found = $this->repo->findApprovedForUserBetween($this->user, new DateTimeImmutable('2026-11-01'), new DateTimeImmutable('2026-12-01'));
 
@@ -150,6 +151,7 @@ final class AbsenceRequestRepositoryTest extends DatabaseTestCase
         $this->factory->absenceRequest($this->user, $sick, '2026-12-01', status: AbsenceRequest::STATUS_APPROVED); // the exclusive end
         $this->factory->absenceRequest($this->user, $sick, '2026-11-03'); // pending
         $this->factory->absenceRequest($this->user, $vacation, '2026-10-29', '2026-10-31', AbsenceRequest::STATUS_APPROVED); // ends the day before
+        $this->factory->absenceRequest($this->factory->user(), $vacation, '2026-11-10', status: AbsenceRequest::STATUS_APPROVED); // another user
 
         $from = new DateTimeImmutable('2026-11-01');
         $to   = new DateTimeImmutable('2026-12-01');

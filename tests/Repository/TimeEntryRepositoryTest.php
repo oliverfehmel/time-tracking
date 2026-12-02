@@ -81,6 +81,7 @@ final class TimeEntryRepositoryTest extends DatabaseTestCase
         $other   = $this->factory->timeEntry($user, '2026-11-05 09:30', '2026-11-05 11:00');
         $this->factory->timeEntry($user, '2026-11-05 07:00', '2026-11-05 08:00'); // ends at the start
         $edited  = $this->factory->timeEntry($user, '2026-11-05 08:00', '2026-11-05 10:00');
+        $this->factory->timeEntry($this->factory->user(), '2026-11-05 10:00', '2026-11-05 11:00'); // another user
 
         $from = new DateTimeImmutable('2026-11-05 08:00');
         $to   = new DateTimeImmutable('2026-11-05 12:00');

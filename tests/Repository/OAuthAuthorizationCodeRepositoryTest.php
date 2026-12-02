@@ -40,6 +40,7 @@ final class OAuthAuthorizationCodeRepositoryTest extends DatabaseTestCase
     public function testCodeCanBeClaimedOnlyOnce(): void
     {
         $code = $this->code('abc', '2026-11-05 10:05');
+        $this->code('def', '2026-11-05 10:05');
         $now  = new DateTimeImmutable('2026-11-05 10:01');
 
         self::assertTrue($this->repo->claim($code, $now));
@@ -47,6 +48,8 @@ final class OAuthAuthorizationCodeRepositoryTest extends DatabaseTestCase
 
         $this->em->clear();
         self::assertTrue($this->repo->findOneByHash(hash('sha256', 'abc'))->isUsed());
+        self::assertFalse($this->repo->findOneByHash(hash('sha256', 'def'))->isUsed(), 'claiming one code leaves the others alone');
+        self::assertTrue($this->repo->claim($this->repo->findOneByHash(hash('sha256', 'def')), $now));
     }
 
     public function testDeletesCodesExpiredBeforeTheGivenTime(): void
