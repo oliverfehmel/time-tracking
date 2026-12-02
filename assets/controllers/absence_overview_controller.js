@@ -9,11 +9,12 @@ export default class extends Controller {
 
     showTooltip(event) {
         const el = event.currentTarget;
-        const html = el.getAttribute("data-absence-tooltip");
-        if (!html) return;
+        // The server renders the tooltip into a <template>; cloning its DOM keeps user input as text
+        const template = el.querySelector("template.absence-bar__tooltip");
+        if (!template) return;
 
         this.activeEl = el;
-        this.tooltipTarget.innerHTML = html;
+        this.tooltipTarget.replaceChildren(template.content.cloneNode(true));
         this.tooltipTarget.hidden = false;
 
         this.position(event);

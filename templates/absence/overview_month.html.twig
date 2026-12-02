@@ -116,16 +116,17 @@
                                              left: calc(({{ bar.startDay - 1 }} * {{ dayPercent }}) * 1%);
                                              width: calc({{ bar.days }} * {{ dayPercent }}%);
                                          "
-                                         data-action="mouseover->absence-overview#showTooltip mousemove->absence-overview#moveTooltip mouseout->absence-overview#hideTooltip"
-                                         data-absence-tooltip="
+                                         data-action="mouseover->absence-overview#showTooltip mousemove->absence-overview#moveTooltip mouseout->absence-overview#hideTooltip">
+                  {# Rendered as DOM and cloned by the controller: one escaping step, no innerHTML #}
+                  <template class="absence-bar__tooltip">
                        <strong>{{ bar.typeName }}</strong><br>
                        {{ monthStart|date('Y') }}-{{ monthStart|date('m') }}-{{ '%02d'|format(bar.startDay) }}
                        {{ 'absence_overview.tooltip_period_separator'|trans }}
                        {{ monthStart|date('Y') }}-{{ monthStart|date('m') }}-{{ '%02d'|format(bar.endDay) }}<br>
                        {% if bar.halfDay %}{{ 'general.half_day'|trans }}<br>{% endif %}
                        {{ 'absence_overview.tooltip_status'|trans({'status': ('general.' ~ bar.status)|trans}) }}
-                       {% if bar.comment %}<br>{{ 'absence_overview.tooltip_comment'|trans({'comment': bar.comment|e('html_attr')}) }}{% endif %}
-                     ">
+                       {% if bar.comment %}<br>{{ 'absence_overview.tooltip_comment'|trans({'comment': bar.comment}) }}{% endif %}
+                  </template>
                   <span class="absence-bar__label">
                     {% if bar.halfDay %}½ {% endif %}{{ bar.typeName }}{% if isPending %} ({{ 'general.pending'|trans }}){% endif %}
                   </span>

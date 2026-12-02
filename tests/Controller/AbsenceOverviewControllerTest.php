@@ -31,9 +31,26 @@ final class AbsenceOverviewControllerTest extends FunctionalTestCase
 
         $crawler = $this->client->request('GET', '/absences/overview?month=2030-06');
 
-        $tooltip = (string) $crawler->filter('.absence-bar')->attr('data-absence-tooltip');
+        $tooltip = $crawler->filter('.absence-bar template.absence-bar__tooltip')->html();
         self::assertStringContainsString('Ausstehend', $tooltip);
         self::assertStringNotContainsString('pending', $tooltip);
+    }
+
+    public function testTooltipShowsTypeNameAndCommentAsText(): void
+    {
+        $type = $this->factory->absenceType(name: '<img src=x onerror=alert(1)>');
+        $this->factory->absenceRequest($this->factory->user(), $type, '2030-06-03', comment: '<script>alert(2)</script> & more');
+        $this->loginAs($this->factory->user());
+
+        $crawler = $this->client->request('GET', '/absences/overview?month=2030-06');
+
+        $bar = $crawler->filter('.absence-bar');
+        self::assertNull($bar->attr('data-absence-tooltip'), 'no HTML in attributes that JavaScript would insert');
+        $tooltip = $bar->filter('template.absence-bar__tooltip')->html();
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $tooltip);
+        self::assertStringContainsString('&lt;script&gt;alert(2)&lt;/script&gt; &amp; more', $tooltip);
+        self::assertStringNotContainsString('<img', $tooltip);
+        self::assertStringNotContainsString('<script', $tooltip);
     }
 
     public function testInvalidMonthFallsBackToTheCurrentMonth(): void
