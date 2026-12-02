@@ -17,7 +17,7 @@ use DOMElement;
  * being stored incomplete. Content inside a removed foreignObject (e.g. the private data of Illustrator exports) is
  * dropped without a check.
  *
- * Not limited: how much work the browser has to do to draw the file (references via <use>, masks, clip paths or
+ * A file with more than MAX_ELEMENTS elements is rejected. Not limited: how much work the browser has to do to draw the file (references via <use>, masks, clip paths or
  * patterns can multiply each other). Only admins can upload a logo.
  *
  * The logo is shown via <img>, where browsers never run scripts; the cleaning matters when the file is opened
@@ -31,6 +31,9 @@ final class SvgSanitizer
 
     /** Upper limit for a document after entity expansion (the upload itself is limited to 4 MB) */
     private const int MAX_EXPANDED_BYTES = 8 * 1024 * 1024;
+
+    /** Far more elements than a logo needs; keeps the time and memory of the cleaning bounded */
+    private const int MAX_ELEMENTS = 50_000;
 
     /** Local names, compared lower-case */
     private const array ELEMENTS = [
@@ -93,6 +96,9 @@ final class SvgSanitizer
         // "<!DOCTYPE" inside a comment) and would reach libxml unchecked
         if ($dom->doctype !== null) {
             throw LogoViolation::unreadable();
+        }
+        if ($dom->getElementsByTagName('*')->length > self::MAX_ELEMENTS) {
+            throw LogoViolation::unsupportedSvg();
         }
 
         // Comments and processing instructions (e.g. xml-stylesheet) next to the root
@@ -179,13 +185,13 @@ final class SvgSanitizer
     }
 
     /**
-     * Whether anything is drawn: a shape, text, an embedded image with content or a <use> of something that contains
-     * one. It only counts when every element above it draws its content (shapes in definitions, clip paths, masks or
-     * patterns are only referenced).
+     * Whether anything is drawn: a shape, text with content, an embedded image with data, or a <use> of an element that
+     * draws something. It only counts when every element above it draws its content (shapes in definitions, clip
+     * paths, masks or patterns are only referenced). Two passes over the document keep this linear in its size.
      */
     private static function drawsSomething(DOMElement $root): bool
     {
-        $elements = iterator_to_array($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*'));
+        $elements = iterator_to_array($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*'), false);
         $ids      = [];
         foreach ($elements as $element) {
             $id = $element->getAttribute('id');
@@ -195,19 +201,47 @@ final class SvgSanitizer
             }
         }
 
-        $hasContent = [];
+        // Bottom-up: whether an element draws something once it is shown. A <use> inside counts when its target
+        // exists (the chain is not followed further).
+        $draws   = [];
+        $hasText = [];
+        foreach ([...array_reverse($elements), $root] as $element) {
+            $childDraws = false;
+            $text       = false;
+            foreach ($element->childNodes as $child) {
+                if ($child instanceof DOMElement) {
+                    $childDraws = $childDraws || ($draws[spl_object_id($child)] ?? false);
+                    $text       = $text || ($hasText[spl_object_id($child)] ?? false);
+                } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
+                    $text = trim($child->nodeValue) !== '';
+                }
+            }
+            $key           = spl_object_id($element);
+            $hasText[$key] = $text;
+            $draws[$key]   = match ($element->localName) {
+                'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon' => true,
+                'text'  => $text,
+                'image' => self::hasImageData($element),
+                'use'   => self::target($element, $ids) !== null,
+                // A symbol only draws through a <use>, and it is only shown there
+                'svg', 'g', 'switch', 'symbol' => $childDraws,
+                default => false,
+            };
+        }
+
+        // Top-down: an element is shown when everything above it draws its content
+        $shown = [spl_object_id($root) => true];
         foreach ($elements as $element) {
-            if (!in_array($element->localName, self::DRAWING_ELEMENTS, true) || !self::isRendered($element)) {
+            $parent = $element->parentNode;
+            $isShown = ($shown[spl_object_id($parent)] ?? false) && in_array($parent->localName, self::DRAWING_CONTAINERS, true);
+            $shown[spl_object_id($element)] = $isShown;
+            if (!$isShown || !in_array($element->localName, self::DRAWING_ELEMENTS, true)) {
                 continue;
             }
-            $draws = match ($element->localName) {
-                'text'  => trim($element->textContent) !== '',
-                'image' => self::hasImageData($element),
-                'use'   => ($target = $ids[substr(self::href($element), 1)] ?? null) !== null
-                    && ($hasContent[spl_object_id($target)] ??= self::containsDrawing($target)),
-                default => true,
-            };
-            if ($draws) {
+            $drawn = $element->localName === 'use'
+                ? ($target = self::target($element, $ids)) !== null && $draws[spl_object_id($target)]
+                : $draws[spl_object_id($element)];
+            if ($drawn) {
                 return true;
             }
         }
@@ -215,30 +249,16 @@ final class SvgSanitizer
         return false;
     }
 
-    private static function isRendered(DOMElement $element): bool
+    /**
+     * The element a <use> refers to, or null when it is missing or contains the <use> itself (a cycle draws nothing).
+     *
+     * @param array<string, DOMElement> $ids
+     */
+    private static function target(DOMElement $use, array $ids): ?DOMElement
     {
-        for ($parent = $element->parentNode; $parent instanceof DOMElement; $parent = $parent->parentNode) {
-            if (!in_array($parent->localName, self::DRAWING_CONTAINERS, true)) {
-                return false;
-            }
-        }
+        $target = $ids[substr(self::href($use), 1)] ?? null;
 
-        return true;
-    }
-
-    /** Whether the target of a <use> is or contains a shape, text, image or another <use> (whose end is not followed) */
-    private static function containsDrawing(DOMElement $target): bool
-    {
-        if (in_array($target->localName, self::DRAWING_ELEMENTS, true)) {
-            return true;
-        }
-        foreach ($target->getElementsByTagNameNS(self::SVG_NAMESPACE, '*') as $element) {
-            if (in_array($element->localName, self::DRAWING_ELEMENTS, true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $target === null || $target->contains($use) ? null : $target;
     }
 
     private static function hasImageData(DOMElement $image): bool

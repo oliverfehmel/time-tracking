@@ -108,6 +108,13 @@ final class SvgSanitizerTest extends TestCase
         yield 'use of a gradient'           => ['<defs><linearGradient id="g"/></defs><use href="#g"/>'];
         yield 'use of a removed element'    => ['<foreignObject><path id="p" d="M0 0"/></foreignObject><use href="#p"/>'];
         yield 'image without data'          => ['<image width="1" height="1" href="data:image/png;base64, "/>'];
+        yield 'use of an image without data' => ['<defs><image id="i" href="data:image/png;base64,"/></defs><use href="#i"/>'];
+        yield 'use of empty text'           => ['<defs><text id="t"> </text></defs><use href="#t"/>'];
+        yield 'use of a dangling use'       => ['<defs><use id="u" href="#nothing"/></defs><use href="#u"/>'];
+        yield 'use of itself'               => ['<use id="u" href="#u"/>'];
+        yield 'use of its own group'        => ['<g id="loop"><use href="#loop"/></g>'];
+        yield 'use of a group with a clip path only' => ['<defs><g id="g"><clipPath id="c"><rect width="1" height="1"/></clipPath></g></defs><use href="#g"/>'];
+        yield 'use of a symbol with nothing' => ['<symbol id="s"><title>x</title></symbol><use href="#s"/>'];
     }
 
     /**
@@ -435,12 +442,45 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringNotContainsString('evil.example', $clean);
     }
 
-    public function testManyReferencesAreCleanedQuickly(): void
+    /**
+     * Crafted files must not make the cleaning itself slow (it runs within the request's time limit).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function largeDocuments(): iterable
     {
-        $svg   = self::OPEN . '<defs><path id="a" d="M0 0h1v1H0z"/></defs>' . str_repeat('<use href="#a"/>', 20_000) . self::CLOSE;
+        yield 'many references' => [self::OPEN . '<defs><path id="a" d="M0 0h1v1H0z"/></defs>' . str_repeat('<use href="#a"/>', 20_000) . self::CLOSE];
+
+        // Nested targets, each referenced once, around a large body that draws nothing: nothing returns early
+        $levels = 250;
+        $head   = '';
+        $uses   = '';
+        for ($i = 0; $i < $levels; ++$i) {
+            $head .= '<g id="g' . $i . '">';
+            $uses .= '<use href="#g' . $i . '"/>';
+        }
+        yield 'nested references' => [self::OPEN . '<defs>' . $head . str_repeat('<g/>', 49_000) . str_repeat('</g>', $levels) . '</defs>' . $uses . self::CLOSE];
+    }
+
+    public function testRejectsFilesWithTooManyElements(): void
+    {
+        try {
+            new SvgSanitizer()->sanitize(self::OPEN . str_repeat('<g/>', 50_000) . self::DRAWING . self::CLOSE);
+            self::fail('a file with too many elements was accepted');
+        } catch (DomainRuleViolation $violation) {
+            self::assertSame('logo_svg_unsupported', $violation->rule);
+        }
+    }
+
+    #[DataProvider('largeDocuments')]
+    public function testLargeDocumentsAreCheckedQuickly(string $svg): void
+    {
         $start = microtime(true);
 
-        new SvgSanitizer()->sanitize($svg);
+        try {
+            new SvgSanitizer()->sanitize($svg);
+        } catch (DomainRuleViolation) {
+        }
 
         self::assertLessThan(5.0, microtime(true) - $start);
     }
