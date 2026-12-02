@@ -79,10 +79,12 @@ final class McpContextTest extends DatabaseTestCase
         yield 'offset without colon' => ['2026-11-05T09:30:00+0100'];
         yield 'offset out of range' => ['2026-11-05T09:30:00+25:00'];
         yield 'space and offset' => ['2026-11-05 09:30:00+01:00'];
-        // PHP rolls these over (to March 2nd, the next day, the next minute) instead of rejecting them
-        yield 'RFC 3339 impossible date' => ['2026-02-30T08:00:00Z'];
-        yield 'RFC 3339 hour 24' => ['2026-11-05T24:00:00Z'];
         yield 'RFC 3339 minute 60' => ['2026-11-05T10:60:00+01:00'];
+        // PHP rolls these over (to March 2nd, May 1st, the next day, the next minute) instead of rejecting them
+        yield 'RFC 3339 impossible date' => ['2026-02-30T08:00:00Z'];
+        yield 'RFC 3339 April 31st' => ['2026-04-31T08:00:00Z'];
+        yield 'RFC 3339 hour 24' => ['2026-11-05T24:00:00Z'];
+        yield 'RFC 3339 hour 24 and minutes' => ['2026-11-05T24:30:00Z'];
         yield 'RFC 3339 second 60' => ['2026-11-05T10:00:60Z'];
     }
 
@@ -162,6 +164,18 @@ final class McpContextTest extends DatabaseTestCase
         self::assertSame('2026-11-05T08:00:00+01:00', $this->context->parseDateTime('08:00', $day)->format(DATE_ATOM));
         self::assertSame('2026-11-05T09:30:00+01:00', $this->context->parseDateTime('2026-11-05T08:30:00Z', $day)->format(DATE_ATOM));
         self::assertSame('2026-03-29T03:30:00+02:00', $this->context->parseDateTime('2026-03-29 03:30', $day)->format(DATE_ATOM), 'after the switch to summer time');
+        self::assertSame('2026-03-29T01:59:00+01:00', $this->context->parseDateTime('01:59', new DateTimeImmutable('2026-03-29'))->format(DATE_ATOM), 'before the switch');
+        // On the switch back, 02:30 exists twice: the first one counts
+        self::assertSame('2026-10-25T02:30:00+02:00', $this->context->parseDateTime('2026-10-25 02:30', $day)->format(DATE_ATOM));
+
+        // 02:00 to 02:59 does not exist on the day of the switch to summer time: rejected, not moved to 03:xx
+        foreach (['02:30' => new DateTimeImmutable('2026-03-29'), '2026-03-29 02:30' => $day, '2026-03-29T02:00:15' => $day] as $input => $on) {
+            try {
+                $this->context->parseDateTime($input, $on);
+                self::fail($input . ' was accepted');
+            } catch (ToolCallException) {
+            }
+        }
     }
 
     public function testTimesFromTheLastThreeMinutesMeanNowForUsersWhoMayNotChangePastTimes(): void

@@ -241,6 +241,18 @@ final class TimeEntryApiTest extends ApiTestCase
         self::assertSame('2026-11-04 08:00', $this->reload($entry)->getStartedAt()->format('Y-m-d H:i'));
     }
 
+    public function testEntryCannotBeMovedOutOfALockedMonth(): void
+    {
+        $me    = $this->actAs($this->factory->user());
+        $entry = $this->factory->timeEntry($me, '2026-09-30 08:00', '2026-09-30 12:00');
+
+        // The new day is editable, the original one is not
+        $this->api('PATCH', '/api/v1/time-entries/' . $entry->getId(), ['startedAt' => '2026-11-04T08:00:00+00:00', 'stoppedAt' => '2026-11-04T12:00:00+00:00']);
+
+        $this->assertProblem(403, 'month_not_editable');
+        self::assertSame('2026-09-30 08:00', $this->reload($entry)->getStartedAt()->format('Y-m-d H:i'));
+    }
+
     public function testRunningEntryCanOnlyBeChangedViaTimer(): void
     {
         $me    = $this->actAs($this->factory->user());

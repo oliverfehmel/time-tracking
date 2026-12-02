@@ -53,7 +53,8 @@ final class ApiDates
      */
     public static function tryParseDateTime(string $value): ?DateTimeImmutable
     {
-        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/i', $value) !== 1) {
+        // Offsets as RFC 3339 allows them (hour 00-23, minute 00-59): PHP would accept e.g. +99:99 and shift the time
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i', $value) !== 1) {
             return null;
         }
 

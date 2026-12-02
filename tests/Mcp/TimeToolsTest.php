@@ -373,6 +373,8 @@ final class TimeToolsTest extends McpTestCase
         self::assertStringContainsString('(month_not_editable)', $this->toolError('update_time_entry', ['id' => $recent->getId(), 'start' => '2026-09-30 13:00', 'end' => '2026-09-30 14:00']));
         self::assertStringContainsString('(month_not_editable)', $this->toolError('delete_time_entry', ['id' => $old->getId()]));
         self::assertStringContainsString('Ungültige Zeitangabe', $this->toolError('create_time_entry', ['start' => '8 Uhr', 'end' => '09:00']));
+        // Rolled over to March 2nd before: now refused, nothing is recorded
+        self::assertStringContainsString('Ungültige Zeitangabe', $this->toolError('create_time_entry', ['start' => '2026-02-30T08:00:00Z', 'end' => '2026-02-30T09:00:00Z']));
 
         $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
         self::assertStringContainsString('(time_editing_disabled)', $this->toolError('create_time_entry', ['start' => '13:00', 'end' => '14:00']));

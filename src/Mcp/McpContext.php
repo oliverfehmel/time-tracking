@@ -185,19 +185,26 @@ final readonly class McpContext
 
     /**
      * A point in time in the current zone (the caller's, or the target user's for admins): "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
-     * RFC 3339 with offset. Seconds are dropped for the short forms.
+     * RFC 3339 with offset. Seconds are dropped for the short forms. A local time that does not exist on that day (in
+     * the gap of the switch to summer time) is rejected instead of being moved by an hour.
      */
     public function parseDateTime(string $value, DateTimeImmutable $day): DateTimeImmutable
     {
         $value = trim($value);
 
         if (preg_match('/^(\d{1,2})[:.](\d{2})$/', $value, $m) === 1 && (int) $m[1] < 24 && (int) $m[2] < 60) {
-            return $day->setTime((int) $m[1], (int) $m[2]);
+            $time = $day->setTime((int) $m[1], (int) $m[2]);
+            if (self::isWallClock($time, (int) $m[1], (int) $m[2])) {
+                return $time;
+            }
         }
 
         if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1
             && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
-            return $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
+            $time = $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
+            if (self::isWallClock($time, (int) $m[2], (int) $m[3])) {
+                return $time;
+            }
         }
 
         // PHP would roll impossible values over (2026-02-30 → March 2nd, 24:00 → the next day), so check them first
@@ -285,6 +292,12 @@ final readonly class McpContext
     public static function timeZone(): DateTimeZone
     {
         return new DateTimeZone(date_default_timezone_get());
+    }
+
+    /** Whether the clock shows the time that was asked for (not so in the gap of the switch to summer time) */
+    private static function isWallClock(DateTimeImmutable $time, int $hour, int $minute): bool
+    {
+        return (int) $time->format('G') === $hour && (int) $time->format('i') === $minute;
     }
 
     private static function tryDate(string $value): ?DateTimeImmutable

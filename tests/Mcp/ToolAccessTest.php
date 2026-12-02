@@ -5,6 +5,7 @@ namespace App\Tests\Mcp;
 use App\Entity\AbsenceRequest;
 use App\Entity\ApiToken;
 use App\Entity\TimeEntry;
+use App\Entity\User;
 use App\Security\ApiTokenManager;
 use App\Tests\Support\McpTestCase;
 
@@ -22,47 +23,33 @@ final class ToolAccessTest extends McpTestCase
 
     public function testEveryWritingToolRefusesAReadOnlyCredential(): void
     {
-        $me      = $this->factory->user();
-        $entry   = $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
-        $type    = $this->factory->absenceType();
-        $absence = $this->factory->absenceRequest($me, $type, '2026-11-20');
-        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $me = $this->factory->admin();
+        ['calls' => $calls, 'entry' => $entry, 'absence' => $absence] = $this->writingCalls($me);
         $this->actAs($me, ApiToken::SCOPE_READ);
 
-        $calls = [
-            ['start_timer', []],
-            ['stop_timer', []],
-            ['create_time_entry', ['start' => '13:00', 'end' => '14:00', 'date' => 'yesterday']],
-            ['update_time_entry', ['id' => $entry->getId(), 'end' => '12:30']],
-            ['delete_time_entry', ['id' => $entry->getId()]],
-            ['set_work_location', ['location' => 'anything']],
-            ['clear_work_location', []],
-            ['request_absence', ['type' => $type->getKeyName(), 'startDate' => '2026-11-23']],
-            ['cancel_absence_request', ['id' => $absence->getId()]],
-        ];
-        foreach ($calls as [$tool, $arguments]) {
+        foreach ($calls as $tool => $arguments) {
             self::assertStringContainsString('nur lesen', $this->toolError($tool, $arguments), $tool);
         }
 
         $this->em->clear();
-        self::assertNotNull($this->em->find(TimeEntry::class, $entry->getId()));
-        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $absence->getId())->getStatus());
+        self::assertNotNull($this->em->find(TimeEntry::class, $entry));
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $absence)->getStatus());
+        self::assertQueuedEmailCount(0);
     }
 
     /**
-     * Keeps the two read-only tests above complete: a new tool that may change data must be added there.
+     * Keeps the read-only test above complete: every tool that may change data has a call there.
      */
     public function testEveryWritingToolIsCoveredByTheReadOnlyChecks(): void
     {
-        $this->actAs($this->factory->admin());
+        $me    = $this->factory->admin();
+        $calls = $this->writingCalls($me)['calls'];
+        $this->actAs($me);
 
         $tools   = $this->rpc('tools/list')['result']['tools'];
         $writing = array_column(array_filter($tools, static fn(array $t) => ($t['annotations']['readOnlyHint'] ?? false) !== true), 'name');
 
-        self::assertEqualsCanonicalizing([
-            'start_timer', 'stop_timer', 'create_time_entry', 'update_time_entry', 'delete_time_entry', 'set_work_location',
-            'clear_work_location', 'request_absence', 'cancel_absence_request', 'admin_approve_absence_request', 'admin_reject_absence_request',
-        ], $writing);
+        self::assertEqualsCanonicalizing($writing, array_keys($calls));
     }
 
     public function testRegularUsersCannotCallAnyAdminTool(): void
@@ -84,15 +71,6 @@ final class ToolAccessTest extends McpTestCase
         $this->em->clear();
         self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $pending->getId())->getStatus());
         self::assertQueuedEmailCount(0);
-    }
-
-    public function testAdminDecisionsRefuseAReadOnlyCredential(): void
-    {
-        $pending = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2026-11-20');
-        $this->actAs($this->factory->admin(), ApiToken::SCOPE_READ);
-
-        self::assertStringContainsString('nur lesen', $this->toolError('admin_approve_absence_request', ['id' => $pending->getId()]));
-        self::assertStringContainsString('nur lesen', $this->toolError('admin_reject_absence_request', ['id' => $pending->getId(), 'reason' => 'x']));
     }
 
     public function testRegularUsersCannotNameAnotherUser(): void
@@ -150,5 +128,37 @@ final class ToolAccessTest extends McpTestCase
         self::assertSame($other->getId(), $this->callTool('get_time_report', ['userId' => $other->getId()])['userId']);
         self::assertSame($other->getId(), $this->callTool('get_absence_quotas', ['userId' => $other->getId()])['userId']);
         self::assertSame($other->getId(), $this->callTool('list_holidays', ['userId' => $other->getId()])['userId']);
+    }
+
+    /**
+     * One call per tool that may change data (all of them would be allowed for this admin with a read/write token).
+     *
+     * @return array{calls: array<string, array<string,mixed>>, entry: int, absence: int}
+     */
+    private function writingCalls(User $me): array
+    {
+        $entry   = $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
+        $type    = $this->factory->absenceType();
+        $absence = $this->factory->absenceRequest($me, $type, '2026-11-20');
+        $foreign = $this->factory->absenceRequest($this->factory->user(), $type, '2026-11-27');
+        $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+
+        return [
+            'calls' => [
+                'start_timer'                   => [],
+                'stop_timer'                    => [],
+                'create_time_entry'             => ['start' => '13:00', 'end' => '14:00', 'date' => 'yesterday'],
+                'update_time_entry'             => ['id' => $entry->getId(), 'end' => '12:30'],
+                'delete_time_entry'             => ['id' => $entry->getId()],
+                'set_work_location'             => ['location' => 'anything'],
+                'clear_work_location'           => [],
+                'request_absence'               => ['type' => $type->getKeyName(), 'startDate' => '2026-11-23'],
+                'cancel_absence_request'        => ['id' => $absence->getId()],
+                'admin_approve_absence_request' => ['id' => $foreign->getId()],
+                'admin_reject_absence_request'  => ['id' => $foreign->getId(), 'reason' => 'x'],
+            ],
+            'entry'   => $entry->getId(),
+            'absence' => $absence->getId(),
+        ];
     }
 }

@@ -13,12 +13,58 @@ use App\Entity\WorkLocation;
 use App\Tests\Support\ApiTestCase;
 
 /**
- * A read-only token is rejected on every writing endpoint — also for admins, and with requests that would succeed
- * with a read/write token — and nothing changes.
+ * A read-only token is rejected on every writing endpoint — also for admins — and nothing changes. The same requests
+ * pass the scope check with a read/write token, so the rejection really comes from the token's scope.
  */
 final class ReadOnlyTokenTest extends ApiTestCase
 {
     public function testEveryWritingEndpointRejectsAReadOnlyToken(): void
+    {
+        ['calls' => $calls, 'records' => $records] = $this->scenario(ApiToken::SCOPE_READ);
+        $counts = $this->counts();
+        self::assertEqualsCanonicalizing(self::writingRoutes(), array_keys($calls), 'every writing route is checked here');
+
+        foreach ($calls as $route => [$method, $uri, $json, $token]) {
+            $this->withToken($token);
+            $body = $this->api($method, $uri, $json);
+            self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), 'the request reached ' . $route);
+            self::assertSame(403, $this->lastResponse()->getStatusCode(), $route);
+            self::assertSame('read_only_token', $body['code'], $route);
+            // The kernel reboots before every request: mails must be checked per request
+            self::assertQueuedEmailCount(0, message: $route);
+        }
+
+        $this->em->clear();
+        self::assertSame($counts, $this->counts());
+        self::assertSame('Unchanged', $this->em->find(User::class, $records['user'])->getName());
+        self::assertSame('Unchanged type', $this->em->find(AbsenceType::class, $records['type'])->getName());
+        self::assertSame(10.0, $this->em->find(AbsenceQuota::class, $records['quota'])->getQuotaDays());
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $records['pending'])->getStatus());
+        self::assertSame('Unchanged holiday', $this->em->find(Holiday::class, $records['holiday'])->getName());
+        self::assertSame('12:00', $this->em->find(TimeEntry::class, $records['entry'])->getStoppedAt()->format('H:i'));
+        self::assertNull($this->em->find(TimeEntry::class, $records['timer'])->getStoppedAt());
+        self::assertNotSame($records['otherType'], $this->em->find(WorkLocation::class, $records['location'])->getLocationType()->getId());
+    }
+
+    public function testTheSameRequestsPassTheScopeCheckWithAReadWriteToken(): void
+    {
+        ['calls' => $calls] = $this->scenario(ApiToken::SCOPE_READ_WRITE);
+
+        foreach ($calls as $route => [$method, $uri, $json, $token]) {
+            $this->withToken($token);
+            $body = $this->api($method, $uri, $json);
+            self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), 'the request reached ' . $route);
+            self::assertLessThan(400, $this->lastResponse()->getStatusCode(), $route . ': ' . json_encode($body));
+        }
+    }
+
+    /**
+     * One request per writing route, each of which succeeds with a read/write token when run in this order. The timer
+     * is started by a user without a running timer, everything else is done by an admin.
+     *
+     * @return array{calls: array<string, array{string, string, ?array<string,mixed>, string}>, records: array<string,int>}
+     */
+    private function scenario(string $scope): array
     {
         self::mockTime('2026-11-05 10:00:00');
         $admin     = $this->factory->admin();
@@ -27,57 +73,56 @@ final class ReadOnlyTokenTest extends ApiTestCase
         $type      = $this->factory->absenceType(name: 'Unchanged type');
         $quota     = $this->factory->quota($user, $type, 2030, 10.0);
         $pending   = $this->factory->absenceRequest($user, $type, '2030-03-04');
+        $toCancel  = $this->factory->absenceRequest($user, $type, '2030-03-11');
+        $toReject  = $this->factory->absenceRequest($user, $type, '2030-03-18');
         $holiday   = $this->factory->holiday('2030-01-06', [$user], name: 'Unchanged holiday');
         $entry     = $this->factory->timeEntry($user, '2026-11-04 08:00', '2026-11-04 12:00');
         $timer     = $this->factory->timeEntry($admin, '2026-11-05 08:00', null);
         $location  = $this->factory->workLocation($user, '2026-11-03', $this->factory->workLocationType());
         $otherType = $this->factory->workLocationType();
-        $counts    = $this->counts();
-        $this->actAs($admin, ApiToken::SCOPE_READ);
+        // Tokens before the first request (the kernel reboots between requests)
+        $adminToken = $this->tokenFor($admin, $scope);
+        $userToken  = $this->tokenFor($user, $scope);
 
-        $u    = $user->getId();
+        $u     = $user->getId();
         $calls = [
-            'api_v1_absence_quotas_set'       => ['PUT', "/api/v1/users/$u/absence-quotas/2030/{$type->getId()}", ['quotaDays' => 5]],
-            'api_v1_absence_quotas_delete'    => ['DELETE', "/api/v1/users/$u/absence-quotas/2030/{$type->getId()}", null],
-            'api_v1_absence_requests_create'  => ['POST', '/api/v1/absence-requests', ['typeId' => $type->getId(), 'startDate' => '2030-05-06', 'userId' => $u]],
-            'api_v1_absence_requests_cancel'  => ['POST', "/api/v1/absence-requests/{$pending->getId()}/cancel", null],
-            'api_v1_absence_requests_approve' => ['POST', "/api/v1/absence-requests/{$pending->getId()}/approve", null],
-            'api_v1_absence_requests_reject'  => ['POST', "/api/v1/absence-requests/{$pending->getId()}/reject", ['reason' => 'No']],
-            'api_v1_absence_types_create'     => ['POST', '/api/v1/absence-types', ['name' => 'New', 'key' => 'read_only_new']],
-            'api_v1_absence_types_update'     => ['PATCH', "/api/v1/absence-types/{$type->getId()}", ['name' => 'Changed']],
-            'api_v1_holidays_create'          => ['POST', '/api/v1/holidays', ['name' => 'New', 'date' => '2030-12-26']],
-            'api_v1_holidays_update'          => ['PATCH', "/api/v1/holidays/{$holiday->getId()}", ['name' => 'Changed']],
-            'api_v1_holidays_delete'          => ['DELETE', "/api/v1/holidays/{$holiday->getId()}", null],
-            'api_v1_time_entries_create'      => ['POST', '/api/v1/time-entries', ['startedAt' => '2026-11-04T13:00:00+00:00', 'stoppedAt' => '2026-11-04T14:00:00+00:00', 'userId' => $u]],
-            'api_v1_time_entries_update'      => ['PATCH', "/api/v1/time-entries/{$entry->getId()}", ['stoppedAt' => '2026-11-04T12:30:00+00:00']],
-            'api_v1_time_entries_delete'      => ['DELETE', "/api/v1/time-entries/{$entry->getId()}", null],
-            'api_v1_timer_start'              => ['POST', '/api/v1/timer/start', null],
-            'api_v1_timer_stop'               => ['POST', '/api/v1/timer/stop', null],
-            'api_v1_users_create'             => ['POST', '/api/v1/users', ['email' => 'new@example.test', 'name' => 'New', 'password' => 'secret123']],
-            'api_v1_users_update'             => ['PATCH', "/api/v1/users/$u", ['name' => 'Changed']],
-            'api_v1_users_delete'             => ['DELETE', "/api/v1/users/{$free->getId()}", null],
-            'api_v1_work_locations_set'       => ['PUT', "/api/v1/users/$u/work-locations/2026-11-03", ['locationTypeId' => $otherType->getId()]],
-            'api_v1_work_locations_clear'     => ['DELETE', "/api/v1/users/$u/work-locations/2026-11-03", null],
+            'api_v1_absence_quotas_set'       => ['PUT', "/api/v1/users/$u/absence-quotas/2030/{$type->getId()}", ['quotaDays' => 5], $adminToken],
+            'api_v1_absence_quotas_delete'    => ['DELETE', "/api/v1/users/$u/absence-quotas/2030/{$type->getId()}", null, $adminToken],
+            'api_v1_absence_requests_create'  => ['POST', '/api/v1/absence-requests', ['typeId' => $type->getId(), 'startDate' => '2030-05-06', 'userId' => $u], $adminToken],
+            'api_v1_absence_requests_cancel'  => ['POST', "/api/v1/absence-requests/{$toCancel->getId()}/cancel", null, $adminToken],
+            'api_v1_absence_requests_approve' => ['POST', "/api/v1/absence-requests/{$pending->getId()}/approve", null, $adminToken],
+            'api_v1_absence_requests_reject'  => ['POST', "/api/v1/absence-requests/{$toReject->getId()}/reject", ['reason' => 'No'], $adminToken],
+            'api_v1_absence_types_create'     => ['POST', '/api/v1/absence-types', ['name' => 'New', 'key' => 'read_only_new'], $adminToken],
+            'api_v1_absence_types_update'     => ['PATCH', "/api/v1/absence-types/{$type->getId()}", ['name' => 'Changed'], $adminToken],
+            'api_v1_holidays_create'          => ['POST', '/api/v1/holidays', ['name' => 'New', 'date' => '2030-12-26'], $adminToken],
+            'api_v1_holidays_update'          => ['PATCH', "/api/v1/holidays/{$holiday->getId()}", ['name' => 'Changed'], $adminToken],
+            'api_v1_holidays_delete'          => ['DELETE', "/api/v1/holidays/{$holiday->getId()}", null, $adminToken],
+            'api_v1_time_entries_create'      => ['POST', '/api/v1/time-entries', ['startedAt' => '2026-11-04T13:00:00+00:00', 'stoppedAt' => '2026-11-04T14:00:00+00:00', 'userId' => $u], $adminToken],
+            'api_v1_time_entries_update'      => ['PATCH', "/api/v1/time-entries/{$entry->getId()}", ['stoppedAt' => '2026-11-04T12:30:00+00:00'], $adminToken],
+            'api_v1_time_entries_delete'      => ['DELETE', "/api/v1/time-entries/{$entry->getId()}", null, $adminToken],
+            'api_v1_timer_start'              => ['POST', '/api/v1/timer/start', null, $userToken],
+            'api_v1_timer_stop'               => ['POST', '/api/v1/timer/stop', null, $adminToken],
+            'api_v1_users_create'             => ['POST', '/api/v1/users', ['email' => 'new@example.test', 'name' => 'New', 'password' => 'secret123'], $adminToken],
+            'api_v1_users_update'             => ['PATCH', "/api/v1/users/$u", ['name' => 'Changed'], $adminToken],
+            'api_v1_users_delete'             => ['DELETE', "/api/v1/users/{$free->getId()}", null, $adminToken],
+            'api_v1_work_locations_set'       => ['PUT', "/api/v1/users/$u/work-locations/2026-11-03", ['locationTypeId' => $otherType->getId()], $adminToken],
+            'api_v1_work_locations_clear'     => ['DELETE', "/api/v1/users/$u/work-locations/2026-11-03", null, $adminToken],
         ];
-        self::assertEqualsCanonicalizing(self::writingRoutes(), array_keys($calls), 'every writing route is checked here');
 
-        foreach ($calls as $route => [$method, $uri, $json]) {
-            $body = $this->api($method, $uri, $json);
-            self::assertSame(403, $this->lastResponse()->getStatusCode(), $route);
-            self::assertSame('read_only_token', $body['code'], $route);
-        }
-
-        $this->em->clear();
-        self::assertSame($counts, $this->counts());
-        self::assertSame('Unchanged', $this->em->find(User::class, $u)->getName());
-        self::assertSame('Unchanged type', $this->em->find(AbsenceType::class, $type->getId())->getName());
-        self::assertSame(10.0, $this->em->find(AbsenceQuota::class, $quota->getId())->getQuotaDays());
-        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $pending->getId())->getStatus());
-        self::assertSame('Unchanged holiday', $this->em->find(Holiday::class, $holiday->getId())->getName());
-        self::assertSame('12:00', $this->em->find(TimeEntry::class, $entry->getId())->getStoppedAt()->format('H:i'));
-        self::assertNull($this->em->find(TimeEntry::class, $timer->getId())->getStoppedAt());
-        self::assertNotSame($otherType->getId(), $this->em->find(WorkLocation::class, $location->getId())->getLocationType()->getId());
-        self::assertQueuedEmailCount(0);
+        return [
+            'calls'   => $calls,
+            'records' => [
+                'user'      => $u,
+                'type'      => $type->getId(),
+                'quota'     => $quota->getId(),
+                'pending'   => $pending->getId(),
+                'holiday'   => $holiday->getId(),
+                'entry'     => $entry->getId(),
+                'timer'     => $timer->getId(),
+                'location'  => $location->getId(),
+                'otherType' => $otherType->getId(),
+            ],
+        ];
     }
 
     /**
