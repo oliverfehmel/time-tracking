@@ -47,7 +47,8 @@ final class EntityDefaultsTest extends TestCase
     {
         $settings = new Settings();
 
-        // The REST API stays available after an update, MCP has to be switched on (see CHANGELOG 1.4.0)
+        // A new installation offers the REST API and has MCP switched off (existing installations get the same
+        // values from the migration defaults, see CHANGELOG 1.4.0)
         self::assertSame(ExternalAccess::Everyone, $settings->getApiAccess());
         self::assertSame(ExternalAccess::Disabled, $settings->getMcpAccess());
         self::assertTrue($settings->isUsersAreAllowedToChangeTimeEntries());

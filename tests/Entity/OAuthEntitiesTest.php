@@ -28,7 +28,10 @@ final class OAuthEntitiesTest extends TestCase
         self::assertTrue(new OAuthAccessToken($this->grant(ApiToken::SCOPE_READ_WRITE), 'hash', $this->at('+1 hour'))->allowsWrite());
     }
 
-    public function testAuthorizationCodeExpiresAndIsUsedOnce(): void
+    /**
+     * Single use itself is enforced by OAuthServer (OAuthFlowTest); the entity records the use and the grant.
+     */
+    public function testAuthorizationCodeExpiresAndRecordsItsUse(): void
     {
         $code = new OAuthAuthorizationCode(
             $this->client(),
@@ -43,10 +46,13 @@ final class OAuthEntitiesTest extends TestCase
         self::assertFalse($code->isExpired($this->at('+4 minutes')));
         self::assertTrue($code->isExpired($this->at('+5 minutes')));
         self::assertFalse($code->isUsed());
+        self::assertNull($code->getGrant());
 
+        // The grant is needed to revoke the connection when the code is used a second time
         $grant = $this->grant(ApiToken::SCOPE_READ);
         $code->markUsed($grant, $this->at());
         self::assertTrue($code->isUsed());
+        self::assertSame($grant, $code->getGrant());
     }
 
     public function testRefreshRotationOpensAGracePeriodForThePreviousGeneration(): void

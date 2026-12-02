@@ -128,8 +128,9 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         $this->factory->absenceRequest($user, $type, '2030-05-02', status: AbsenceRequest::STATUS_APPROVED);
         $last = $this->factory->absenceRequest($user, $type, '2030-06-03', '2030-06-04', status: AbsenceRequest::STATUS_APPROVED);
         $current = $this->factory->absenceRequest($user, $type, '2030-06-11', '2030-06-13', status: AbsenceRequest::STATUS_APPROVED);
-        $next = $this->factory->absenceRequest($user, $type, '2030-07-01');
-        $this->factory->absenceRequest($user, $type, '2030-08-01', status: AbsenceRequest::STATUS_APPROVED);
+        $next = $this->factory->absenceRequest($user, $type, '2030-07-01', status: AbsenceRequest::STATUS_APPROVED);
+        // A later pending request does not push an earlier approved one off the card (pending only wins ties)
+        $this->factory->absenceRequest($user, $type, '2030-08-01');
         // Cancelled and rejected requests are not shown
         $this->factory->absenceRequest($user, $type, '2030-06-20', status: AbsenceRequest::STATUS_CANCELLED);
         $this->factory->absenceRequest($user, $type, '2030-06-10', status: AbsenceRequest::STATUS_REJECTED);

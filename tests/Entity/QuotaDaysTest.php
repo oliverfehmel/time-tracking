@@ -44,10 +44,11 @@ final class QuotaDaysTest extends DatabaseTestCase
         self::assertSame($expected, $this->em->find(AbsenceType::class, $type->getId())->getDefaultYearlyQuotaDays());
     }
 
-    public function testOverLimitOfAQuotaDefaultsToTheType(): void
+    public function testQuotaHasNoOwnOverLimitSettingByDefault(): void
     {
         $quota = new AbsenceQuota();
 
-        self::assertNull($quota->isAllowOverLimit(), 'null = follow the absence type');
+        // null = follow the absence type (resolved in AbsenceQuotaService, tested there)
+        self::assertNull($quota->isAllowOverLimit());
     }
 }
