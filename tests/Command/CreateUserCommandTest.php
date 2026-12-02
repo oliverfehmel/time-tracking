@@ -4,11 +4,13 @@ namespace App\Tests\Command;
 
 use App\Entity\User;
 use App\Tests\Support\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CreateUserCommandTest extends DatabaseTestCase
 {
@@ -40,6 +42,11 @@ final class CreateUserCommandTest extends DatabaseTestCase
         self::assertStringContainsString('User "hashed@example.test" created with role ROLE_USER', $tester->getDisplay());
     }
 
+    /**
+     * The e-mail is stored as entered; the uniqueness check (UniqueEntity) finds the other case only because the
+     * column's collation is case-insensitive (MariaDB/MySQL default, as in CI and Docker). With a binary collation
+     * or PostgreSQL this test fails — lowercasing e-mails in the app would make it independent of the database.
+     */
     public function testEmailInUseWithOtherCaseIsRejected(): void
     {
         $this->factory->user(email: 'case@example.test');
@@ -48,17 +55,33 @@ final class CreateUserCommandTest extends DatabaseTestCase
         $tester->execute(['email' => 'Case@Example.test', 'password' => 'a-secure-password']);
 
         self::assertSame(Command::INVALID, $tester->getStatusCode());
-        self::assertStringContainsString('email', $tester->getDisplay());
+        $taken = $this->service(TranslatorInterface::class)->trans('user.email_taken', [], 'validators');
+        self::assertNotSame('user.email_taken', $taken);
+        self::assertStringContainsString('email: ' . $taken, $tester->getDisplay());
+        self::assertSame(1, $this->em->getRepository(User::class)->count(['email' => 'case@example.test']));
     }
 
-    public function testEmailAndPasswordAreRequired(): void
+    /**
+     * @return iterable<string, array{array<string,string>, string}>
+     */
+    public static function missingArgumentsProvider(): iterable
+    {
+        yield 'no arguments' => [[], 'Not enough arguments (missing: "email, password")'];
+        yield 'no password'  => [['email' => 'no.password@example.test'], 'Not enough arguments (missing: "password")'];
+    }
+
+    /**
+     * @param array<string,string> $arguments
+     */
+    #[DataProvider('missingArgumentsProvider')]
+    public function testEmailAndPasswordAreRequired(array $arguments, string $message): void
     {
         $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Not enough arguments (missing: "password")');
+        $this->expectExceptionMessage($message);
 
-        $tester->execute(['email' => 'no.password@example.test']);
+        $tester->execute($arguments);
     }
 
     public function testNameIsOptional(): void
