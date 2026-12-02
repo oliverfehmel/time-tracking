@@ -27,11 +27,13 @@ use App\Tests\Support\DatabaseTestCase;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\Form\ChoiceList\View\ChoiceGroupView;
+use Symfony\Component\Form\ChoiceList\View\ChoiceView;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormView;
-use Symfony\Component\Translation\TranslatableMessage;
-use Symfony\Contracts\Translation\TranslatorInterface;
 use Symfony\Component\Translation\TranslatorBagInterface;
+use Symfony\Contracts\Translation\TranslatableInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Every label, help text, placeholder and choice of the forms is a translation key that exists in German and English
@@ -122,10 +124,11 @@ final class FormTranslationTest extends DatabaseTestCase
             }
             $this->add($keys, $vars['placeholder'] ?? null, $domain, $where . ' placeholder');
 
-            if (($vars['choice_translation_domain'] ?? false) !== false && isset($vars['choices'])) {
-                foreach ($vars['choices'] as $choice) {
-                    $this->add($keys, $choice->label, $vars['choice_translation_domain'], $where . ' choice');
-                }
+            // Choice labels are translated unless the domain is exactly false (entity and time zone lists);
+            // null means the default domain, as in form_div_layout.html.twig
+            if (array_key_exists('choice_translation_domain', $vars) && $vars['choice_translation_domain'] !== false) {
+                $choiceDomain = $vars['choice_translation_domain'] ?? 'messages';
+                $this->addChoices($keys, [...($vars['preferred_choices'] ?? []), ...($vars['choices'] ?? [])], $choiceDomain, $where);
             }
         }
 
@@ -136,11 +139,48 @@ final class FormTranslationTest extends DatabaseTestCase
 
     /**
      * @param list<array{string, string, string}> $keys
+     * @param array<ChoiceView|ChoiceGroupView> $choices
+     */
+    private function addChoices(array &$keys, array $choices, string $domain, string $where): void
+    {
+        foreach ($choices as $choice) {
+            if ($choice instanceof ChoiceGroupView) {
+                $this->add($keys, $choice->label, $domain, $where . ' choice group');
+                $this->addChoices($keys, $choice->choices, $domain, $where);
+            } else {
+                $this->add($keys, $choice->label, $domain, $where . ' choice');
+            }
+        }
+    }
+
+    /**
+     * @param list<array{string, string, string}> $keys
      */
     private function add(array &$keys, mixed $text, string $domain, string $where): void
     {
-        if ($text instanceof TranslatableMessage) {
-            $keys[] = [$text->getMessage(), $text->getDomain() ?? 'messages', $where];
+        if ($text instanceof TranslatableInterface) {
+            // Any translatable (TranslatableMessage, a translatable enum, ...): record the keys it asks for
+            $recorder = new class implements TranslatorInterface {
+                /** @var list<array{string, string}> */
+                public array $requested = [];
+
+                public function trans(string $id, array $parameters = [], ?string $domain = null, ?string $locale = null): string
+                {
+                    $this->requested[] = [$id, $domain ?? 'messages'];
+
+                    return $id;
+                }
+
+                public function getLocale(): string
+                {
+                    return 'en';
+                }
+            };
+            $text->trans($recorder);
+            self::assertNotSame([], $recorder->requested, $where . ': the translatable asks for no key');
+            foreach ($recorder->requested as [$id, $textDomain]) {
+                $keys[] = [$id, $textDomain, $where];
+            }
         } elseif (is_string($text) && $text !== '') {
             $keys[] = [$text, $domain, $where];
         }
