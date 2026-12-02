@@ -76,4 +76,14 @@ final class CreateUserCommandTest extends DatabaseTestCase
         $emails = array_map(static fn(array $case) => $case[1]['email'], $cases);
         self::assertSame([], $this->em->getRepository(User::class)->findBy(['email' => $emails]));
     }
+
+    public function testInvalidUtf8PasswordIsReportedOnce(): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        $tester->execute(['email' => 'latin1.cli@example.test', 'password' => "pass\xE9word-1234"]);
+
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertSame(1, substr_count($tester->getDisplay(), 'password:'));
+    }
 }

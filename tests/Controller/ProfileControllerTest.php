@@ -79,6 +79,21 @@ final class ProfileControllerTest extends FunctionalTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testInvalidUtf8PasswordIsReportedOnce(): void
+    {
+        $this->loginAs($this->factory->user());
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[plainPassword][first]'  => "pass\xE9word-1234",
+            'profile[plainPassword][second]' => "pass\xE9word-1234",
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('#profile_plainPassword_first_error1', 'UTF-8');
+        self::assertSelectorNotExists('#profile_plainPassword_first_error2');
+    }
+
     public function testTooLongEmailAndPasswordAreFieldErrors(): void
     {
         $user = $this->factory->user(email: 'mine@example.test');
