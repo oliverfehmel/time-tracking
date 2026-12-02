@@ -104,6 +104,10 @@ final class SvgSanitizerTest extends TestCase
         yield 'shape inside a title'        => ['<title><rect width="1" height="1"/></title>'];
         yield 'shape inside a gradient'     => ['<linearGradient id="g"><rect width="1" height="1"/></linearGradient>'];
         yield 'empty text'                  => ['<text x="1" y="1"> </text>'];
+        yield 'use of a missing element'    => ['<use href="#nothing"/>'];
+        yield 'use of a gradient'           => ['<defs><linearGradient id="g"/></defs><use href="#g"/>'];
+        yield 'use of a removed element'    => ['<foreignObject><path id="p" d="M0 0"/></foreignObject><use href="#p"/>'];
+        yield 'image without data'          => ['<image width="1" height="1" href="data:image/png;base64, "/>'];
     }
 
     /**
@@ -119,9 +123,6 @@ final class SvgSanitizerTest extends TestCase
         yield 'image with markup in its URL' => ['<image href="data:image/png;base64,AAAA&lt;script&gt;" width="1" height="1"/>'];
         yield 'image without href'           => ['<image width="1" height="1"/>'];
         yield 'use with external reference'  => ['<use href="https://evil.example/s.svg#a"/>'];
-        yield 'use of a use'                 => ['<path id="p" d="M0 0"/><use id="u1" href="#p"/><use href="#u1"/>'];
-        yield 'use of a group with a use'    => ['<path id="p" d="M0 0"/><g id="g1"><use href="#p"/><use href="#p"/></g><use href="#g1"/>'];
-        yield 'use of its own group'         => ['<g id="loop"><use href="#loop"/></g>'];
     }
 
     #[DataProvider('contentThatWouldBeLost')]
@@ -419,6 +420,31 @@ final class SvgSanitizerTest extends TestCase
         self::assertSame($clean, new SvgSanitizer()->sanitize($clean));
     }
 
+    public function testLinkInsideTextBecomesATextSpan(): void
+    {
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example"><tspan>acme</tspan></a></text>' . self::CLOSE);
+
+        self::assertStringContainsString('<text x="1" y="9">Visit <tspan><tspan>acme</tspan></tspan></text>', $clean);
+    }
+
+    public function testAnImageKeepsOnlyItsEmbeddedData(): void
+    {
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<image width="1" height="1" href="data:image/png;base64,iVBORw0KGgo=" xlink:href="https://evil.example/x.png"/>' . self::CLOSE);
+
+        self::assertStringContainsString('href="data:image/png;base64,iVBORw0KGgo="', $clean);
+        self::assertStringNotContainsString('evil.example', $clean);
+    }
+
+    public function testManyReferencesAreCleanedQuickly(): void
+    {
+        $svg   = self::OPEN . '<defs><path id="a" d="M0 0h1v1H0z"/></defs>' . str_repeat('<use href="#a"/>', 20_000) . self::CLOSE;
+        $start = microtime(true);
+
+        new SvgSanitizer()->sanitize($svg);
+
+        self::assertLessThan(5.0, microtime(true) - $start);
+    }
+
     public function testShapesInGroupsSwitchesNestedSvgAndTextAreDrawn(): void
     {
         $sanitizer = new SvgSanitizer();
@@ -430,6 +456,10 @@ final class SvgSanitizerTest extends TestCase
             '<text x="1" y="1"><tspan>ACME</tspan></text>',
             '<defs><path id="unused" d="M0 0"/></defs><ellipse rx="1" ry="1"/>',
             '<defs><path id="p" d="M0 0"/></defs><use href="#p"/>',
+            '<defs><path id="p" d="M0 0"/></defs><use id="u1" href="#p"/><use href="#u1" x="2"/>',
+            '<symbol id="Sym"><clipPath id="c"><use xlink:href="#r"/></clipPath><rect id="r" width="1" height="1" clip-path="url(#c)"/></symbol><use xlink:href="#Sym"/>',
+            '<image width="1" height="1" href="data:image/jpg;charset=utf-8;base64,/9j/4A=="/>',
+            '<image width="1" height="1" href="DATA:IMAGE/PNG;BASE64,iVBORw0KGgo="/>',
             '<image width="1" height="1" href="data:image/webp;base64,UklGRg=="/>',
             '<a href="https://example.com"><rect width="1" height="1"/></a>',
         ] as $content) {
