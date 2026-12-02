@@ -19,6 +19,20 @@ final class AbsenceQuotaAdminControllerTest extends FunctionalTestCase
         self::assertSelectorTextContains('table', 'Quota Holder');
     }
 
+    public function testFormPagesShowTheTranslatedTitle(): void
+    {
+        $quota = $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2030, 28);
+        $this->loginAs($this->factory->admin());
+
+        $this->client->request('GET', '/admin/absence-quotas/new');
+        self::assertSelectorTextSame('h1', 'Kontingent anlegen');
+        self::assertPageTitleContains('Kontingent anlegen');
+
+        $this->client->request('GET', '/admin/absence-quotas/' . $quota->getId() . '/edit');
+        self::assertSelectorTextSame('h1', 'Kontingent bearbeiten');
+        self::assertPageTitleContains('Kontingent bearbeiten');
+    }
+
     public function testSetQuota(): void
     {
         $user = $this->factory->user();
