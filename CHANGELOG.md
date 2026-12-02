@@ -24,6 +24,7 @@
 - **Status "pending" in German**: The mail to admins about a new absence request showed the internal value "pending", and the app showed "Pending" in German too (absences page, absence overview incl. the raw value in its tooltip, dashboard); all now say "Ausstehend".
 - **Absence starting today on the dashboard**: An absence that starts today was shown as the next absence instead of the current one. The current absence is now marked as pending or approved like the others, and when two half days fall on the same day and one of them is still pending, the dashboard shows the pending one.
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
+- **Time entry form**: Saving an entry with an empty or invalid start time showed an error page; the form now shows a message at the field and leaves the entry unchanged. The start and end fields were labelled with internal names ("time_entry.start_time"); they now read "Start" and "End".
 
 ## [1.4.0] - 2026-12-01
 
