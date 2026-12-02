@@ -4,6 +4,7 @@ namespace App\Api\Dto;
 
 use App\Entity\User;
 use App\Validator\TimeZoneIdentifier;
+use App\Validator\HashablePassword;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -32,7 +33,8 @@ final class UserInput
     #[OA\Property(description: 'Personal time zone (IANA identifier); null = the organisation default', example: 'America/New_York')]
     public ?string $timeZone = null;
 
-    #[Assert\Length(min: 8, max: 4096)]
+    #[Assert\Length(min: 8)]
+    #[HashablePassword]
     #[OA\Property(description: 'Write-only. Required on create, optional on update.', minLength: 8)]
     public ?string $password = null;
 

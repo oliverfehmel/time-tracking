@@ -5,6 +5,7 @@ namespace App\Tests\Command;
 use App\Entity\User;
 use App\Tests\Support\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 final class CreateUserCommandTest extends DatabaseTestCase
@@ -34,5 +35,55 @@ final class CreateUserCommandTest extends DatabaseTestCase
         $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'cli.user@example.test']);
         self::assertSame('', $user->getName());
         self::assertSame(['ROLE_USER'], $user->getRoles());
+    }
+
+    public function testRejectsInvalidInputWithoutDatabaseError(): void
+    {
+        $this->factory->user(email: 'taken@example.test');
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        $tester->execute(['email' => 'taken@example.test', 'password' => 'a-secure-password']);
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertStringContainsString('email', $tester->getDisplay());
+
+        $tester->execute(['email' => 'long.name@example.test', 'password' => 'a-secure-password', '--name' => str_repeat('x', 121)]);
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertStringContainsString('name', $tester->getDisplay());
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'long.name@example.test']));
+    }
+
+    public function testRejectsInvalidEmailRoleAndPassword(): void
+    {
+        $tester    = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+        $longEmail = str_repeat('a', 170) . '@example.test';
+        $cases     = [
+            ['email', ['email' => 'not-an-email', 'password' => 'a-secure-password']],
+            ['email', ['email' => $longEmail, 'password' => 'a-secure-password']],
+            ['role', ['email' => 'typo.role@example.test', 'password' => 'a-secure-password', 'role' => 'ROLE_ADMN']],
+            ['password', ['email' => 'short.pw@example.test', 'password' => 'short']],
+            // Over the hasher's limit: reported, not thrown by hashPassword()
+            ['password', ['email' => 'long.pw@example.test', 'password' => str_repeat('x', 5000)]],
+            // 2000 characters, but 6000 bytes
+            ['password', ['email' => 'multibyte.pw@example.test', 'password' => str_repeat('€', 2000)]],
+        ];
+
+        foreach ($cases as [$field, $arguments]) {
+            $tester->execute($arguments);
+            self::assertSame(Command::INVALID, $tester->getStatusCode(), $arguments['email']);
+            self::assertStringContainsString($field, $tester->getDisplay(), $arguments['email']);
+        }
+
+        $emails = array_map(static fn(array $case) => $case[1]['email'], $cases);
+        self::assertSame([], $this->em->getRepository(User::class)->findBy(['email' => $emails]));
+    }
+
+    public function testInvalidUtf8PasswordIsReportedOnce(): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        $tester->execute(['email' => 'latin1.cli@example.test', 'password' => "pass\xE9word-1234"]);
+
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertSame(1, substr_count($tester->getDisplay(), 'password:'));
     }
 }

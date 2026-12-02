@@ -3,6 +3,7 @@
 namespace App\Form;
 
 use App\Entity\User;
+use App\Validator\HashablePassword;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
@@ -13,9 +14,9 @@ use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Sequentially;
 
 class ProfileType extends AbstractType
 {
@@ -30,7 +31,7 @@ class ProfileType extends AbstractType
             ->add('email', EmailType::class, [
                 'label' => 'user.email',
                 'empty_data' => '',
-                'constraints' => [new NotBlank(), new Email()],
+                // NotBlank, Email and Length are on User::$email
             ])
             // Shown and entered in hours (e.g. 7.5), stored in minutes
             ->add('dailyWorkMinutes', NumberType::class, [
@@ -57,7 +58,8 @@ class ProfileType extends AbstractType
                 ],
                 'invalid_message' => 'user.password_mismatch',
                 'constraints' => [
-                    new Length(min: 8, max: 4096, minMessage: 'user.password_min_length'),
+                    // Sequentially: invalid UTF-8 is reported once, not by both length checks
+                    new Sequentially([new Length(min: 8, minMessage: 'user.password_min_length'), new HashablePassword()]),
                 ],
             ]);
 

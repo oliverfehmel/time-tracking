@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use App\Entity\User;
+use App\Validator\HashablePassword;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -11,6 +12,10 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Validator\Constraints\Choice;
+use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\Sequentially;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[AsCommand(
     name: 'app:create-user',
@@ -18,9 +23,12 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 )]
 class CreateUserCommand extends Command
 {
+    private const array ROLES = ['ROLE_USER', 'ROLE_ADMIN'];
+
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private UserPasswordHasherInterface $passwordHasher
+        private UserPasswordHasherInterface $passwordHasher,
+        private ValidatorInterface $validator,
     ) {
         parent::__construct();
     }
@@ -44,10 +52,29 @@ class CreateUserCommand extends Command
         $user->setEmail($email);
         $user->setName(trim((string) $input->getOption('name')));
         $user->setRoles([$role]);
-        $user->setPassword(
-            $this->passwordHasher->hashPassword($user, $plainPassword)
-        );
 
+        // Validate before hashing (HashablePassword: the hasher throws for passwords over 4096 bytes): the entity rules
+        // (e-mail, uniqueness, name length) plus what the admin form checks on top, role and password
+        $errors = [];
+        foreach ($this->validator->validate($user) as $violation) {
+            $errors[] = sprintf('%s: %s', $violation->getPropertyPath(), $violation->getMessage());
+        }
+        foreach ($this->validator->validate($role, new Choice(choices: self::ROLES)) as $violation) {
+            $errors[] = sprintf('role: %s (%s)', $violation->getMessage(), implode(', ', self::ROLES));
+        }
+        foreach ($this->validator->validate($plainPassword, new Sequentially([new Length(min: 8), new HashablePassword()])) as $violation) {
+            $errors[] = sprintf('password: %s', $violation->getMessage());
+        }
+
+        if ($errors !== []) {
+            foreach ($errors as $error) {
+                $output->writeln(sprintf('<error>%s</error>', $error));
+            }
+
+            return Command::INVALID;
+        }
+
+        $user->setPassword($this->passwordHasher->hashPassword($user, $plainPassword));
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 

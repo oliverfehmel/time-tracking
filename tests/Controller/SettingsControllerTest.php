@@ -104,6 +104,8 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#settings_logoFile.is-invalid');
         self::assertNull($this->storedSettings()->getLogoFilename());
+        // A rejected file is not stored either (guards against uploading before validation)
+        self::assertDirectoryDoesNotExist($this->projectDir . '/public/uploads/branding');
     }
 
     /**
@@ -125,10 +127,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         $this->projectDir = sys_get_temp_dir() . '/tt-branding-' . bin2hex(random_bytes(4));
         $this->client->disableReboot();
         $container = static::getContainer();
-        $manager   = new BrandingManager($this->projectDir, $container->get(SluggerInterface::class));
-        $container->set(BrandingManager::class, $manager);
-        // Never let an upload reach the real public/ folder
-        self::assertSame($manager, $container->get(BrandingManager::class));
+        $container->set(BrandingManager::class, new BrandingManager($this->projectDir, $container->get(SluggerInterface::class)));
     }
 
     private function file(string $name, string $content): string

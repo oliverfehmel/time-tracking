@@ -92,7 +92,7 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertCount(1, $crawler->filter('form[action="/time/start"]'));
         self::assertCount(0, $crawler->filter('form[action="/time/stop"]'));
 
-        $this->factory->timeEntry($user, new DateTimeImmutable('-1 hour')->format('Y-m-d H:i:s'), null);
+        $this->factory->timeEntry($user, '-1 hour', null);
         $crawler = $this->client->request('GET', '/');
         self::assertCount(0, $crawler->filter('form[action="/time/start"]'));
         self::assertCount(1, $crawler->filter('form[action="/time/stop"]'));
@@ -111,7 +111,7 @@ final class DashboardControllerTest extends FunctionalTestCase
     public function testStopWithInvalidCsrfTokenKeepsTimerRunning(): void
     {
         $user = $this->factory->user();
-        $this->factory->timeEntry($user, new DateTimeImmutable('-1 hour')->format('Y-m-d H:i:s'), null);
+        $this->factory->timeEntry($user, '-1 hour', null);
         $this->loginAs($user);
 
         $this->client->request('POST', '/time/stop', ['_token' => 'invalid']);

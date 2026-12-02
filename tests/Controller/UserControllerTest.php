@@ -20,11 +20,8 @@ final class UserControllerTest extends FunctionalTestCase
         $crawler = $this->client->request('GET', '/admin/users');
 
         self::assertResponseIsSuccessful();
-        $rows = $crawler->filter('tbody tr')->each(static fn($tr) => $tr->text());
-        $names = array_values(array_filter(
-            array_map(static fn(string $row) => str_contains($row, 'Zoe Zimmer') ? 'Zoe Zimmer' : (str_contains($row, 'Anna Adler') ? 'Anna Adler' : null), $rows),
-        ));
-        self::assertSame(['Anna Adler', 'Zoe Zimmer'], $names);
+        $names = $crawler->filter('tbody tr td:first-child')->each(static fn($td) => trim($td->text()));
+        self::assertSame(['Anna Adler', 'Zoe Zimmer'], array_values(array_intersect($names, ['Anna Adler', 'Zoe Zimmer'])));
     }
 
     public function testCreateUserHashesPasswordAndConvertsHoursToMinutes(): void
@@ -83,6 +80,71 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('#user_create_name.is-invalid');
         self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'nameless@example.test']));
+    }
+
+    public function testTooLongEmailIsAFieldError(): void
+    {
+        $email = str_repeat('a', 170) . '@example.test';
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => $email,
+            'user_create[name]'          => 'Long Mail',
+            'user_create[plainPassword]' => 'long enough password',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_email.is-invalid');
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => $email]));
+    }
+
+    public function testPasswordOverTheHasherLimitIsAFieldError(): void
+    {
+        $user = $this->factory->user();
+        $hash = $user->getPassword();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => 'mb.create@example.test',
+            'user_create[name]'          => 'Multi Byte',
+            'user_create[plainPassword]' => str_repeat('€', 2000),
+        ]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_plainPassword.is-invalid');
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'mb.create@example.test']));
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[plainPassword]' => str_repeat('€', 2000)]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_edit_plainPassword.is-invalid');
+        self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
+    public function testInvalidUtf8PasswordIsReportedOnce(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => 'latin1@example.test',
+            'user_create[name]'          => 'Latin One',
+            'user_create[plainPassword]' => "pass\xE9word-1234",
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        // Length(min) and HashablePassword run in sequence, so the charset error appears only once
+        self::assertSelectorTextContains('#user_create_plainPassword_error1', 'UTF-8');
+        self::assertSelectorNotExists('#user_create_plainPassword_error2');
+
+        // Same on the edit form
+        $user    = $this->factory->user();
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[plainPassword]' => "pass\xE9word-1234"]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('#user_edit_plainPassword_error1', 'UTF-8');
+        self::assertSelectorNotExists('#user_edit_plainPassword_error2');
     }
 
     public function testEmailIsRequired(): void
