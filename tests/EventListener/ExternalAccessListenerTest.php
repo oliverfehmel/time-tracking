@@ -77,7 +77,8 @@ final class ExternalAccessListenerTest extends ApiTestCase
             self::assertSame(['2.0', null, -32001], [$body['jsonrpc'], $body['id'], $body['error']['code']]);
             $translator = static::getContainer()->get('translator');
             foreach (['de', 'en'] as $locale) {
-                // defines() ignores fallbacks: a key missing from the files would otherwise come back as itself
+                // defines() ignores fallbacks: a missing key would otherwise come back as the German fallback text or
+                // as the key itself, and still match
                 self::assertTrue($translator->getCatalogue($locale)->defines('oauth.error.mcp_disabled'), $locale);
             }
             self::assertContains($body['error']['message'], [
