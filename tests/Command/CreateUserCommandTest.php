@@ -6,7 +6,9 @@ use App\Entity\User;
 use App\Tests\Support\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class CreateUserCommandTest extends DatabaseTestCase
 {
@@ -24,6 +26,39 @@ final class CreateUserCommandTest extends DatabaseTestCase
         $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'cli.admin@example.test']);
         self::assertSame('CLI Admin', $user->getName());
         self::assertContains('ROLE_ADMIN', $user->getRoles());
+    }
+
+    public function testPasswordIsStoredAsAHashTheUserCanLogInWith(): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+        $tester->execute(['email' => 'hashed@example.test', 'password' => 'a-secure-password']);
+
+        $tester->assertCommandIsSuccessful();
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'hashed@example.test']);
+        self::assertNotSame('a-secure-password', $user->getPassword());
+        self::assertTrue($this->service(UserPasswordHasherInterface::class)->isPasswordValid($user, 'a-secure-password'));
+        self::assertStringContainsString('User "hashed@example.test" created with role ROLE_USER', $tester->getDisplay());
+    }
+
+    public function testEmailInUseWithOtherCaseIsRejected(): void
+    {
+        $this->factory->user(email: 'case@example.test');
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        $tester->execute(['email' => 'Case@Example.test', 'password' => 'a-secure-password']);
+
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertStringContainsString('email', $tester->getDisplay());
+    }
+
+    public function testEmailAndPasswordAreRequired(): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel)->find('app:create-user'));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Not enough arguments (missing: "password")');
+
+        $tester->execute(['email' => 'no.password@example.test']);
     }
 
     public function testNameIsOptional(): void
