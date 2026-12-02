@@ -82,8 +82,10 @@ jobs:
         run: |
           # Also error responses carry the header, so no upload is needed for the check
           for path in uploads/missing.svg favicon/missing.svg; do
-            curl -sS -o /dev/null -D - "http://localhost:8080/$path" | tee /dev/stderr \
-              | grep -qi '^content-security-policy:.*sandbox' || { echo "No sandbox CSP on /$path"; exit 1; }
+            headers=$(curl -sS -o /dev/null -D - "http://localhost:8080/$path")
+            echo "$headers"
+            echo "$headers" | grep -qi '^content-security-policy:.*sandbox' || { echo "No sandbox CSP on /$path"; exit 1; }
+            echo "$headers" | grep -qi '^x-content-type-options: *nosniff' || { echo "No nosniff on /$path"; exit 1; }
           done
 
       - name: Show logs

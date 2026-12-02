@@ -119,6 +119,7 @@ final class SettingsControllerTest extends FunctionalTestCase
     {
         yield 'SVG that is not well-formed' => ['broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'];
         yield 'PNG cut off after the header' => ['broken.png', substr(self::png(64, 64), 0, 60)];
+        yield 'SVG with an embedded font'    => ['font.svg', '<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><rect width="1" height="1"/></svg>'];
     }
 
     private static function png(int $width, int $height): string
@@ -145,6 +146,31 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertSelectorExists('#settings_logoFile.is-invalid');
         self::assertNull($this->storedSettings()->getLogoFilename());
         self::assertSame([], glob($this->projectDir . '/public/uploads/branding/*') ?: []);
+    }
+
+    /**
+     * An SVG favicon may be left over from an earlier SVG logo; it is only linked while the logo is an SVG.
+     *
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function svgFavicons(): iterable
+    {
+        yield 'SVG logo' => ['logo-acme-1a2b.svg', 1];
+        yield 'PNG logo' => ['logo-acme-1a2b.png', 0];
+        yield 'no logo'  => [null, 0];
+    }
+
+    #[DataProvider('svgFavicons')]
+    public function testSvgFaviconIsOnlyLinkedForAnSvgLogo(?string $logoFilename, int $links): void
+    {
+        $this->factory->settings()->setLogoFilename($logoFilename);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $this->client->request('GET', '/login');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorCount($links, 'link[rel="icon"][type="image/svg+xml"]');
+        self::assertSelectorExists('link[rel="icon"][type="image/png"]');
     }
 
     /**

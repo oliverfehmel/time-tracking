@@ -130,10 +130,11 @@ Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'un
 X-Content-Type-Options: nosniff
 ```
 
-Send them on error responses too: `Header always set …` in Apache, `add_header … always;` in nginx. An uploaded SVG
-logo is cleaned when it is uploaded; the headers keep scripts from running even if the file is opened directly in the
-browser. An SVG logo uploaded with version 1.4.0 or earlier was cleaned less strictly: if your server does not send these
-headers, upload it again (or use a PNG).
+Send them on error responses too: `Header always set …` in Apache, `add_header … always;` in nginx. In nginx, an
+`add_header` inside a `location` block replaces all `add_header`s inherited from the `server` block (e.g. HSTS), so
+repeat those there. An uploaded SVG logo is cleaned when it is uploaded; the headers keep scripts from running even if
+the file is opened directly in the browser. An SVG logo uploaded with version 1.4.0 or earlier was cleaned less
+strictly: if your server does not send these headers, upload it again (or use a PNG).
 
 ## REST API
 

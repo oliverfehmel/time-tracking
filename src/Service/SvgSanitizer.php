@@ -9,27 +9,37 @@ use DOMElement;
 /**
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
- * images, links, animations (they can set href at runtime), href/xlink:href, event handlers, external url(),
- * comments and processing instructions. A DOCTYPE is removed before parsing (see expandInternalEntities()).
+ * images, links, animations (they can set href at runtime), href/xlink:href (except "#id" on gradients and patterns),
+ * event handlers, external url(), comments and processing instructions. A DOCTYPE is removed before parsing (see
+ * expandInternalEntities()). A file whose stylesheet is unsafe, or that has nothing to draw left, is rejected instead
+ * of being stored incomplete.
  *
  * The logo is shown via <img>, where browsers never run scripts; the cleaning matters when the file is opened
  * directly from /uploads, which shares the app's origin.
  */
 final class SvgSanitizer
 {
-    private const string SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+    private const string SVG_NAMESPACE   = 'http://www.w3.org/2000/svg';
+    private const string XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
+    private const string XML_NAMESPACE   = 'http://www.w3.org/XML/1998/namespace';
 
     /** Upper limit for a document after entity expansion (the upload itself is limited to 4 MB) */
     private const int MAX_EXPANDED_BYTES = 8 * 1024 * 1024;
 
     /** Local names, compared lower-case */
     private const array ELEMENTS = [
-        'svg', 'g', 'defs', 'symbol', 'title', 'desc', 'style',
+        'svg', 'g', 'defs', 'symbol', 'switch', 'title', 'desc', 'style',
         'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
         'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern',
         'filter', 'feblend', 'fecolormatrix', 'fecomposite', 'fedropshadow', 'feflood', 'fegaussianblur',
         'femerge', 'femergenode', 'femorphology', 'feoffset',
     ];
+
+    /** Elements that draw something: a logo without any of them would be stored as an empty image */
+    private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text'];
+
+    /** Elements that may build on another one via href="#id" (Inkscape writes gradients as two linked elements) */
+    private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern'];
 
     /** Local names without namespace, compared lower-case */
     private const array ATTRIBUTES = [
@@ -48,12 +58,12 @@ final class SvgSanitizer
     ];
 
     /**
-     * @throws DomainRuleViolation when the content is not an SVG document
+     * @throws DomainRuleViolation when the content is not an SVG document, or cannot be stored safely and completely
      */
     public function sanitize(string $svg): string
     {
         if (trim($svg) === '') {
-            throw self::notAnSvg();
+            throw LogoViolation::unreadable();
         }
 
         $dom = new DOMDocument();
@@ -65,12 +75,12 @@ final class SvgSanitizer
 
         $root = $dom->documentElement;
         if (!$loaded || !$root instanceof DOMElement || $root->namespaceURI !== self::SVG_NAMESPACE || strtolower($root->localName) !== 'svg') {
-            throw self::notAnSvg();
+            throw LogoViolation::unreadable();
         }
         // The DOCTYPE was removed before parsing; one that is still there was hidden from that step (e.g. behind a
         // "<!DOCTYPE" inside a comment) and would reach libxml unchecked
         if ($dom->doctype !== null) {
-            throw self::notAnSvg();
+            throw LogoViolation::unreadable();
         }
 
         // Comments and processing instructions (e.g. xml-stylesheet) next to the root
@@ -81,6 +91,9 @@ final class SvgSanitizer
         }
 
         $this->clean($root);
+        if (!self::drawsSomething($root)) {
+            throw LogoViolation::unsupportedSvg();
+        }
         $clean = (string) $dom->saveXML($root);
 
         // Never store a file that is no longer well-formed (it would show as a broken image)
@@ -90,7 +103,7 @@ final class SvgSanitizer
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
         if (!$valid) {
-            throw self::notAnSvg();
+            throw LogoViolation::unreadable();
         }
 
         return $clean;
@@ -111,8 +124,9 @@ final class SvgSanitizer
 
         // One pass from left to right over comments, declarations of the predefined entities (XML allows them, e.g.
         // <!ENTITY lt "&#38;#60;">; they keep their meaning and are ignored) and simple text entities. A commented-out
-        // declaration is never used. Values cannot contain "<", so a valid declaration never contains "<!--"; one broken
-        // by it leaves its "<!ENTITY" text behind, and anything left over rejects the document.
+        // declaration is never used. This step accepts no "<" in values (XML would allow markup there), so a valid
+        // declaration never contains "<!--"; one broken by it leaves its "<!ENTITY" text behind, and anything left over
+        // rejects the document.
         $entities = [];
         $rest     = preg_replace_callback(
             '/<!--.*?-->|<!ENTITY\s+(?:lt|gt|amp|quot|apos)\s+(?:"[^"<]*"|\'[^\'<]*\')\s*>|<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/s',
@@ -130,21 +144,21 @@ final class SvgSanitizer
             $doctype[1][0] ?? '',
         );
         if ($rest === null || trim($rest) !== '') {
-            throw self::notAnSvg();
+            throw LogoViolation::unreadable();
         }
 
         $body = substr($svg, 0, $doctype[0][1]) . substr($svg, $doctype[0][1] + strlen($doctype[0][0]));
         // Any further "<!DOCTYPE" (a second one, or text in a comment or CDATA) is rejected: it could hide the real
         // DOCTYPE from this step, and the output would no longer clean to itself
         if (stripos($body, '<!DOCTYPE') !== false) {
-            throw self::notAnSvg();
+            throw LogoViolation::unreadable();
         }
         foreach ($entities as $name => $value) {
             $replacement = htmlspecialchars($value, ENT_XML1 | ENT_QUOTES);
             // A long value referenced many times would grow the document quadratically: refuse before building it
             $grown = strlen($body) + substr_count($body, '&' . $name . ';') * strlen($replacement);
             if ($grown > self::MAX_EXPANDED_BYTES) {
-                throw self::notAnSvg();
+                throw LogoViolation::unreadable();
             }
             $body = str_replace('&' . $name . ';', $replacement, $body);
         }
@@ -152,9 +166,15 @@ final class SvgSanitizer
         return $body;
     }
 
-    private static function notAnSvg(): DomainRuleViolation
+    private static function drawsSomething(DOMElement $root): bool
     {
-        return new DomainRuleViolation('logo_unreadable', 'settings.logo.unreadable', propertyPath: 'logoFile');
+        foreach ($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*') as $element) {
+            if (in_array(strtolower($element->localName), self::DRAWING_ELEMENTS, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function clean(DOMElement $element): void
@@ -189,6 +209,7 @@ final class SvgSanitizer
     /**
      * The browser joins all text of a <style> element into one stylesheet, so a comment or CDATA section in the middle
      * of "url(" must not split it into harmless-looking parts: the joined text is checked, and it replaces the children.
+     * An unsafe stylesheet (e.g. an embedded font) rejects the file: dropping it would silently change all its colours.
      */
     private function cleanStyle(DOMElement $style): void
     {
@@ -200,9 +221,13 @@ final class SvgSanitizer
             $style->removeChild($child);
         }
 
-        if ($css !== '' && self::isSafeValue($css)) {
-            $style->appendChild($style->ownerDocument->createTextNode($css));
+        if ($css === '') {
+            return;
         }
+        if (!self::isSafeValue($css)) {
+            throw LogoViolation::unsupportedSvg();
+        }
+        $style->appendChild($style->ownerDocument->createTextNode($css));
     }
 
     private function isAllowedElement(DOMElement $element): bool
@@ -213,13 +238,23 @@ final class SvgSanitizer
 
     private function isAllowedAttribute(DOMAttr $attribute): bool
     {
-        // Attributes in another namespace (xlink:href, xml:base, ...) are never needed for a logo
+        $name = strtolower($attribute->localName);
+
+        // A reference into the document cannot load anything
+        if ($name === 'href' && ($attribute->namespaceURI === null || $attribute->namespaceURI === self::XLINK_NAMESPACE)) {
+            return in_array(strtolower($attribute->ownerElement->localName), self::REFERENCING_ELEMENTS, true)
+                && preg_match('/^#[A-Za-z_][\w.:-]*$/D', $attribute->value) === 1;
+        }
+        // Keeps the spaces of Illustrator text
+        if ($attribute->namespaceURI === self::XML_NAMESPACE && $attribute->localName === 'space') {
+            return in_array($attribute->value, ['default', 'preserve'], true);
+        }
+        // Other attributes in another namespace (xlink:href to other files, xml:base, ...) are never needed for a logo
         if ($attribute->namespaceURI !== null) {
             return false;
         }
 
-        return in_array(strtolower($attribute->localName), self::ATTRIBUTES, true)
-            && self::isSafeValue($attribute->value);
+        return in_array($name, self::ATTRIBUTES, true) && self::isSafeValue($attribute->value);
     }
 
     /**

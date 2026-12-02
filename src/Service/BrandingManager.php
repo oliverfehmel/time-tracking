@@ -68,7 +68,7 @@ class BrandingManager
 
         if (!$sourceImage) {
             $filesystem->remove($sourcePath);
-            throw self::unreadableLogo();
+            throw LogoViolation::unreadable();
         }
 
         $sizes = [
@@ -108,11 +108,6 @@ class BrandingManager
             'image/webp' => @imagecreatefromwebp($path),
             default => null,
         };
-    }
-
-    private static function unreadableLogo(): DomainRuleViolation
-    {
-        return new DomainRuleViolation('logo_unreadable', 'settings.logo.unreadable', propertyPath: 'logoFile');
     }
 
     private function resizeToPng(mixed $sourceImage, string $targetPath, int $targetWidth, int $targetHeight): void
@@ -183,7 +178,7 @@ class BrandingManager
     {
         $content = file_get_contents($file->getPathname());
         if ($content === false) {
-            throw self::unreadableLogo();
+            throw LogoViolation::unreadable();
         }
 
         if (file_put_contents($targetPath, $this->svgSanitizer->sanitize($content)) === false) {

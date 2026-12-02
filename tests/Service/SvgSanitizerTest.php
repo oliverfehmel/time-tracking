@@ -11,6 +11,8 @@ final class SvgSanitizerTest extends TestCase
 {
     private const string OPEN  = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">';
     private const string CLOSE = '</svg>';
+    /** Something to draw, so that a payload which is removed completely does not leave an empty (rejected) logo */
+    private const string DRAWING = '<rect width="1" height="1"/>';
 
     /**
      * Payloads that must not survive, with a marker that may not appear in the output.
@@ -31,33 +33,83 @@ final class SvgSanitizerTest extends TestCase
         yield 'HTML element in another namespace' => ['<iframe xmlns="http://www.w3.org/1999/xhtml" src="javascript:alert(1)"/>', 'iframe'];
         yield 'image with external source'     => ['<image href="https://evil.example/x.png" width="1" height="1"/>', 'evil.example'];
         yield 'use with external reference'    => ['<use href="https://evil.example/s.svg#a"/>', 'evil.example'];
-        yield 'style with import'              => ['<style>@import url(https://evil.example/x.css);</style>', 'evil.example'];
-        yield 'style with external background' => ['<style>rect { fill: url(https://evil.example/p); }</style>', 'evil.example'];
-        yield 'style with escaped url'         => ['<style>rect { fill: u\\72l(https://evil.example/p); }</style>', 'evil.example'];
         yield 'style attribute with url'       => ['<rect width="1" height="1" style="fill: url(https://evil.example/p)"/>', 'evil.example'];
         yield 'fill with data url'             => ['<rect width="1" height="1" fill="url(data:image/svg+xml;base64,AAAA)"/>', 'data:'];
         yield 'unterminated url'               => ['<rect width="1" height="1" fill="url(https://evil.example/p"/>', 'evil.example'];
         yield 'xml:base'                       => ['<g xml:base="https://evil.example/"><rect width="1" height="1"/></g>', 'evil.example'];
+        yield 'gradient linking another file'  => ['<linearGradient id="g" xlink:href="https://evil.example/g.svg#a"/>', 'evil.example'];
+        yield 'gradient with script link'      => ['<radialGradient id="g" href="javascript:alert(1)"/>', 'javascript'];
+        yield 'reference with more behind it'  => ['<linearGradient id="g" xlink:href="#a&#10;javascript:alert(1)"/>', 'javascript'];
+        yield 'reference on a shape'           => ['<circle r="1" xlink:href="#evil"/>', '#evil'];
+        yield 'unknown xml:space value'        => ['<text xml:space="evil">a</text>', 'evil'];
         yield 'comment'                        => ['<!-- secret --><rect width="1" height="1"/>', 'secret'];
         yield 'processing instruction inside'  => ['<?xml-stylesheet href="https://evil.example/x.css"?><rect width="1" height="1"/>', 'evil.example'];
-        yield 'url split by a comment'         => ['<style>rect{fill:ur<!---->l(https://evil.example/p)}</style>', 'evil.example'];
-        yield 'import split by a PI'           => ['<style>@imp<?x?>ort "https://evil.example/x.css";</style>', 'evil.example'];
-        yield 'url split by CDATA'             => ['<style>rect{fill:ur<![CDATA[l(https://evil.example/p)]]>}</style>', 'evil.example'];
         yield 'image-set in style attribute'   => ['<rect width="1" height="1" style="background-image:image-set(\'https://evil.example/p.png\' 1x)"/>', 'evil.example'];
-        yield 'webkit image-set in style'      => ['<style>rect{background:-webkit-image-set("https://evil.example/p.png" 1x)}</style>', 'evil.example'];
-        yield 'protocol-relative string'       => ['<style>rect{background:image("//evil.example/p.png")}</style>', 'evil.example'];
-        yield 'url hidden by "/*" in a string' => ['<style>rect{content:"/*";background:url(https://evil.example/p)} /*"*/</style>', 'evil.example'];
-        yield 'image() with a relative path'   => ['<style>rect{background:image("evil.example.png")}</style>', 'evil.example'];
-        yield 'cross-fade()'                   => ['<style>rect{background:cross-fade("evil.example/a.png", "b.png")}</style>', 'evil.example'];
     }
 
     #[DataProvider('attacks')]
     public function testRemovesWhatCouldRunScriptOrLoadResources(string $payload, string $marker): void
     {
-        $clean = new SvgSanitizer()->sanitize(self::OPEN . $payload . self::CLOSE);
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . $payload . self::DRAWING . self::CLOSE);
 
         self::assertStringNotContainsStringIgnoringCase($marker, $clean);
         self::assertStringStartsWith('<svg', $clean);
+    }
+
+    /**
+     * A stylesheet that would load something rejects the whole file (dropping it would change all its colours).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function unsafeStylesheets(): iterable
+    {
+        yield 'import'                       => ['@import url(https://evil.example/x.css);'];
+        yield 'external background'          => ['rect { fill: url(https://evil.example/p); }'];
+        yield 'escaped url'                  => ['rect { fill: u\\72l(https://evil.example/p); }'];
+        yield 'url split by a comment'       => ['rect{fill:ur<!---->l(https://evil.example/p)}'];
+        yield 'import split by a PI'         => ['@imp<?x?>ort "https://evil.example/x.css";'];
+        yield 'url split by CDATA'           => ['rect{fill:ur<![CDATA[l(https://evil.example/p)]]>}'];
+        yield 'webkit image-set'             => ['rect{background:-webkit-image-set("https://evil.example/p.png" 1x)}'];
+        yield 'protocol-relative string'     => ['rect{background:image("//evil.example/p.png")}'];
+        yield 'url hidden by "/*"'           => ['rect{content:"/*";background:url(https://evil.example/p)} /*"*/'];
+        yield 'image() with a relative path' => ['rect{background:image("evil.example.png")}'];
+        yield 'cross-fade()'                 => ['rect{background:cross-fade("evil.example/a.png", "b.png")}'];
+        yield 'mismatched quotes in url'     => ['rect{fill:url(\'"#x\')}'];
+        yield 'embedded font'                => ['@font-face{font-family:X;src:url(data:font/woff2;base64,AAAA)} .a{fill:red}'];
+    }
+
+    #[DataProvider('unsafeStylesheets')]
+    public function testRejectsAnUnsafeStylesheet(string $css): void
+    {
+        try {
+            new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::DRAWING . self::CLOSE);
+            self::fail('an unsafe stylesheet was accepted');
+        } catch (DomainRuleViolation $violation) {
+            self::assertSame('logo_svg_unsupported', $violation->rule);
+            self::assertSame('logoFile', $violation->propertyPath);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function nothingVisibleLeft(): iterable
+    {
+        yield 'empty'                       => [''];
+        yield 'only definitions'            => ['<defs><linearGradient id="g"/></defs>'];
+        yield 'artwork inside a link'       => ['<a href="https://example.com"><rect width="1" height="1"/></a>'];
+        yield 'artwork in a foreign object' => ['<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">ACME</div></foreignObject>'];
+    }
+
+    #[DataProvider('nothingVisibleLeft')]
+    public function testRejectsAFileWithNothingLeftToDraw(string $content): void
+    {
+        try {
+            new SvgSanitizer()->sanitize(self::OPEN . $content . self::CLOSE);
+            self::fail('an empty logo was accepted');
+        } catch (DomainRuleViolation $violation) {
+            self::assertSame('logo_svg_unsupported', $violation->rule);
+        }
     }
 
     public function testProcessingInstructionAndDoctypeOutsideTheRootAreDropped(): void
@@ -77,21 +129,44 @@ final class SvgSanitizerTest extends TestCase
     {
         $svg = <<<'SVG'
             <?xml version="1.0" encoding="utf-8"?>
+            <!-- Generator: Adobe Illustrator 24.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
             <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+                <!ENTITY ns_extend "http://ns.adobe.com/Extensibility/1.0/">
+                <!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">
+                <!ENTITY ns_graphs "http://ns.adobe.com/Graphs/1.0/">
+                <!ENTITY ns_vars "http://ns.adobe.com/Variables/1.0/">
+                <!ENTITY ns_imrep "http://ns.adobe.com/ImageReplacement/1.0/">
+                <!ENTITY ns_sfw "http://ns.adobe.com/SaveForWeb/1.0/">
+                <!ENTITY ns_custom "http://ns.adobe.com/GenericCustomNamespace/1.0/">
+                <!ENTITY ns_adobe_xpath "http://ns.adobe.com/XPath/1.0/">
                 <!ENTITY ns_svg "http://www.w3.org/2000/svg">
                 <!ENTITY ns_xlink "http://www.w3.org/1999/xlink">
                 <!ENTITY red "#e30613">
             ]>
-            <svg version="1.1" xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" viewBox="0 0 10 10">
-              <rect width="10" height="10" fill="&red;"/>
+            <svg version="1.1" xmlns:x="&ns_extend;" xmlns:i="&ns_ai;" xmlns:graph="&ns_graphs;" xmlns="&ns_svg;"
+                 xmlns:xlink="&ns_xlink;" x="0px" y="0px" viewBox="0 0 10 10" xml:space="preserve">
+            <switch>
+              <foreignObject requiredExtensions="&ns_ai;" x="0" y="0" width="1" height="1">
+                <i:pgfRef xlink:href="#adobe_illustrator_pgf"/>
+              </foreignObject>
+              <g i:extraneous="self">
+                <style type="text/css">.st0{fill:#1D1D1B;}</style>
+                <rect width="10" height="10" fill="&red;"/>
+                <text class="st0" x="1" y="9">A  B</text>
+              </g>
+            </switch>
+            <i:pgf id="adobe_illustrator_pgf"><![CDATA[eJzLSM3JyQcABiwCFQ==]]></i:pgf>
             </svg>
             SVG;
 
         $clean = new SvgSanitizer()->sanitize($svg);
 
-        self::assertStringContainsString('fill="#e30613"', $clean);
-        self::assertStringNotContainsString('&red;', $clean);
-        self::assertStringNotContainsString('DOCTYPE', $clean);
+        foreach (['<switch>', '<g>', 'fill="#e30613"', '.st0{fill:#1D1D1B;}', '<text class="st0" x="1" y="9">A  B</text>', 'xml:space="preserve"'] as $kept) {
+            self::assertStringContainsString($kept, $clean);
+        }
+        foreach (['&red;', 'DOCTYPE', 'foreignObject', 'pgf', 'eJzL', 'extraneous'] as $removed) {
+            self::assertStringNotContainsString($removed, $clean);
+        }
         self::assertTrue(new \DOMDocument()->loadXML($clean), 'the stored file must parse again');
     }
 
@@ -104,6 +179,8 @@ final class SvgSanitizerTest extends TestCase
         yield 'parameter entity' => ['<!ENTITY % p "x">'];
         yield 'entity with markup' => ['<!ENTITY x "<script>alert(1)</script>">'];
         yield 'element declaration' => ['<!ELEMENT svg ANY>'];
+        yield 'predefined name, external' => ['<!ENTITY lt SYSTEM "file:///etc/passwd">'];
+        yield 'predefined name, markup opening a comment' => ['<!ENTITY lt "x<!--"><!ENTITY c "red"><!-- -->'];
     }
 
     #[DataProvider('unsupportedDoctypes')]
@@ -131,11 +208,55 @@ final class SvgSanitizerTest extends TestCase
         new SvgSanitizer()->sanitize($decoy . '<!DOCTYPE svg [<!ENTITY c "#e30613"><!ELEMENT svg ANY>]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/>' . self::CLOSE);
     }
 
+    /**
+     * The DOCTYPE step reads bytes and does not see a DOCTYPE in UTF-16; it must not get through all the same.
+     */
+    public function testRejectsADoctypeInAnotherEncoding(): void
+    {
+        $svg = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE svg [<!ATTLIST rect onload CDATA "alert(1)">]>'
+            . self::OPEN . self::DRAWING . self::CLOSE;
+
+        $this->expectException(DomainRuleViolation::class);
+
+        new SvgSanitizer()->sanitize("\xFF\xFE" . iconv('UTF-8', 'UTF-16LE', $svg));
+    }
+
+    public function testAnotherEncodingIsStoredAsUtf8(): void
+    {
+        $svg = '<?xml version="1.0" encoding="UTF-16"?>' . self::OPEN . '<text>Grüße</text>' . self::CLOSE;
+
+        $clean = new SvgSanitizer()->sanitize("\xFF\xFE" . iconv('UTF-8', 'UTF-16LE', $svg));
+
+        self::assertStringStartsWith('<svg', $clean);
+        self::assertStringContainsString('<text>Grüße</text>', $clean);
+    }
+
+    public function testKeepsReferencesBetweenGradientsAndPatterns(): void
+    {
+        // Inkscape: the stops live in one gradient, the gradient the shapes use refers to it
+        $svg = self::OPEN . <<<'SVG'
+              <defs>
+                <linearGradient id="linearGradient1"><stop offset="0" style="stop-color:#e30613;stop-opacity:1"/></linearGradient>
+                <linearGradient xlink:href="#linearGradient1" id="linearGradient2" x1="0" y1="0" x2="10" y2="0" gradientUnits="userSpaceOnUse"/>
+                <radialGradient href="#linearGradient1" id="SVGID_1_"/>
+                <pattern id="p2" href="#p1"/>
+              </defs>
+              <rect width="10" height="10" style="fill:url(#linearGradient2)"/>
+            SVG . self::CLOSE;
+
+        $clean = new SvgSanitizer()->sanitize($svg);
+
+        self::assertStringContainsString('<linearGradient xlink:href="#linearGradient1" id="linearGradient2"', $clean);
+        self::assertStringContainsString('<radialGradient href="#linearGradient1" id="SVGID_1_"/>', $clean);
+        self::assertStringContainsString('<pattern id="p2" href="#p1"/>', $clean);
+        self::assertSame($clean, new SvgSanitizer()->sanitize($clean));
+    }
+
     public function testHarmlessCssMentioningUrlsOrDataIsKept(): void
     {
         $css = '/* exported from https://example.com */ .metadata:hover{fill:#123456} .a{fill:url(\'#grad\')}';
 
-        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::CLOSE);
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::DRAWING . self::CLOSE);
 
         self::assertStringContainsString('.metadata:hover{fill:#123456}', $clean);
         self::assertStringContainsString("url('#grad')", $clean);
@@ -143,7 +264,7 @@ final class SvgSanitizerTest extends TestCase
 
     public function testMismatchedQuotesInUrlAreNotAReference(): void
     {
-        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<rect width="1" height="1" fill="url(\'&quot;#x\')"/><style>rect{fill:url(\'"#x\')}</style>' . self::CLOSE);
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<rect width="1" height="1" fill="url(\'&quot;#x\')"/>' . self::CLOSE);
 
         self::assertStringNotContainsString('#x', $clean);
     }
@@ -164,10 +285,10 @@ final class SvgSanitizerTest extends TestCase
     public static function acceptedDocuments(): iterable
     {
         foreach (self::attacks() as $name => [$payload]) {
-            yield 'after ' . $name => [self::OPEN . $payload . self::CLOSE];
+            yield 'after ' . $name => [self::OPEN . $payload . self::DRAWING . self::CLOSE];
         }
         yield 'entities' => ['<!DOCTYPE svg [<!ENTITY c "#e30613">]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/><text>&amp; &lt;b&gt;</text>' . self::CLOSE];
-        yield 'style with comment and quotes' => [self::OPEN . '<style>/* https://example.com */ .a{fill:url("#g")}</style>' . self::CLOSE];
+        yield 'style with comment and quotes' => [self::OPEN . '<style>/* https://example.com */ .a{fill:url("#g")}</style>' . self::DRAWING . self::CLOSE];
         yield 'CDATA text' => [self::OPEN . '<text><![CDATA[a < b & c]]></text>' . self::CLOSE];
     }
 
@@ -183,10 +304,11 @@ final class SvgSanitizerTest extends TestCase
     public function testFailingRegularExpressionsAreUnsafe(): void
     {
         // Enough unclosed "/*" to exhaust the backtrack limit of the comment check
-        $css   = 'rect{font-family:"//evil.example"}' . str_repeat('/* a ', 300000);
-        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::CLOSE);
+        $css = 'rect{font-family:"//evil.example"}' . str_repeat('/* a ', 300000);
 
-        self::assertStringNotContainsString('evil.example', $clean);
+        $this->expectException(DomainRuleViolation::class);
+
+        new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::DRAWING . self::CLOSE);
     }
 
     public function testEntityDeclarationsFollowXml(): void
