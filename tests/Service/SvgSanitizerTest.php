@@ -471,7 +471,7 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringContainsString('<textPath xlink:href="#c" startOffset="50%" text-anchor="middle">ACME</textPath>', $clean);
     }
 
-    public function testLinkInsideTextKeepsOnlyItsContent(): void
+    public function testLinkInsideTextBecomesATextSpan(): void
     {
         $sanitizer = new SvgSanitizer();
 
@@ -486,6 +486,23 @@ final class SvgSanitizerTest extends TestCase
         $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></text>' . self::CLOSE);
         self::assertStringContainsString('<text><textPath href="#c">ACME</textPath></text>', $clean);
         self::assertStringNotContainsString('acme.example', $clean);
+
+        // Around text on a path, the content takes the link's styling along (but not its id, which stays unique)
+        $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><a id="l" href="https://acme.example" fill="#e30613" style="font-weight:bold">Hello <textPath href="#c" fill="#000">ACME</textPath></a></text>' . self::CLOSE);
+        self::assertStringContainsString('<text><tspan fill="#e30613" style="font-weight:bold">Hello </tspan><textPath href="#c" fill="#000" style="font-weight:bold">ACME</textPath></text>', $clean);
+        self::assertStringNotContainsString('id="l"', $clean);
+
+        // Also through nested links, which leaves the text on the path drawn
+        $clean = $sanitizer->sanitize(self::OPEN . '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><text><a fill="red"><a><textPath href="#c">ACME</textPath></a></a></text>' . self::CLOSE);
+        self::assertStringContainsString('<text><textPath href="#c" fill="red">ACME</textPath></text>', $clean);
+
+        // The link's own target never becomes the path of the text
+        $clean = $sanitizer->sanitize(self::OPEN . '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/><path id="other" d="M0 0h9"/></defs><text><a href="#other"><textPath xlink:href="#c">ACME</textPath></a></text>' . self::CLOSE);
+        self::assertStringContainsString('<text><textPath xlink:href="#c">ACME</textPath></text>', $clean);
+
+        // Spaces kept by the link stay kept
+        $clean = $sanitizer->sanitize(self::OPEN . '<text xml:space="default"><a xml:space="preserve">  a   b </a></text>' . self::CLOSE);
+        self::assertStringContainsString('<tspan xml:space="preserve">  a   b </tspan>', $clean);
     }
 
     public function testEveryAttributeOfTheRootIsChecked(): void

@@ -351,41 +351,61 @@ final class SvgSanitizer
 
     /**
      * Keeps the content of a link without the link (its target is dropped with the attributes that clean() does not
-     * allow): a group with the link's attributes (e.g. a transform), inside text a text span (e.g. its colour). A link
-     * around a <textPath> leaves only its content behind, because a text span cannot hold a <textPath>.
+     * allow): a group with the link's attributes (e.g. a transform), inside text a text span (e.g. its colour). Around a
+     * <textPath>, which a text span cannot hold, the content moves up and takes the link's attributes along.
      */
     private function unwrapLink(DOMElement $parent, DOMElement $link): void
     {
-        $inText = in_array($parent->localName, ['text', 'tspan', 'textPath'], true);
-        $holdsTextPath = false;
-        foreach ($link->childNodes as $node) {
-            $holdsTextPath = $holdsTextPath || ($node instanceof DOMElement && $node->localName === 'textPath');
-        }
-        if ($inText && $holdsTextPath) {
-            $content = iterator_to_array($link->childNodes, false);
-            foreach ($content as $node) {
-                $parent->insertBefore($node, $link);
+        $document = $link->ownerDocument;
+        $inText   = in_array($parent->localName, ['text', 'tspan', 'textPath'], true);
+        if (!$inText || $link->getElementsByTagNameNS(self::SVG_NAMESPACE, 'textPath')->length === 0) {
+            $group = $document->createElementNS(self::SVG_NAMESPACE, $inText ? 'tspan' : 'g');
+            self::copyLinkAttributes($link, $group, withId: true);
+            while ($link->firstChild !== null) {
+                $group->appendChild($link->firstChild);
             }
-            $parent->removeChild($link);
-            foreach ($content as $node) {
-                $this->cleanChild($parent, $node);
-            }
+            $parent->replaceChild($group, $link);
+            $this->clean($group);
 
             return;
         }
 
-        $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, $inText ? 'tspan' : 'g');
+        $content = [];
+        foreach (iterator_to_array($link->childNodes, false) as $node) {
+            if ($node instanceof DOMElement) {
+                self::copyLinkAttributes($link, $node, withId: false);
+            } elseif (($node->nodeType === XML_TEXT_NODE || $node->nodeType === XML_CDATA_SECTION_NODE) && trim($node->nodeValue) !== '') {
+                $span = $document->createElementNS(self::SVG_NAMESPACE, 'tspan');
+                self::copyLinkAttributes($link, $span, withId: false);
+                $span->appendChild($node);
+                $node = $span;
+            }
+            $parent->insertBefore($node, $link);
+            $content[] = $node;
+        }
+        $parent->removeChild($link);
+        foreach ($content as $node) {
+            $this->cleanChild($parent, $node);
+        }
+    }
+
+    /**
+     * Copies the link's attributes without a namespace and xml:space where the element has none of its own (clean()
+     * checks them afterwards). The id only when the link is replaced by one element, so that ids stay unique.
+     */
+    private static function copyLinkAttributes(DOMElement $link, DOMElement $to, bool $withId): void
+    {
         foreach (iterator_to_array($link->attributes, false) as $attribute) {
             /** @var DOMAttr $attribute */
-            if ($attribute->namespaceURI === null) {
-                $group->setAttribute($attribute->name, $attribute->value);
+            // Never the link target: on a <textPath> an href="#id" would move the text to another path
+            if ($attribute->namespaceURI === null && $attribute->name !== 'href' && ($withId || $attribute->name !== 'id')
+                && !$to->hasAttribute($attribute->name)) {
+                $to->setAttribute($attribute->name, $attribute->value);
+            } elseif ($attribute->namespaceURI === self::XML_NAMESPACE && $attribute->localName === 'space'
+                && !$to->hasAttributeNS(self::XML_NAMESPACE, 'space')) {
+                $to->setAttributeNS(self::XML_NAMESPACE, 'xml:space', $attribute->value);
             }
         }
-        while ($link->firstChild !== null) {
-            $group->appendChild($link->firstChild);
-        }
-        $parent->replaceChild($group, $link);
-        $this->clean($group);
     }
 
     /**
