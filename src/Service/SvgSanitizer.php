@@ -11,12 +11,12 @@ use DOMNode;
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
  * animations (they can set href at runtime), event handlers, external url(), comments and processing instructions;
- * links keep their content (as a group, inside text without a wrapper). href/xlink:href is only kept as a reference
- * into the document ("#id" on gradients, patterns, <use> and <textPath>) or as an embedded raster image
+ * links keep their content and attributes (as a group, inside text as a text span). href/xlink:href is only kept as a
+ * reference into the document ("#id" on gradients, patterns, <use> and <textPath>) or as an embedded raster image
  * (data:image/png|jpeg|gif|webp on <image>). A DOCTYPE is removed before parsing (see expandInternalEntities()). A file
  * that would lose part of its picture (an <image>, <use> or <textPath> that points elsewhere, an unsafe stylesheet) or
- * that has nothing to draw left is rejected instead of being stored incomplete. Content inside a removed foreignObject (e.g. the private data of Illustrator exports) is
- * dropped without a check.
+ * that has nothing to draw left is rejected instead of being stored incomplete. Content inside a removed foreignObject
+ * (e.g. the private data of Illustrator exports) is dropped without a check.
  *
  * A file with more than MAX_ELEMENTS elements is rejected, and the checks after parsing are linear. Not limited: how
  * long libxml needs to parse a pathological file (e.g. hundreds of thousands of attributes on one element) and how much
@@ -49,9 +49,6 @@ final class SvgSanitizer
 
     /** Elements that draw something (exact names, browsers ignore other spellings): a logo without any is empty */
     private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'use', 'image'];
-
-    /** Basic shapes; text on a path is only drawn along one of them */
-    private const array SHAPES = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'];
 
     /** Containers that draw their content (anything else, e.g. defs, clipPath or pattern, is only referenced) */
     private const array DRAWING_CONTAINERS = ['svg', 'g', 'switch'];
@@ -220,12 +217,12 @@ final class SvgSanitizer
             $text = false;
             foreach ($element->childNodes as $child) {
                 if ($child instanceof DOMElement && !$text) {
-                    // Only text spans are drawn inside text (not e.g. the content of <style> or <title>), text on a
-                    // path only along an existing shape
+                    // Only text spans are drawn inside text (not e.g. the content of <style> or <title>); text on a
+                    // path only directly in <text> and along an existing <path> (browsers differ for basic shapes)
                     $text = match ($child->localName) {
                         'tspan'    => $hasText[spl_object_id($child)],
-                        'textPath' => $hasText[spl_object_id($child)]
-                            && in_array(self::target($child, $ids)?->localName, self::SHAPES, true),
+                        'textPath' => $hasText[spl_object_id($child)] && $element->localName === 'text'
+                            && self::target($child, $ids)?->localName === 'path',
                         default    => false,
                     };
                 } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
@@ -354,12 +351,17 @@ final class SvgSanitizer
 
     /**
      * Keeps the content of a link without the link (its target is dropped with the attributes that clean() does not
-     * allow). Outside text it becomes a group with the link's attributes (e.g. a transform); inside text its content
-     * moves up, because a group is not drawn there and a text span cannot hold a <textPath>.
+     * allow): a group with the link's attributes (e.g. a transform), inside text a text span (e.g. its colour). A link
+     * around a <textPath> leaves only its content behind, because a text span cannot hold a <textPath>.
      */
     private function unwrapLink(DOMElement $parent, DOMElement $link): void
     {
-        if (in_array($parent->localName, ['text', 'tspan', 'textPath'], true)) {
+        $inText = in_array($parent->localName, ['text', 'tspan', 'textPath'], true);
+        $holdsTextPath = false;
+        foreach ($link->childNodes as $node) {
+            $holdsTextPath = $holdsTextPath || ($node instanceof DOMElement && $node->localName === 'textPath');
+        }
+        if ($inText && $holdsTextPath) {
             $content = iterator_to_array($link->childNodes, false);
             foreach ($content as $node) {
                 $parent->insertBefore($node, $link);
@@ -372,7 +374,7 @@ final class SvgSanitizer
             return;
         }
 
-        $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, 'g');
+        $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, $inText ? 'tspan' : 'g');
         foreach (iterator_to_array($link->attributes, false) as $attribute) {
             /** @var DOMAttr $attribute */
             if ($attribute->namespaceURI === null) {

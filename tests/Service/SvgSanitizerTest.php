@@ -46,6 +46,8 @@ final class SvgSanitizerTest extends TestCase
         yield 'namespaced twin first'          => ['<rect xmlns:x="urn:x" width="1" height="1" x:onload="alert(1)" onload=""/>', 'alert'];
         yield 'external href before data'      => ['<image width="1" height="1" href="https://evil.example/x.png" xlink:href="data:image/png;base64,AAAA"/>', 'evil.example'];
         yield 'DEL before a reference'         => ["<rect width=\"1\" height=\"1\" fill=\"url('\x7f#a')\"/>", "\x7f"];
+        yield 'unsafe content of a link in text' => ['<text>a<a><a href="javascript:alert(1)"><tspan onclick="alert(1)">x</tspan><script>alert(1)</script><animate attributeName="href" to="javascript:alert(1)"/></a></a></text>', 'alert'];
+        yield 'comment and PI in a link in text' => ['<text>a<a href="#x"><!-- secret --><?secret?>b</a></text>', 'secret'];
         yield 'link with a namespaced twin'    => ['<a xmlns:x="urn:x" onclick="alert(1)" x:onclick=""><rect width="1" height="1"/></a>', 'alert'];
         yield 'comment'                        => ['<!-- secret --><rect width="1" height="1"/>', 'secret'];
         yield 'processing instruction inside'  => ['<?xml-stylesheet href="https://evil.example/x.css"?><rect width="1" height="1"/>', 'evil.example'];
@@ -130,6 +132,9 @@ final class SvgSanitizerTest extends TestCase
         yield 'text only in a style'        => ['<text x="1" y="1"><style>.a{fill:red}</style></text>'];
         yield 'text on a missing path'      => ['<text><textPath href="#missing">ACME</textPath></text>'];
         yield 'text on a gradient'          => ['<defs><linearGradient id="g"/></defs><text><textPath href="#g">ACME</textPath></text>'];
+        yield 'text on its own path'        => ['<text><textPath id="t" href="#t">ACME</textPath></text>'];
+        yield 'text on a path in a span'    => ['<defs><path id="c" d="M0 0h9"/></defs><text><tspan><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></tspan></text>'];
+        yield 'text on a basic shape'       => ['<defs><circle id="c" r="4"/></defs><text><textPath href="#c">ACME</textPath></text>'];
         yield 'text on a removed path'      => ['<foreignObject><path id="c" d="M0 0"/></foreignObject><text><textPath href="#c">ACME</textPath></text>'];
         yield 'symbol inside a used group'  => ['<defs><g id="x"><symbol><rect width="1" height="1"/></symbol></g></defs><use href="#x"/>'];
     }
@@ -470,13 +475,14 @@ final class SvgSanitizerTest extends TestCase
     {
         $sanitizer = new SvgSanitizer();
 
-        $clean = $sanitizer->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example"><tspan>acme</tspan> now</a></text>' . self::CLOSE);
-        self::assertStringContainsString('<text x="1" y="9">Visit <tspan>acme</tspan> now</text>', $clean);
+        // A text span keeps the link's styling
+        $clean = $sanitizer->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example" fill="red" class="k" style="font-weight:bold"><tspan>acme</tspan> now</a></text>' . self::CLOSE);
+        self::assertStringContainsString('<text x="1" y="9">Visit <tspan fill="red" class="k" style="font-weight:bold"><tspan>acme</tspan> now</tspan></text>', $clean);
 
         // Inside text on a path, and around it
         $path  = '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><circle r="1"/>';
         $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><textPath href="#c"><a href="https://acme.example">ACME</a></textPath></text>' . self::CLOSE);
-        self::assertStringContainsString('<text><textPath href="#c">ACME</textPath></text>', $clean);
+        self::assertStringContainsString('<text><textPath href="#c"><tspan>ACME</tspan></textPath></text>', $clean);
         $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></text>' . self::CLOSE);
         self::assertStringContainsString('<text><textPath href="#c">ACME</textPath></text>', $clean);
         self::assertStringNotContainsString('acme.example', $clean);
