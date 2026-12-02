@@ -125,7 +125,7 @@ final class AbsenceRequestRepositoryTest extends DatabaseTestCase
         $b0     = $this->factory->absenceRequest($second, $this->type, '2026-11-05'); // before $a2, but another user
         $a2     = $this->request('2026-11-16', '2026-11-17');
         $this->request('2026-10-26', '2026-10-31', AbsenceRequest::STATUS_APPROVED); // ends the day before
-        $a      = $this->request('2026-10-30', '2026-11-02', AbsenceRequest::STATUS_APPROVED);
+        $a      = $this->request('2026-10-30', '2026-11-01', AbsenceRequest::STATUS_APPROVED); // ends on the first day
 
         $found = $this->repo->findOverlappingForUsersAndMonth(
             [$this->user->getId(), $second->getId()],

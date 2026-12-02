@@ -25,9 +25,12 @@ use Symfony\Component\Yaml\Yaml;
  * {@see testKeysBuiltAtRuntimeExist()}, and a new dynamic prefix fails {@see testEveryDynamicKeyPrefixIsEnumerated()}.
  *
  * Blind spots: keys passed around in variables before they reach one of the places above (except the validator's
- * return values and the render parameter `title`), double-quoted strings with interpolation, keys translated in
- * other domains (`security`, `ResetPasswordBundle` come from vendor packages) and texts that are not translated at
- * all (e.g. hard-coded strings outside these places).
+ * return values and the render parameter `title`); double-quoted strings with interpolation and literals with
+ * escapes; Twig ternaries whose condition contains parentheses or quotes, `??` fallbacks and single-segment keys;
+ * keys built with sprintf(); a literal message key of `new ApiProblem(status, code, key)`; problem codes created
+ * with a constant status; values outside the enumerated sets for an existing dynamic prefix; keys translated in
+ * other domains (`security`, `ResetPasswordBundle` come from vendor packages); and texts that are not translated
+ * at all (e.g. hard-coded strings outside these places).
  */
 final class TranslationCompletenessTest extends TestCase
 {
@@ -51,7 +54,7 @@ final class TranslationCompletenessTest extends TestCase
 
     /** Options and named arguments whose value is a translation key: [prefix, domain] */
     private const array VALUES = [
-        ['/\b\w*[mM]essage\s*:(?!:)\s*/', 'validators'],                // constraint messages
+        ['/(?<![$\w])\w*[mM]essage\s*:(?!:)\s*/', 'validators'],         // constraint messages (not "$message :")
         ['/\'invalid_message\'\s*=>\s*/', 'validators'],
         ['/\'(?:label|help|title)\'\s*=>\s*/', 'messages'],
     ];
@@ -140,7 +143,10 @@ final class TranslationCompletenessTest extends TestCase
                 preg_match_all($pattern, $code, $matches, PREG_OFFSET_CAPTURE);
                 foreach ($matches[0] as [$prefix, $offset]) {
                     foreach (self::keys(self::expressionAt($code, $offset + strlen($prefix))) as $key) {
-                        $found[] = [$path, $key, $domain];
+                        // e.g. new RuntimeException(message: 'Logo unreadable.') is prose, not a key
+                        if (!str_contains($key, ' ')) {
+                            $found[] = [$path, $key, $domain];
+                        }
                     }
                 }
             }
@@ -205,14 +211,28 @@ final class TranslationCompletenessTest extends TestCase
             array_push($used['templates'], ...$matches[2]);
         }
         foreach (self::sources() as $code) {
-            // keys have a dot; CSRF token ids like 'delete_user_' . $id do not
+            // Only prefixes under which translation keys exist count: CSRF token ids ('delete_user_' . $id), file
+            // names or cache keys ('logo.' . $ext) are no translation keys
             preg_match_all('/' . $prefix . '\s*\.\s*\$/', $code, $matches);
-            array_push($used['src'], ...array_filter($matches[2], static fn(string $p) => str_contains($p, '.')));
+            array_push($used['src'], ...array_filter($matches[2], self::isTranslationPrefix(...)));
         }
 
         self::assertEqualsCanonicalizing($expected['templates'], array_values(array_unique($used['templates'])));
         self::assertEqualsCanonicalizing($expected['src'], array_values(array_unique($used['src'])));
         self::assertEqualsCanonicalizing(['api_guide.endpoints.', 'api_guide.errors.status_'], array_values($loops), 'expanded from the loops');
+    }
+
+    private static function isTranslationPrefix(string $prefix): bool
+    {
+        foreach (['messages', 'validators'] as $domain) {
+            foreach (array_keys(self::messages($domain, 'en')) as $key) {
+                if (str_starts_with((string) $key, $prefix)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -246,7 +266,7 @@ final class TranslationCompletenessTest extends TestCase
         $codes = array_values(new ReflectionClassConstant(ApiExceptionListener::class, 'HTTP_CODES')->getValue());
         $patterns = [
             '/->create\(\s*\d+\s*,\s*(' . self::LITERAL . ')/',                  // ProblemResponseFactory::create()
-            '/new (?:ApiProblem|self)\(\s*\d+\s*,\s*(' . self::LITERAL . ')/',    // ApiProblem without a message key
+            '/new (?:ApiProblem|self)\(\s*\d+\s*,\s*(' . self::LITERAL . ')/',    // ApiProblem (with or without a message key)
             '/ApiProblem::forbidden\(\s*(' . self::LITERAL . ')/',
             '/string \$code\s*=\s*(' . self::LITERAL . ')/',                      // ApiProblem::forbidden() default
             '/HTTP_CODES\[\$status\]\s*\?\?\s*(' . self::LITERAL . ')/',          // fallback for other statuses
@@ -276,11 +296,11 @@ final class TranslationCompletenessTest extends TestCase
     {
         $keys = [];
         foreach (self::templates() as $path => $code) {
-            preg_match_all('/\{%\s*for\s+(\w+)\s+in\s+\[([^\]]*)\]\s*%\}/', $code, $loops, PREG_SET_ORDER);
-            foreach ($loops as [, $variable, $list]) {
+            preg_match_all('/\{%\s*for\s+(\w+)\s+in\s+\[([^\]]*)\]\s*%\}/', $code, $loops, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($loops as [[$tag, $start], [$variable], [$list]]) {
                 preg_match_all('/' . self::LITERAL . '/', $list, $values);
                 $pattern = '/\(\s*\'([a-z0-9_.]+)\'\s*~\s*' . $variable . '\s*(?:~\s*\'([a-z0-9_.]*)\'\s*)?\)\s*\|\s*trans\b/';
-                preg_match_all($pattern, $code, $uses, PREG_SET_ORDER);
+                preg_match_all($pattern, self::loopBody($code, $start + strlen($tag)), $uses, PREG_SET_ORDER);
                 foreach ($uses as $use) {
                     foreach ($values[0] as $value) {
                         $keys[] = [$path, $use[1] . substr($value, 1, -1) . ($use[2] ?? ''), $use[1]];
@@ -290,6 +310,23 @@ final class TranslationCompletenessTest extends TestCase
         }
 
         return $keys;
+    }
+
+    /**
+     * The template text from $offset up to the {% endfor %} that closes the loop opened right before it.
+     */
+    private static function loopBody(string $code, int $offset): string
+    {
+        $depth = 1;
+        preg_match_all('/\{%-?\s*(for|endfor)\b/', $code, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE, $offset);
+        foreach ($tags as [[, $position], [$tag]]) {
+            $depth += $tag === 'for' ? 1 : -1;
+            if ($depth === 0) {
+                return substr($code, $offset, $position - $offset);
+            }
+        }
+
+        return substr($code, $offset);
     }
 
     /**

@@ -65,6 +65,14 @@ final class AbsenceTypeApiTest extends ApiTestCase
         $body = $this->api('POST', '/api/v1/absence-types', ['name' => 'Too much', 'key' => 'too_much', 'defaultYearlyQuotaDays' => 400]);
         $this->assertProblem(422, 'validation_failed');
         $this->assertViolation($body, 'defaultYearlyQuotaDays');
+
+        // Column lengths: name 80, key 30 characters (multibyte characters count once)
+        $body = $this->api('POST', '/api/v1/absence-types', ['name' => str_repeat('ö', 81), 'key' => str_repeat('k', 31)]);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'name');
+        $this->assertViolation($body, 'key');
+        $this->api('POST', '/api/v1/absence-types', ['name' => str_repeat('ö', 80), 'key' => str_repeat('k', 30)]);
+        $this->assertStatus(201);
     }
 
     public function testQuotaStepsFollowHalfDayFeature(): void
