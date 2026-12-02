@@ -26,7 +26,4 @@ $PHP bin/console doctrine:migrations:migrate --no-interaction --env=prod
 echo "==> Compile asset map"
 $PHP bin/console asset-map:compile --env=prod
 
-echo "==> Clean the SVG logo with the current rules"
-$PHP bin/console app:branding:sanitize-logo --env=prod
-
 echo "==> Done"

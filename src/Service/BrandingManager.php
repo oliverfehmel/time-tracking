@@ -2,7 +2,6 @@
 
 namespace App\Service;
 
-use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mime\MimeTypes;
@@ -98,69 +97,6 @@ class BrandingManager
             'logoFilename' => $filename,
             'faviconVersion' => (string) time(),
         ];
-    }
-
-    public const string LOGO_CLEANED = 'cleaned';
-    public const string LOGO_NOT_SVG = 'not_svg';
-    public const string LOGO_REMOVED = 'removed';
-
-    private const int ORPHAN_GRACE_SECONDS = 600;
-
-    /**
-     * Cleans the current SVG logo and its favicon copy again, e.g. after the cleaning rules changed. Raster logos are
-     * left alone; a leftover favicon.svg next to a raster logo is removed. An SVG logo that cannot be read under the
-     * current rules is deleted together with its favicon, so no uncleaned file stays public — the caller must then
-     * clear the logo in the settings. Other SVG files in the upload folder (leftovers of failed saves) are deleted.
-     *
-     * @return self::LOGO_* what happened
-     *
-     * @throws IOException when a file cannot be written or deleted
-     */
-    public function resanitizeLogo(?string $logoFilename): string
-    {
-        $brandingDir = $this->projectDir . '/public/uploads/branding';
-        $favicon     = $this->projectDir . '/public/favicon/favicon.svg';
-        $filesystem  = new Filesystem();
-
-        // SVGs other than the current logo are leftovers (e.g. a failed save) and were never cleaned again. Recent
-        // files are kept: an upload running right now writes its file before it saves the new name in the settings.
-        $current = $logoFilename === null ? null : basename($logoFilename);
-        foreach (glob($brandingDir . '/*.svg') ?: [] as $file) {
-            if (basename($file) !== $current && filemtime($file) < time() - self::ORPHAN_GRACE_SECONDS) {
-                $filesystem->remove($file);
-            }
-        }
-
-        if ($logoFilename === null || !str_ends_with(strtolower($logoFilename), '.svg')) {
-            $filesystem->remove($favicon);
-
-            return self::LOGO_NOT_SVG;
-        }
-
-        $path    = $brandingDir . '/' . basename($logoFilename);
-        $content = is_file($path) ? file_get_contents($path) : false;
-
-        try {
-            if ($content === false) {
-                throw self::unreadableLogo();
-            }
-            $clean = $this->svgSanitizer->sanitize($content);
-        } catch (DomainRuleViolation) {
-            $filesystem->remove([$path, $favicon]);
-
-            return self::LOGO_REMOVED;
-        }
-
-        // Write only when something changed: this runs on every deployment, possibly as another user than PHP, and
-        // files it rewrote would belong to that user (a later upload could no longer replace them)
-        if ($clean !== $content) {
-            $filesystem->dumpFile($path, $clean);
-        }
-        if (!is_file($favicon) || file_get_contents($favicon) !== $clean) {
-            $filesystem->dumpFile($favicon, $clean);
-        }
-
-        return self::LOGO_CLEANED;
     }
 
     private function createImageResource(string $path, ?string $mimeType): mixed

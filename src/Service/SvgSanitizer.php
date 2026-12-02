@@ -19,6 +19,9 @@ final class SvgSanitizer
 {
     private const string SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
+    /** Upper limit for a document after entity expansion (the upload itself is limited to 4 MB) */
+    private const int MAX_EXPANDED_BYTES = 8 * 1024 * 1024;
+
     /** Local names, compared lower-case */
     private const array ELEMENTS = [
         'svg', 'g', 'defs', 'symbol', 'title', 'desc', 'style',
@@ -129,7 +132,13 @@ final class SvgSanitizer
             throw self::notAnSvg();
         }
         foreach ($entities as $name => $value) {
-            $body = str_replace('&' . $name . ';', htmlspecialchars($value, ENT_XML1 | ENT_QUOTES), $body);
+            $replacement = htmlspecialchars($value, ENT_XML1 | ENT_QUOTES);
+            // A long value referenced many times would grow the document quadratically: refuse before building it
+            $grown = strlen($body) + substr_count($body, '&' . $name . ';') * strlen($replacement);
+            if ($grown > self::MAX_EXPANDED_BYTES) {
+                throw self::notAnSvg();
+            }
+            $body = str_replace('&' . $name . ';', $replacement, $body);
         }
 
         return $body;

@@ -189,6 +189,17 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringNotContainsString('evil.example', $clean);
     }
 
+    public function testRejectsEntitiesThatWouldBlowUpTheDocument(): void
+    {
+        $this->expectException(DomainRuleViolation::class);
+
+        // About 100 KB referenced 1000 times would expand to 100 MB
+        $svg = '<!DOCTYPE svg [<!ENTITY a "' . str_repeat('x', 100_000) . '">]>' . self::OPEN
+            . '<text>' . str_repeat('&a;', 1000) . '</text>' . self::CLOSE;
+
+        new SvgSanitizer()->sanitize($svg);
+    }
+
     public function testKeepsATypicalExportedLogo(): void
     {
         // Shaped like an Illustrator/Inkscape export: classes in <style>, gradients, clip paths and filters
