@@ -136,6 +136,48 @@ final class AbsenceControllerTest extends FunctionalTestCase
         self::assertSame(AbsenceRequest::STATUS_CANCELLED, $this->reload($request)->getStatus());
     }
 
+    public function testCancelWithInvalidCsrfTokenKeepsRequest(): void
+    {
+        $user    = $this->factory->user();
+        $request = $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-03-04');
+        $this->loginAs($user);
+
+        $this->client->request('POST', '/absence/' . $request->getId() . '/cancel', ['_token' => 'invalid']);
+
+        $this->assertFlash('error', 'flash.invalid_csrf');
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->reload($request)->getStatus());
+    }
+
+    public function testOverviewShowsQuotaUsedPendingAndRemainingDays(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType(requiresQuota: true, name: 'Quota Vacation');
+        $this->factory->quota($user, $type, 2030, 20);
+        // Mon-Wed approved (3 days), Thu pending (1 day)
+        $this->factory->absenceRequest($user, $type, '2030-03-04', '2030-03-06', status: AbsenceRequest::STATUS_APPROVED);
+        $this->factory->absenceRequest($user, $type, '2030-03-07');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/absence/2030');
+
+        self::assertResponseIsSuccessful();
+        $cells = $crawler->filter('tr')->reduce(static fn($tr) => str_contains($tr->text(), 'Quota Vacation'))->first()->filter('td');
+        // Remaining = quota - approved; pending days are shown separately
+        self::assertSame(['Quota Vacation', '20', '3', '1', '17'], $cells->each(static fn($td) => trim($td->text())));
+    }
+
+    public function testCancelRequiresPost(): void
+    {
+        $user    = $this->factory->user();
+        $request = $this->factory->absenceRequest($user, $this->factory->absenceType(), '2030-03-04');
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/absence/' . $request->getId() . '/cancel');
+
+        self::assertResponseStatusCodeSame(405);
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->reload($request)->getStatus());
+    }
+
     public function testCancelForeignRequestIsForbidden(): void
     {
         $request = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2030-03-04');
