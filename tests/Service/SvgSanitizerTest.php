@@ -134,6 +134,8 @@ final class SvgSanitizerTest extends TestCase
         yield 'text on a gradient'          => ['<defs><linearGradient id="g"/></defs><text><textPath href="#g">ACME</textPath></text>'];
         yield 'text on its own path'        => ['<text><textPath id="t" href="#t">ACME</textPath></text>'];
         yield 'text on a path in a span'    => ['<defs><path id="c" d="M0 0h9"/></defs><text><tspan><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></tspan></text>'];
+        // Strict on purpose: only a <textPath> in <text> or in a link directly in it counts
+        yield 'text on a path in nested links' => ['<defs><path id="c" d="M0 0h9"/></defs><text><a fill="red"><a><textPath href="#c">ACME</textPath></a></a></text>'];
         yield 'text on a path in a link outside text' => ['<defs><path id="c" d="M0 0h9"/></defs><a><textPath href="#c">ACME</textPath></a>'];
         yield 'text on a basic shape'       => ['<defs><circle id="c" r="4"/></defs><text><textPath href="#c">ACME</textPath></text>'];
         yield 'text on a removed path'      => ['<foreignObject><path id="c" d="M0 0"/></foreignObject><text><textPath href="#c">ACME</textPath></text>'];
