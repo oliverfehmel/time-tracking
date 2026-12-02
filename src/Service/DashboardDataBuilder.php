@@ -15,6 +15,7 @@ use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 
 final class DashboardDataBuilder
 {
@@ -30,12 +31,13 @@ final class DashboardDataBuilder
         private readonly SettingsRepository $settingsRepo,
         private readonly WorkLocationRepository $workLocationRepo,
         private readonly WorkLocationTypeRepository $workLocationTypeRepo,
+        private readonly ClockInterface $clock,
     ) {}
 
     public function build(User $user): array
     {
         $settings = $this->settingsRepo->getOrCreate();
-        $now      = new DateTimeImmutable('now');
+        $now      = DateTimeImmutable::createFromInterface($this->clock->now());
         $today    = $now->setTime(0, 0);
 
         $timeData    = $this->buildTimeData($user, $now, $today, $settings);

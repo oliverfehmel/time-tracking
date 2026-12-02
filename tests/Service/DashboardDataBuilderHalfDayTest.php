@@ -22,6 +22,7 @@ use App\Service\WorktimeSollCalculator;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * Absence summaries on the dashboard count half days and half-day holidays as 0.5.
@@ -105,6 +106,7 @@ final class DashboardDataBuilderHalfDayTest extends TestCase
             $settingsRepo,
             $workLocationRepo,
             $workLocationTypeRepo,
+            new NativeClock(),
         );
     }
 }
