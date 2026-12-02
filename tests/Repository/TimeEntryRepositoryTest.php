@@ -50,11 +50,11 @@ final class TimeEntryRepositoryTest extends DatabaseTestCase
     public function testEntriesBetweenTouchTheRangeButNotItsBoundaries(): void
     {
         $user = $this->factory->user();
-        $this->factory->timeEntry($user, '2026-11-04 22:00', '2026-11-05 00:00'); // ends at the start
-        $overnight = $this->factory->timeEntry($user, '2026-11-04 23:00', '2026-11-05 01:00');
-        $inside    = $this->factory->timeEntry($user, '2026-11-05 08:00', '2026-11-05 12:00');
         $late      = $this->factory->timeEntry($user, '2026-11-05 23:30', '2026-11-06 00:30');
+        $this->factory->timeEntry($user, '2026-11-04 22:00', '2026-11-05 00:00'); // ends at the start
+        $inside    = $this->factory->timeEntry($user, '2026-11-05 08:00', '2026-11-05 12:00');
         $this->factory->timeEntry($user, '2026-11-06 00:00', '2026-11-06 02:00'); // starts at the end
+        $overnight = $this->factory->timeEntry($user, '2026-11-04 23:00', '2026-11-05 01:00');
         $this->factory->timeEntry($this->factory->user(), '2026-11-05 09:00', '2026-11-05 10:00');
 
         $found = $this->repo->findForUserBetween($user, new DateTimeImmutable('2026-11-05'), new DateTimeImmutable('2026-11-06'));
@@ -76,15 +76,16 @@ final class TimeEntryRepositoryTest extends DatabaseTestCase
     public function testOverlapsLeaveOutTheEntryBeingEdited(): void
     {
         $user    = $this->factory->user();
-        $edited  = $this->factory->timeEntry($user, '2026-11-05 08:00', '2026-11-05 10:00');
-        $other   = $this->factory->timeEntry($user, '2026-11-05 09:30', '2026-11-05 11:00');
         $running = $this->factory->timeEntry($user, '2026-11-05 11:30', null);
-        $this->factory->timeEntry($user, '2026-11-05 07:00', '2026-11-05 08:00'); // only touches
+        $this->factory->timeEntry($user, '2026-11-05 12:00', '2026-11-05 13:00'); // starts at the end
+        $other   = $this->factory->timeEntry($user, '2026-11-05 09:30', '2026-11-05 11:00');
+        $this->factory->timeEntry($user, '2026-11-05 07:00', '2026-11-05 08:00'); // ends at the start
+        $edited  = $this->factory->timeEntry($user, '2026-11-05 08:00', '2026-11-05 10:00');
 
         $from = new DateTimeImmutable('2026-11-05 08:00');
         $to   = new DateTimeImmutable('2026-11-05 12:00');
 
-        self::assertSame([$edited, $other, $running], $this->repo->findOverlappingForUser($user, $from, $to));
+        self::assertSame([$edited, $other, $running], $this->repo->findOverlappingForUser($user, $from, $to), 'sorted by start');
         self::assertSame([$other, $running], $this->repo->findOverlappingForUser($user, $from, $to, $edited));
         self::assertSame([$edited, $other, $running], $this->repo->findOverlappingForUser($user, $from, $to, new TimeEntry()), 'an unsaved entry excludes nothing');
     }

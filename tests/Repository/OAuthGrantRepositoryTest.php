@@ -37,12 +37,13 @@ final class OAuthGrantRepositoryTest extends DatabaseTestCase
     public function testConnectedAppsOfAUserAreNewestFirst(): void
     {
         $user   = $this->factory->user();
-        $old    = $this->grant($user, '2026-10-01 08:00');
+        $middle = $this->grant($user, '2026-10-15 08:00');
+        $old    = $this->grant($user, '2026-10-01 08:00'); // saved later, but older
         $first  = $this->grant($user, '2026-11-01 08:00');
-        $second = $this->grant($user, '2026-11-01 08:00');
+        $second = $this->grant($user, '2026-11-01 08:00'); // same second: the later one first
         $this->grant($this->factory->user(), '2026-11-02 08:00');
 
-        self::assertSame([$second, $first, $old], $this->repo->findForUser($user));
+        self::assertSame([$second, $first, $middle, $old], $this->repo->findForUser($user));
     }
 
     public function testDeletesTheConnectionOfOneUserAndClientOnly(): void

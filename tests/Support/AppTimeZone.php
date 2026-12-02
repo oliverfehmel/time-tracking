@@ -24,6 +24,20 @@ trait AppTimeZone
     }
 
     /**
+     * One zone ahead of UTC and one behind it, for queries on calendar days (DATE columns). A DATE parameter passed
+     * without Types::DATE_IMMUTABLE is converted to a UTC point in time and compared with the day's midnight: ahead
+     * of UTC, local midnight of day D is D-1 in UTC, so `<=` and `>` bounds move by a day; behind UTC it is later on
+     * D, so `>=` and `<` bounds move. Only both zones together catch the missing type on every kind of bound.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function zonesAroundUtc(): iterable
+    {
+        yield 'ahead of UTC' => ['Pacific/Auckland'];
+        yield 'behind UTC'   => ['Pacific/Honolulu'];
+    }
+
+    /**
      * A legacy alias (e.g. Europe/Kiev) that this PHP knows but no longer lists. Which aliases exist depends on the
      * tzdata in use — Debian/Ubuntu ship them only with the tzdata-legacy package — so the test is skipped if none.
      */

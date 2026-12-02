@@ -9,10 +9,11 @@ use App\Repository\WorkLocationTypeRepository;
 use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Work locations are one record per user and calendar day (see {@see AbsenceRequestRepositoryTest} for why the tests
- * run ahead of UTC).
+ * Work locations are one record per user and calendar day; the day queries run ahead of and behind UTC (see
+ * {@see AppTimeZone::zonesAroundUtc()}).
  */
 final class WorkLocationRepositoryTest extends DatabaseTestCase
 {
@@ -22,13 +23,20 @@ final class WorkLocationRepositoryTest extends DatabaseTestCase
 
     protected function setUp(): void
     {
-        self::useAppTimeZone('Pacific/Auckland');
+        // the kernel boots in start(), once the test's time zone is set
+    }
+
+    private function start(string $zone): void
+    {
+        self::useAppTimeZone($zone);
         parent::setUp();
         $this->repo = $this->em->getRepository(WorkLocation::class);
     }
 
-    public function testTypeMapCoversTheRangeWithAnExclusiveEnd(): void
+    #[DataProvider('zonesAroundUtc')]
+    public function testTypeMapCoversTheRangeWithAnExclusiveEnd(string $zone): void
     {
+        $this->start($zone);
         $user   = $this->factory->user();
         $office = $this->factory->workLocationType();
         $home   = $this->factory->workLocationType();
@@ -46,8 +54,10 @@ final class WorkLocationRepositoryTest extends DatabaseTestCase
         self::assertSame([], $this->repo->buildTypeMapForUser($this->factory->user(), new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2027-01-01')));
     }
 
-    public function testRecordOfADayIgnoresTheTimeOfDay(): void
+    #[DataProvider('zonesAroundUtc')]
+    public function testRecordOfADayIgnoresTheTimeOfDay(string $zone): void
     {
+        $this->start($zone);
         $user     = $this->factory->user();
         $location = $this->factory->workLocation($user, '2026-11-05', $this->factory->workLocationType());
         $this->factory->workLocation($this->factory->user(), '2026-11-06', $this->factory->workLocationType());
@@ -59,6 +69,7 @@ final class WorkLocationRepositoryTest extends DatabaseTestCase
 
     public function testActiveTypesByNameAndTheDefault(): void
     {
+        $this->start('UTC');
         /** @var WorkLocationTypeRepository $types */
         $types = $this->em->getRepository(WorkLocationType::class);
         foreach ($types->findAll() as $existing) {

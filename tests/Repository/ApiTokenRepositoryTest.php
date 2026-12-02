@@ -46,12 +46,13 @@ final class ApiTokenRepositoryTest extends DatabaseTestCase
     public function testTokensOfAUserAreNewestFirst(): void
     {
         $user   = $this->factory->user();
-        $old    = $this->token($user, 'old', '2026-10-01 08:00');
+        $middle = $this->token($user, 'middle', '2026-10-15 08:00');
+        $old    = $this->token($user, 'old', '2026-10-01 08:00'); // saved later, but older
         $first  = $this->token($user, 'first', '2026-11-01 08:00');
         $second = $this->token($user, 'second', '2026-11-01 08:00'); // same second: the later one first
         $this->token($this->factory->user(), 'foreign', '2026-11-02 08:00');
 
-        self::assertSame([$second, $first, $old], $this->repo->findForUser($user));
+        self::assertSame([$second, $first, $middle, $old], $this->repo->findForUser($user));
     }
 
     private function token(User $user, string $plain, string $createdAt, ?string $expiresAt = null): ApiToken

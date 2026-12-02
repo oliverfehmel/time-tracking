@@ -7,10 +7,11 @@ use App\Repository\HolidayRepository;
 use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Holidays are personal: only the assigned users' holidays count. Dates are calendar days (see
- * {@see AbsenceRequestRepositoryTest} for why the tests run ahead of UTC).
+ * Holidays are personal: only the assigned users' holidays count. Dates are calendar days, so the tests run ahead of
+ * and behind UTC (see {@see AppTimeZone::zonesAroundUtc()}).
  */
 final class HolidayRepositoryTest extends DatabaseTestCase
 {
@@ -20,13 +21,20 @@ final class HolidayRepositoryTest extends DatabaseTestCase
 
     protected function setUp(): void
     {
-        self::useAppTimeZone('Pacific/Auckland');
+        // the kernel boots in start(), once the test's time zone is set
+    }
+
+    private function start(string $zone): void
+    {
+        self::useAppTimeZone($zone);
         parent::setUp();
         $this->repo = $this->em->getRepository(Holiday::class);
     }
 
-    public function testHolidaysOfAUserIncludeBothEndsOfTheRange(): void
+    #[DataProvider('zonesAroundUtc')]
+    public function testHolidaysOfAUserIncludeBothEndsOfTheRange(string $zone): void
     {
+        $this->start($zone);
         $user   = $this->factory->user();
         $other  = $this->factory->user();
         $last   = $this->factory->holiday('2026-11-30', [$user]);
@@ -41,8 +49,10 @@ final class HolidayRepositoryTest extends DatabaseTestCase
         self::assertSame([$first, $last], $found, 'sorted by date');
     }
 
-    public function testSingleDayRange(): void
+    #[DataProvider('zonesAroundUtc')]
+    public function testSingleDayRange(string $zone): void
     {
+        $this->start($zone);
         $user    = $this->factory->user();
         $holiday = $this->factory->holiday('2026-11-05', [$user], halfDay: true);
 
@@ -50,20 +60,23 @@ final class HolidayRepositoryTest extends DatabaseTestCase
         self::assertSame([], $this->repo->findForUserBetween($user, new DateTimeImmutable('2026-11-06'), new DateTimeImmutable('2026-11-06')));
     }
 
-    public function testHolidaysOfSeveralUsersTakeAnExclusiveEndAndAreReturnedOnce(): void
+    #[DataProvider('zonesAroundUtc')]
+    public function testHolidaysOfSeveralUsersTakeAnExclusiveEndAndAreReturnedOnce(string $zone): void
     {
+        $this->start($zone);
         $a      = $this->factory->user();
         $b      = $this->factory->user();
         $c      = $this->factory->user();
-        $shared = $this->factory->holiday('2026-11-01', [$a, $b]);
         $own    = $this->factory->holiday('2026-11-30', [$b]);
         $this->factory->holiday('2026-12-01', [$a]);
+        $middle = $this->factory->holiday('2026-11-12', [$a]);
+        $shared = $this->factory->holiday('2026-11-01', [$a, $b]);
         $this->factory->holiday('2026-10-31', [$b]);
         $this->factory->holiday('2026-11-10', [$c]);
 
         $found = $this->repo->findForUsersInMonth([$a->getId(), $b->getId()], new DateTimeImmutable('2026-11-01'), new DateTimeImmutable('2026-12-01'));
 
-        self::assertSame([$shared, $own], $found);
+        self::assertSame([$shared, $middle, $own], $found, 'sorted by date');
         self::assertSame([], $this->repo->findForUsersInMonth([], new DateTimeImmutable('2026-11-01'), new DateTimeImmutable('2026-12-01')));
     }
 }
