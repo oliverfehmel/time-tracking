@@ -15,6 +15,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Constraints\NotBlank;
 
 class ProfileType extends AbstractType
@@ -57,8 +58,8 @@ class ProfileType extends AbstractType
                 ],
                 'invalid_message' => 'user.password_mismatch',
                 'constraints' => [
-                    new Length(min: 8, minMessage: 'user.password_min_length'),
-                    new HashablePassword(),
+                    // Sequentially: invalid UTF-8 is reported once, not by both length checks
+                    new Sequentially([new Length(min: 8, minMessage: 'user.password_min_length'), new HashablePassword()]),
                 ],
             ]);
 

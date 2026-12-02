@@ -99,6 +99,28 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => $email]));
     }
 
+    public function testPasswordOverTheHasherLimitIsAFieldError(): void
+    {
+        $user = $this->factory->user();
+        $hash = $user->getPassword();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => 'mb.create@example.test',
+            'user_create[name]'          => 'Multi Byte',
+            'user_create[plainPassword]' => str_repeat('€', 2000),
+        ]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_create_plainPassword.is-invalid');
+        self::assertNull($this->em->getRepository(User::class)->findOneBy(['email' => 'mb.create@example.test']));
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[plainPassword]' => str_repeat('€', 2000)]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
     public function testEmailIsRequired(): void
     {
         $user = $this->factory->user(email: 'kept@example.test');

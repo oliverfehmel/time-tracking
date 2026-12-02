@@ -9,6 +9,7 @@ use Symfony\Component\Form\Extension\Core\Type\RepeatedType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotCompromisedPassword;
 use Symfony\Component\Validator\Constraints\PasswordStrength;
@@ -31,11 +32,14 @@ class ChangePasswordFormType extends AbstractType
                         new NotBlank(
                             message: 'password_reset.password.first.blank',
                         ),
-                        new Length(
-                            min: 12,
-                            minMessage: 'Your password should be at least {{ limit }} characters',
-                        ),
-                        new HashablePassword(),
+                        // Sequentially: invalid UTF-8 is reported once, not by both length checks
+                        new Sequentially([
+                            new Length(
+                                min: 12,
+                                minMessage: 'Your password should be at least {{ limit }} characters',
+                            ),
+                            new HashablePassword(),
+                        ]),
                         new PasswordStrength(
                             minScore: PasswordStrength::STRENGTH_MEDIUM
                         ),

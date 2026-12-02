@@ -14,6 +14,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[AsCommand(
@@ -61,7 +62,7 @@ class CreateUserCommand extends Command
         foreach ($this->validator->validate($role, new Choice(choices: self::ROLES)) as $violation) {
             $errors[] = sprintf('role: %s (%s)', $violation->getMessage(), implode(', ', self::ROLES));
         }
-        foreach ($this->validator->validate($plainPassword, [new Length(min: 8), new HashablePassword()]) as $violation) {
+        foreach ($this->validator->validate($plainPassword, new Sequentially([new Length(min: 8), new HashablePassword()])) as $violation) {
             $errors[] = sprintf('password: %s', $violation->getMessage());
         }
 

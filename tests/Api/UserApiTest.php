@@ -142,6 +142,19 @@ final class UserApiTest extends ApiTestCase
         $this->assertViolation($body, 'password');
     }
 
+    public function testPatchWithPasswordOverTheHasherLimitIsRejected(): void
+    {
+        $user = $this->factory->user();
+        $hash = $user->getPassword();
+        $this->actAs($this->factory->admin());
+
+        $body = $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['password' => str_repeat('€', 2000)]);
+
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'password');
+        self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
     public function testAdminPatchesUser(): void
     {
         $this->actAs($this->factory->admin());

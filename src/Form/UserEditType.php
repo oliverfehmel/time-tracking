@@ -13,6 +13,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Form\CallbackTransformer;
 
@@ -61,8 +62,8 @@ class UserEditType extends AbstractType
                 'attr' => ['autocomplete' => 'new-password'],
                 'help' => 'user.password_optional.hint',
                 'constraints' => [
-                    new Length(min: 8),
-                    new HashablePassword(),
+                    // Sequentially: invalid UTF-8 is reported once, not by both length checks
+                    new Sequentially([new Length(min: 8), new HashablePassword()]),
                 ],
             ]);
 
