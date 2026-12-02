@@ -26,7 +26,8 @@ use Symfony\Component\Yaml\Yaml;
  *
  * Blind spots: keys passed around in variables before they reach one of the places above (except the validator's
  * return values and the render parameter `title`); double-quoted strings with interpolation and literals with
- * escapes; Twig ternaries whose condition contains parentheses or quotes, `??` fallbacks and single-segment keys;
+ * escapes; Twig ternaries whose condition contains parentheses or quotes, `??` fallbacks and single-segment keys in
+ * templates;
  * keys built with sprintf(); a literal message key of `new ApiProblem(status, code, key)`; problem codes created
  * with a constant status; values outside the enumerated sets for an existing dynamic prefix; keys translated in
  * other domains (`security`, `ResetPasswordBundle` come from vendor packages); and texts that are not translated
@@ -35,6 +36,9 @@ use Symfony\Component\Yaml\Yaml;
 final class TranslationCompletenessTest extends TestCase
 {
     private const array LOCALES = ['de', 'en'];
+
+    /** Dotted prefixes concatenated in src/ that are no translation keys (none so far) */
+    private const array NOT_TRANSLATED_PREFIXES = [];
 
     /** A single- or double-quoted string literal without escapes or interpolation */
     private const string LITERAL = '(?:\'[^\'\\\\]*\'|"[^"$\\\\]*")';
@@ -143,10 +147,7 @@ final class TranslationCompletenessTest extends TestCase
                 preg_match_all($pattern, $code, $matches, PREG_OFFSET_CAPTURE);
                 foreach ($matches[0] as [$prefix, $offset]) {
                     foreach (self::keys(self::expressionAt($code, $offset + strlen($prefix))) as $key) {
-                        // e.g. new RuntimeException(message: 'Logo unreadable.') is prose, not a key
-                        if (!str_contains($key, ' ')) {
-                            $found[] = [$path, $key, $domain];
-                        }
+                        $found[] = [$path, $key, $domain];
                     }
                 }
             }
@@ -211,28 +212,18 @@ final class TranslationCompletenessTest extends TestCase
             array_push($used['templates'], ...$matches[2]);
         }
         foreach (self::sources() as $code) {
-            // Only prefixes under which translation keys exist count: CSRF token ids ('delete_user_' . $id), file
-            // names or cache keys ('logo.' . $ext) are no translation keys
+            // Keys have a dot; CSRF token ids like 'delete_user_' . $id do not. A dotted prefix that is no translation
+            // key (a file name, a cache key) goes into NOT_TRANSLATED_PREFIXES.
             preg_match_all('/' . $prefix . '\s*\.\s*\$/', $code, $matches);
-            array_push($used['src'], ...array_filter($matches[2], self::isTranslationPrefix(...)));
+            array_push($used['src'], ...array_filter(
+                $matches[2],
+                static fn(string $p) => str_contains($p, '.') && !in_array($p, self::NOT_TRANSLATED_PREFIXES, true),
+            ));
         }
 
         self::assertEqualsCanonicalizing($expected['templates'], array_values(array_unique($used['templates'])));
         self::assertEqualsCanonicalizing($expected['src'], array_values(array_unique($used['src'])));
         self::assertEqualsCanonicalizing(['api_guide.endpoints.', 'api_guide.errors.status_'], array_values($loops), 'expanded from the loops');
-    }
-
-    private static function isTranslationPrefix(string $prefix): bool
-    {
-        foreach (['messages', 'validators'] as $domain) {
-            foreach (array_keys(self::messages($domain, 'en')) as $key) {
-                if (str_starts_with((string) $key, $prefix)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -318,7 +309,7 @@ final class TranslationCompletenessTest extends TestCase
     private static function loopBody(string $code, int $offset): string
     {
         $depth = 1;
-        preg_match_all('/\{%-?\s*(for|endfor)\b/', $code, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE, $offset);
+        preg_match_all('/\{%[-~]?\s*(for|endfor)\b/', $code, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE, $offset);
         foreach ($tags as [[, $position], [$tag]]) {
             $depth += $tag === 'for' ? 1 : -1;
             if ($depth === 0) {
