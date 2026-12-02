@@ -11,8 +11,8 @@ use DOMElement;
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
  * images, links, animations (they can set href at runtime), href/xlink:href (except "#id" on gradients and patterns),
  * event handlers, external url(), comments and processing instructions. A DOCTYPE is removed before parsing (see
- * expandInternalEntities()). A file whose stylesheet is unsafe, or that has nothing to draw left, is rejected instead
- * of being stored incomplete.
+ * expandInternalEntities()). A file whose stylesheet is unsafe, that embeds images or reuses content via <use>, or that
+ * has nothing to draw left, is rejected instead of being stored incomplete.
  *
  * The logo is shown via <img>, where browsers never run scripts; the cleaning matters when the file is opened
  * directly from /uploads, which shares the app's origin.
@@ -38,8 +38,11 @@ final class SvgSanitizer
     /** Elements that draw something (exact names, browsers ignore other spellings): a logo without any is empty */
     private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text'];
 
-    /** Containers whose content is never drawn by itself, only referenced (local names, compared lower-case) */
-    private const array NOT_RENDERED = ['defs', 'clippath', 'mask', 'pattern', 'symbol'];
+    /** Containers that draw their content (anything else, e.g. defs, clipPath or pattern, is only referenced) */
+    private const array DRAWING_CONTAINERS = ['svg', 'g', 'switch'];
+
+    /** Removed elements that carry part of the picture: removing them silently would store an incomplete logo */
+    private const array CONTENT_ELEMENTS = ['image', 'use'];
 
     /** Elements that may build on another one via href="#id" (Inkscape writes gradients as two linked elements) */
     private const array REFERENCING_ELEMENTS = ['lineargradient', 'radialgradient', 'pattern'];
@@ -170,18 +173,19 @@ final class SvgSanitizer
     }
 
     /**
-     * Whether a shape or text is drawn: shapes only referenced from definitions (e.g. by a removed <use>, or a clip
-     * path around a removed <image>) do not count.
+     * Whether a shape or text is drawn: it only counts when every element above it draws its content (shapes in
+     * definitions, clip paths, masks or patterns are only referenced).
      */
     private static function drawsSomething(DOMElement $root): bool
     {
         foreach ($root->getElementsByTagNameNS(self::SVG_NAMESPACE, '*') as $element) {
-            if (!in_array($element->localName, self::DRAWING_ELEMENTS, true)) {
+            if (!in_array($element->localName, self::DRAWING_ELEMENTS, true)
+                || ($element->localName === 'text' && trim($element->textContent) === '')) {
                 continue;
             }
             $rendered = true;
-            for ($parent = $element->parentNode; $parent instanceof DOMElement && $parent !== $root; $parent = $parent->parentNode) {
-                if (in_array(strtolower($parent->localName), self::NOT_RENDERED, true)) {
+            for ($parent = $element->parentNode; $parent instanceof DOMElement; $parent = $parent->parentNode) {
+                if (!in_array($parent->localName, self::DRAWING_CONTAINERS, true)) {
                     $rendered = false;
                     break;
                 }
@@ -213,6 +217,8 @@ final class SvgSanitizer
             if ($child instanceof DOMElement) {
                 if ($this->isAllowedElement($child)) {
                     $this->clean($child);
+                } elseif ($child->namespaceURI === self::SVG_NAMESPACE && in_array(strtolower($child->localName), self::CONTENT_ELEMENTS, true)) {
+                    throw LogoViolation::unsupportedSvg();
                 } else {
                     $element->removeChild($child);
                 }

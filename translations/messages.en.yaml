@@ -472,7 +472,7 @@ settings:
     section_title: Logo & favicon
     title: Upload logo
     unreadable: The file could not be read as an image. Please upload a valid PNG, JPG, WEBP or SVG file.
-    svg_unsupported: "The SVG cannot be taken over safely: its styles embed fonts or images or load something, or nothing visible is left after cleaning. Please export it as a plain SVG or upload a PNG."
+    svg_unsupported: "The SVG cannot be taken over safely: it embeds images or fonts, reuses content by reference or loads something, or nothing visible is left after cleaning. Please export it as a plain SVG or upload a PNG."
     help: "Recommended: square PNG or WEBP with transparent background, at least 512x512 pixels."
     current: Current logo
     invalid_type: Please upload a valid image (PNG, JPG, WEBP, or SVG).

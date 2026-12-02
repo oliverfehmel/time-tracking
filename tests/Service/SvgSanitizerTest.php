@@ -31,8 +31,6 @@ final class SvgSanitizerTest extends TestCase
         yield 'set element'                    => ['<set attributeName="onmouseover" to="alert(1)"/>', 'alert'];
         yield 'foreignObject with HTML'        => ['<foreignObject><body xmlns="http://www.w3.org/1999/xhtml"><img src="x" onerror="alert(1)"/></body></foreignObject>', 'onerror'];
         yield 'HTML element in another namespace' => ['<iframe xmlns="http://www.w3.org/1999/xhtml" src="javascript:alert(1)"/>', 'iframe'];
-        yield 'image with external source'     => ['<image href="https://evil.example/x.png" width="1" height="1"/>', 'evil.example'];
-        yield 'use with external reference'    => ['<use href="https://evil.example/s.svg#a"/>', 'evil.example'];
         yield 'style attribute with url'       => ['<rect width="1" height="1" style="fill: url(https://evil.example/p)"/>', 'evil.example'];
         yield 'fill with data url'             => ['<rect width="1" height="1" fill="url(data:image/svg+xml;base64,AAAA)"/>', 'data:'];
         yield 'unterminated url'               => ['<rect width="1" height="1" fill="url(https://evil.example/p"/>', 'evil.example'];
@@ -104,6 +102,35 @@ final class SvgSanitizerTest extends TestCase
         yield 'only a mask'                 => ['<mask id="m"><rect width="1" height="1"/></mask>'];
         yield 'only a symbol'               => ['<symbol id="s"><circle r="1"/></symbol>'];
         yield 'shape spelled in capitals'   => ['<PATH d="M0 0h10v10H0z"/>'];
+        yield 'group spelled in capitals'   => ['<G><path d="M0 0h10v10H0z"/></G>'];
+        yield 'shape inside a title'        => ['<title><rect width="1" height="1"/></title>'];
+        yield 'shape inside a gradient'     => ['<linearGradient id="g"><rect width="1" height="1"/></linearGradient>'];
+        yield 'empty text'                  => ['<text x="1" y="1"> </text>'];
+    }
+
+    /**
+     * Content that would be lost: an embedded or linked image, or a shape reused via <use>.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function contentThatWouldBeLost(): iterable
+    {
+        yield 'image with external source' => ['<image href="https://evil.example/x.png" width="1" height="1"/>'];
+        yield 'embedded image'             => ['<image href="data:image/png;base64,AAAA" width="1" height="1"/>'];
+        yield 'use with external reference' => ['<use href="https://evil.example/s.svg#a"/>'];
+        yield 'use of a shape'             => ['<defs><path id="p1" d="M0 0h10v10H0z"/></defs><use xlink:href="#p1" x="5"/>'];
+        yield 'image as a pattern fill'    => ['<rect width="10" height="10" fill="url(#pattern0)"/><defs><pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use xlink:href="#image0"/></pattern><image id="image0" width="1" height="1" xlink:href="data:image/png;base64,AAAA"/></defs>'];
+    }
+
+    #[DataProvider('contentThatWouldBeLost')]
+    public function testRejectsAFileThatWouldLoseContent(string $content): void
+    {
+        try {
+            new SvgSanitizer()->sanitize(self::OPEN . $content . self::DRAWING . self::CLOSE);
+            self::fail('content was dropped silently');
+        } catch (DomainRuleViolation $violation) {
+            self::assertSame('logo_svg_unsupported', $violation->rule);
+        }
     }
 
     #[DataProvider('nothingVisibleLeft')]
@@ -354,6 +381,21 @@ final class SvgSanitizerTest extends TestCase
             . '<text>' . str_repeat('&a;', 1000) . '</text>' . self::CLOSE;
 
         new SvgSanitizer()->sanitize($svg);
+    }
+
+    public function testShapesInGroupsSwitchesNestedSvgAndTextAreDrawn(): void
+    {
+        $sanitizer = new SvgSanitizer();
+
+        foreach ([
+            '<g><g><path d="M0 0h10v10H0z"/></g></g>',
+            '<switch><g><circle r="1"/></g></switch>',
+            '<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
+            '<text x="1" y="1"><tspan>ACME</tspan></text>',
+            '<defs><path id="unused" d="M0 0"/></defs><ellipse rx="1" ry="1"/>',
+        ] as $content) {
+            self::assertStringStartsWith('<svg', $sanitizer->sanitize(self::OPEN . $content . self::CLOSE));
+        }
     }
 
     public function testKeepsATypicalExportedLogo(): void
