@@ -27,7 +27,7 @@ use Symfony\Component\Yaml\Yaml;
  * Blind spots: keys passed around in variables before they reach one of the places above (except the validator's
  * return values and the render parameter `title`); double-quoted strings with interpolation and literals with
  * escapes; Twig ternaries whose condition contains parentheses or quotes, `??` fallbacks and single-segment keys in
- * templates;
+ * templates; dynamic prefixes in src/ without a dot or not followed directly by a variable (`'foo.' . self::X`);
  * keys built with sprintf(); a literal message key of `new ApiProblem(status, code, key)`; problem codes created
  * with a constant status; values outside the enumerated sets for an existing dynamic prefix; keys translated in
  * other domains (`security`, `ResetPasswordBundle` come from vendor packages); and texts that are not translated
@@ -287,7 +287,7 @@ final class TranslationCompletenessTest extends TestCase
     {
         $keys = [];
         foreach (self::templates() as $path => $code) {
-            preg_match_all('/\{%\s*for\s+(\w+)\s+in\s+\[([^\]]*)\]\s*%\}/', $code, $loops, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            preg_match_all('/\{%[-~]?\s*for\s+(\w+)\s+in\s+\[([^\]]*)\]\s*[-~]?%\}/', $code, $loops, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
             foreach ($loops as [[$tag, $start], [$variable], [$list]]) {
                 preg_match_all('/' . self::LITERAL . '/', $list, $values);
                 $pattern = '/\(\s*\'([a-z0-9_.]+)\'\s*~\s*' . $variable . '\s*(?:~\s*\'([a-z0-9_.]*)\'\s*)?\)\s*\|\s*trans\b/';
