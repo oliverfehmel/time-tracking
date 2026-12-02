@@ -5,7 +5,10 @@ namespace App\Tests\Support;
 use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
+use App\Entity\ApiToken;
 use App\Entity\Holiday;
+use App\Entity\OAuthClient;
+use App\Entity\OAuthGrant;
 use App\Entity\Settings;
 use App\Entity\TimeEntry;
 use App\Entity\User;
@@ -179,6 +182,30 @@ final class TestDataFactory
         $location->setLocationType($type);
 
         return $this->save($location);
+    }
+
+    /**
+     * A connected MCP app of $user (an OAuth client with a grant, without tokens).
+     */
+    public function oauthGrant(User $user, string $scope = ApiToken::SCOPE_READ_WRITE, ?string $clientName = null): OAuthGrant
+    {
+        $n      = ++self::$sequence;
+        $now    = new DateTimeImmutable();
+        $client = $this->save(new OAuthClient(
+            clientId: sprintf('client%d', $n),
+            name: $clientName ?? sprintf('Client %d', $n),
+            redirectUris: ['https://client.example.test/callback'],
+            createdAt: $now,
+        ));
+
+        return $this->save(new OAuthGrant(
+            user: $user,
+            client: $client,
+            scope: $scope,
+            refreshTokenFamily: bin2hex(random_bytes(16)),
+            refreshTokenExpiresAt: $now->modify('+30 days'),
+            createdAt: $now,
+        ));
     }
 
     /**
