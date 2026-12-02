@@ -28,7 +28,7 @@ final class ApiDatesTest extends TestCase
     {
         yield 'UTC'                   => ['2026-11-05T09:00:00Z', '2026-11-05T10:00:00+01:00'];
         yield 'lower-case designators' => ['2026-11-05t09:00:00z', '2026-11-05T10:00:00+01:00'];
-        yield 'fraction is dropped'   => ['2026-11-05T09:00:00.987654Z', '2026-11-05T10:00:00+01:00'];
+        yield 'fraction is dropped'   => ['2026-11-05T09:00:00.987654Z', '2026-11-05T10:00:00.000000+01:00'];
         yield 'largest offset'        => ['2026-11-05T23:59:00+23:59', '2026-11-05T01:00:00+01:00'];
         yield 'negative offset'       => ['2026-11-05T04:00:00-05:00', '2026-11-05T10:00:00+01:00'];
     }
@@ -36,7 +36,8 @@ final class ApiDatesTest extends TestCase
     #[DataProvider('validDateTimes')]
     public function testParsesRfc3339IntoTheAppZone(string $input, string $expected): void
     {
-        self::assertSame($expected, ApiDates::tryParseDateTime($input)?->format(DATE_ATOM));
+        $format = str_contains($expected, '.') ? 'Y-m-d\TH:i:s.uP' : DATE_ATOM;
+        self::assertSame($expected, ApiDates::tryParseDateTime($input)?->format($format));
     }
 
     /**

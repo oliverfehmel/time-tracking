@@ -145,4 +145,35 @@ final class UserTimeZoneTest extends McpTestCase
         $location = $this->callTool('set_work_location', ['location' => $office->getName(), 'userId' => $tokyo->getId()]);
         self::assertSame('2026-11-06', $location['date'], 'today of the Tokyo user');
     }
+
+    /**
+     * A bare end time is checked on the day it ends up on: on the night of the switch to summer time, 02:30 exists the
+     * next morning but not on the night itself.
+     */
+    public function testNightShiftsAroundTheSwitchToSummerTime(): void
+    {
+        $me = $this->factory->admin(); // no edit locks for March
+        $me->setTimeZone('Europe/Berlin');
+        $this->actAs($me);
+
+        $created = $this->callTool('create_time_entry', ['date' => '2026-03-29', 'start' => '22:00', 'end' => '02:30']);
+        self::assertSame('2026-03-30 02:30', $created['entry']['end']);
+        self::assertSame('4:30', $created['entry']['duration']);
+
+        // Ending in the gap (the night of the switch, 02:30 does not exist) is refused instead of moved to 03:30
+        self::assertStringContainsString('02:30', $this->toolError('create_time_entry', ['date' => '2026-03-28', 'start' => '22:00', 'end' => '02:30']));
+        self::assertStringContainsString('02:30', $this->toolError('update_time_entry', ['id' => $created['entry']['id'], 'start' => '2026-03-28 22:00', 'end' => '02:30']));
+    }
+
+    public function testTimerIsStoppedTheMorningAfterTheSwitchToSummerTime(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-03-30 01:00:00', new DateTimeZone('UTC'))); // 03:00 in Berlin
+        $me = $this->factory->user();
+        $me->setTimeZone('Europe/Berlin');
+        $this->factory->timeEntry($me, '2026-03-29 20:00', null); // 22:00 in Berlin
+        $this->actAs($me);
+
+        // 02:30 does not exist on the 29th, so it must not be refused before the next morning is chosen
+        self::assertSame('2026-03-30 02:30', $this->callTool('stop_timer', ['endTime' => '02:30'])['stopped']['end']);
+    }
 }

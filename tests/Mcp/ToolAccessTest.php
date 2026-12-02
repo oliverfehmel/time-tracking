@@ -24,7 +24,7 @@ final class ToolAccessTest extends McpTestCase
     public function testEveryWritingToolRefusesAReadOnlyCredential(): void
     {
         $me = $this->factory->admin();
-        ['calls' => $calls, 'entry' => $entry, 'absence' => $absence] = $this->writingCalls($me);
+        ['calls' => $calls, 'entry' => $entry, 'absence' => $absence, 'foreign' => $foreign] = $this->writingCalls($me);
         $this->actAs($me, ApiToken::SCOPE_READ);
 
         foreach ($calls as $tool => $arguments) {
@@ -34,6 +34,7 @@ final class ToolAccessTest extends McpTestCase
         $this->em->clear();
         self::assertNotNull($this->em->find(TimeEntry::class, $entry));
         self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $absence)->getStatus());
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $foreign)->getStatus());
         self::assertQueuedEmailCount(0);
     }
 
@@ -131,9 +132,10 @@ final class ToolAccessTest extends McpTestCase
     }
 
     /**
-     * One call per tool that may change data (all of them would be allowed for this admin with a read/write token).
+     * One call per tool that may change data. The read-only check comes first, so every call is refused for that reason
+     * (with a read/write token some would fail on other rules, e.g. the timer that is already running).
      *
-     * @return array{calls: array<string, array<string,mixed>>, entry: int, absence: int}
+     * @return array{calls: array<string, array<string,mixed>>, entry: int, absence: int, foreign: int}
      */
     private function writingCalls(User $me): array
     {
@@ -159,6 +161,7 @@ final class ToolAccessTest extends McpTestCase
             ],
             'entry'   => $entry->getId(),
             'absence' => $absence->getId(),
+            'foreign' => $foreign->getId(),
         ];
     }
 }

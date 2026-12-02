@@ -78,6 +78,8 @@ final class McpContextTest extends DatabaseTestCase
         yield 'no leap day'      => ['2026-02-29 08:00'];
         yield 'offset without colon' => ['2026-11-05T09:30:00+0100'];
         yield 'offset out of range' => ['2026-11-05T09:30:00+25:00'];
+        yield 'offset hour 24'   => ['2026-11-05T09:30:00+24:00'];
+        yield 'offset minute 60' => ['2026-11-05T09:30:00+23:60'];
         yield 'space and offset' => ['2026-11-05 09:30:00+01:00'];
         yield 'RFC 3339 minute 60' => ['2026-11-05T10:60:00+01:00'];
         // PHP rolls these over (to March 2nd, May 1st, the next day, the next minute) instead of rejecting them

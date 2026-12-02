@@ -39,7 +39,9 @@ final class ReadOnlyTokenTest extends ApiTestCase
         self::assertSame('Unchanged', $this->em->find(User::class, $records['user'])->getName());
         self::assertSame('Unchanged type', $this->em->find(AbsenceType::class, $records['type'])->getName());
         self::assertSame(10.0, $this->em->find(AbsenceQuota::class, $records['quota'])->getQuotaDays());
-        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $records['pending'])->getStatus());
+        foreach (['pending', 'toCancel', 'toReject'] as $request) {
+            self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $records[$request])->getStatus(), $request);
+        }
         self::assertSame('Unchanged holiday', $this->em->find(Holiday::class, $records['holiday'])->getName());
         self::assertSame('12:00', $this->em->find(TimeEntry::class, $records['entry'])->getStoppedAt()->format('H:i'));
         self::assertNull($this->em->find(TimeEntry::class, $records['timer'])->getStoppedAt());
@@ -116,6 +118,8 @@ final class ReadOnlyTokenTest extends ApiTestCase
                 'type'      => $type->getId(),
                 'quota'     => $quota->getId(),
                 'pending'   => $pending->getId(),
+                'toCancel'  => $toCancel->getId(),
+                'toReject'  => $toReject->getId(),
                 'holiday'   => $holiday->getId(),
                 'entry'     => $entry->getId(),
                 'timer'     => $timer->getId(),

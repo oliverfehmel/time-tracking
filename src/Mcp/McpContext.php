@@ -187,14 +187,17 @@ final readonly class McpContext
      * A point in time in the current zone (the caller's, or the target user's for admins): "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
      * RFC 3339 with offset. Seconds are dropped for the short forms. A local time that does not exist on that day (in
      * the gap of the switch to summer time) is rejected instead of being moved by an hour.
+     *
+     * Callers that still choose the day of a bare "HH:MM" (a night shift ending the next morning) pass $strict = false
+     * to compare candidates — a time in the gap is then moved — and parse again strictly on the day they chose.
      */
-    public function parseDateTime(string $value, DateTimeImmutable $day): DateTimeImmutable
+    public function parseDateTime(string $value, DateTimeImmutable $day, bool $strict = true): DateTimeImmutable
     {
         $value = trim($value);
 
         if (preg_match('/^(\d{1,2})[:.](\d{2})$/', $value, $m) === 1 && (int) $m[1] < 24 && (int) $m[2] < 60) {
             $time = $day->setTime((int) $m[1], (int) $m[2]);
-            if (self::isWallClock($time, (int) $m[1], (int) $m[2])) {
+            if (!$strict || self::isWallClock($time, (int) $m[1], (int) $m[2])) {
                 return $time;
             }
         }
@@ -202,13 +205,14 @@ final readonly class McpContext
         if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1
             && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
             $time = $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
-            if (self::isWallClock($time, (int) $m[2], (int) $m[3])) {
+            if (!$strict || self::isWallClock($time, (int) $m[2], (int) $m[3])) {
                 return $time;
             }
         }
 
-        // PHP would roll impossible values over (2026-02-30 → March 2nd, 24:00 → the next day), so check them first
-        if (preg_match('/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i', $value, $m) === 1
+        // PHP would roll impossible values over (2026-02-30 → March 2nd, 24:00 → the next day), so check them first;
+        // offsets as RFC 3339 allows them (hour 00-23, minute 00-59), like the REST API
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i', $value, $m) === 1
             && self::tryDate($m[1]) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
             try {
                 $parsed = new DateTimeImmutable($value)->setTimezone(self::timeZone());
