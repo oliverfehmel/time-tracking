@@ -222,6 +222,8 @@
                                 <span class="badge text-bg-info ms-1" data-testid="current-absence">{{ 'general.current'|trans }}</span>
                                 {% if currentAbsence.status == absenceRequestPending %}
                                     <span class="badge text-bg-warning ms-1" data-testid="current-absence-pending">{{ 'general.pending'|trans }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-success ms-1" data-testid="current-absence-approved">{{ 'general.approved'|trans }}</span>
                                 {% endif %}
                             </div>
                             <div class="text-muted small">

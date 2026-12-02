@@ -151,6 +151,22 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertNull($data['nextAbsence']);
     }
 
+    public function testPendingHalfDayWinsOverAnApprovedOneOnTheSameDay(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType();
+        // Both orders of creation, so the result does not depend on the order the database returns
+        foreach ([[AbsenceRequest::STATUS_APPROVED, AbsenceRequest::STATUS_PENDING], [AbsenceRequest::STATUS_PENDING, AbsenceRequest::STATUS_APPROVED]] as $i => $statuses) {
+            $day = $i === 0 ? '2030-06-12' : '2030-06-13';
+            self::mockTime($day . ' 15:00:00');
+            foreach ($statuses as $status) {
+                $this->factory->absenceRequest($user, $type, $day, status: $status, halfDay: true);
+            }
+
+            self::assertSame(AbsenceRequest::STATUS_PENDING, $this->builder()->build($user)['currentAbsence']?->getStatus(), $day);
+        }
+    }
+
     public function testNoAbsences(): void
     {
         $data = $this->builder()->build($this->factory->user());

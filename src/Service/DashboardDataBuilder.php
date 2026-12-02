@@ -192,7 +192,9 @@ final class DashboardDataBuilder
                 if ($next === null || $r->getStartDate() < $next->getStartDate()) {
                     $next = $r;
                 }
-            } elseif ($current === null) {
+            } elseif ($current === null || ($r->getStatus() === AbsenceRequest::STATUS_PENDING && $current->getStatus() !== AbsenceRequest::STATUS_PENDING)) {
+                // Several requests can cover today (two half days); a pending one wins, so nothing looks approved
+                // that is not
                 $current = $r;
             }
         }

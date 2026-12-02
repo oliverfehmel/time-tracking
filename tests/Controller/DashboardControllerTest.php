@@ -153,6 +153,7 @@ final class DashboardControllerTest extends FunctionalTestCase
         $this->client->request('GET', '/');
         self::assertSelectorExists('[data-testid="current-absence"]');
         self::assertSelectorNotExists('[data-testid="current-absence-pending"]');
+        self::assertSelectorExists('[data-testid="current-absence-approved"]');
     }
 
     public function testSetTodayWorkLocation(): void
