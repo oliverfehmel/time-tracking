@@ -87,8 +87,6 @@ class BrandingManager
             );
         }
 
-        imagedestroy($sourceImage);
-
         $this->writeManifest($faviconDir);
         $this->deleteOldLogo($brandingDir, $oldFilename);
 
@@ -148,7 +146,6 @@ class BrandingManager
         );
 
         imagepng($targetImage, $targetPath);
-        imagedestroy($targetImage);
     }
 
     private function writeManifest(string $faviconDir): void
