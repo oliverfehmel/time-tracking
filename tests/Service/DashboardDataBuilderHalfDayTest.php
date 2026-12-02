@@ -22,7 +22,7 @@ use App\Service\WorktimeSollCalculator;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
-use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * Absence summaries on the dashboard count half days and half-day holidays as 0.5.
@@ -31,11 +31,8 @@ final class DashboardDataBuilderHalfDayTest extends TestCase
 {
     public function testAbsenceSummaries_countHalfDaysAndHalfHolidays(): void
     {
-        // A Monday in the current year (the dashboard always shows the current year)
-        $monday = new DateTimeImmutable('first monday of january this year');
-        if ((int) $monday->format('j') < 2) {
-            $monday = $monday->modify('+7 days'); // stay clear of New Year's Day edge cases
-        }
+        // A Monday in the year of the fixed clock (the dashboard always shows the current year)
+        $monday = new DateTimeImmutable('2030-01-07');
         $tuesday   = $monday->modify('+1 day');
         $wednesday = $monday->modify('+2 days');
 
@@ -106,7 +103,7 @@ final class DashboardDataBuilderHalfDayTest extends TestCase
             $settingsRepo,
             $workLocationRepo,
             $workLocationTypeRepo,
-            new NativeClock(),
+            new MockClock('2030-06-15 12:00:00'),
         );
     }
 }

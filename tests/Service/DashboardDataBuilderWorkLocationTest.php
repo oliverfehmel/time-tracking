@@ -21,7 +21,7 @@ use App\Service\WorktimeSollCalculator;
 use DateTimeImmutable;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * Tests the work location integration in DashboardDataBuilder::build().
@@ -134,7 +134,7 @@ final class DashboardDataBuilderWorkLocationTest extends TestCase
     {
         $l = new WorkLocation();
         $l->setUser(new User());
-        $l->setDate(new DateTimeImmutable('today'));
+        $l->setDate(new DateTimeImmutable('2030-06-15'));
         $l->setLocationType($type);
         return $l;
     }
@@ -194,7 +194,7 @@ final class DashboardDataBuilderWorkLocationTest extends TestCase
             $settingsRepo,
             $workLocationRepo,
             $workLocationTypeRepo,
-            new NativeClock(),
+            new MockClock('2030-06-15 12:00:00'),
         );
     }
 }

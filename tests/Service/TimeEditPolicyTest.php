@@ -48,12 +48,22 @@ final class TimeEditPolicyTest extends TestCase
         self::assertFalse($policy->isMonthEditable(new DateTimeImmutable('2029-11-30')));
     }
 
+    public function testPreviousMonthAtTheEndOfALongMonth(): void
+    {
+        // "31 March - 1 month" would be 3 March; February must still count as the previous month
+        $policy = $this->policy(editingAllowed: true, now: '2030-03-31 12:00');
+
+        self::assertTrue($policy->isMonthEditable(new DateTimeImmutable('2030-02-15')));
+        self::assertFalse($policy->isMonthEditable(new DateTimeImmutable('2030-01-31')));
+    }
+
     public function testAssertCanEditChecksTheSettingFirst(): void
     {
         $policy = $this->policy(editingAllowed: false, now: '2030-03-10 12:00');
 
         self::assertFalse($policy->isEditingAllowed());
-        $violation = $this->violation(fn() => $policy->assertCanEdit(new DateTimeImmutable('2030-03-10')));
+        // A day in a locked month: the setting is still the reason
+        $violation = $this->violation(fn() => $policy->assertCanEdit(new DateTimeImmutable('2030-01-31')));
         self::assertSame('time_editing_disabled', $violation->rule);
         self::assertSame(DomainRuleViolation::FORBIDDEN, $violation->status);
     }
@@ -64,10 +74,12 @@ final class TimeEditPolicyTest extends TestCase
 
         $policy->assertCanEdit(new DateTimeImmutable('2030-03-10'), new DateTimeImmutable('2030-02-01'));
 
-        // Moving an entry out of a locked month is as forbidden as moving it into one
-        $violation = $this->violation(fn() => $policy->assertCanEdit(new DateTimeImmutable('2030-03-10'), new DateTimeImmutable('2030-01-31')));
-        self::assertSame('month_not_editable', $violation->rule);
-        self::assertSame(DomainRuleViolation::FORBIDDEN, $violation->status);
+        // Moving an entry into a locked month is as forbidden as moving it out of one (callers pass old, new)
+        $into = $this->violation(fn() => $policy->assertCanEdit(new DateTimeImmutable('2030-03-10'), new DateTimeImmutable('2030-01-31')));
+        self::assertSame('month_not_editable', $into->rule);
+        self::assertSame(DomainRuleViolation::FORBIDDEN, $into->status);
+        $outOf = $this->violation(fn() => $policy->assertCanEdit(new DateTimeImmutable('2030-01-31'), new DateTimeImmutable('2030-03-10')));
+        self::assertSame('month_not_editable', $outOf->rule);
     }
 
     private function policy(bool $editingAllowed, string $now): TimeEditPolicy
