@@ -2,12 +2,18 @@
 
 namespace App\Tests\Command;
 
+use App\Command\SanitizeLogoCommand;
 use App\Repository\SettingsRepository;
 use App\Service\BrandingManager;
 use App\Service\SvgSanitizer;
 use App\Tests\Support\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\String\Slugger\SluggerInterface;
 
@@ -55,6 +61,19 @@ final class SanitizeLogoCommandTest extends DatabaseTestCase
         $this->factory->save($settings);
 
         $this->sanitizeLogo()->assertCommandIsSuccessful();
+    }
+
+    public function testFileSystemErrorsDoNotFailTheDeployment(): void
+    {
+        $failing = $this->createStub(BrandingManager::class);
+        $failing->method('resanitizeLogo')->willThrowException(new IOException('Permission denied'));
+        $command = new SanitizeLogoCommand(static::getContainer()->get(SettingsRepository::class), $failing, $this->em);
+        $output  = new BufferedOutput();
+
+        $status = $command(new SymfonyStyle(new ArrayInput([]), $output));
+
+        self::assertSame(Command::SUCCESS, $status);
+        self::assertStringContainsString('Permission denied', $output->fetch());
     }
 
     public function testUnreadableLogoIsRemovedFromTheSettingsWithoutFailing(): void

@@ -133,6 +133,19 @@ final class BrandingManagerTest extends TestCase
         self::assertFileDoesNotExist($this->faviconDir() . '/favicon.svg');
     }
 
+    public function testResanitizeDeletesOrphanedSvgUploads(): void
+    {
+        new Filesystem()->dumpFile($this->brandingDir() . '/logo-current.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>');
+        new Filesystem()->dumpFile($this->brandingDir() . '/logo-orphan.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+        new Filesystem()->dumpFile($this->brandingDir() . '/logo-raster.png', 'png');
+
+        $this->manager->resanitizeLogo('logo-current.svg');
+
+        self::assertFileExists($this->brandingDir() . '/logo-current.svg');
+        self::assertFileDoesNotExist($this->brandingDir() . '/logo-orphan.svg');
+        self::assertFileExists($this->brandingDir() . '/logo-raster.png', 'only SVGs can carry script');
+    }
+
     public function testResanitizeRemovesAnSvgLogoItCannotClean(): void
     {
         // Stored by an older version with a DOCTYPE the current rules reject

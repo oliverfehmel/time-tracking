@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mime\MimeTypes;
@@ -107,15 +108,25 @@ class BrandingManager
      * Cleans the current SVG logo and its favicon copy again, e.g. after the cleaning rules changed. Raster logos are
      * left alone; a leftover favicon.svg next to a raster logo is removed. An SVG logo that cannot be read under the
      * current rules is deleted together with its favicon, so no uncleaned file stays public — the caller must then
-     * clear the logo in the settings.
+     * clear the logo in the settings. Other SVG files in the upload folder (leftovers of failed saves) are deleted.
      *
      * @return self::LOGO_* what happened
+     *
+     * @throws IOException when a file cannot be written or deleted
      */
     public function resanitizeLogo(?string $logoFilename): string
     {
         $brandingDir = $this->projectDir . '/public/uploads/branding';
         $favicon     = $this->projectDir . '/public/favicon/favicon.svg';
         $filesystem  = new Filesystem();
+
+        // SVGs other than the current logo are leftovers (e.g. a failed save) and were never cleaned again
+        $current = $logoFilename === null ? null : basename($logoFilename);
+        foreach (glob($brandingDir . '/*.svg') ?: [] as $file) {
+            if (basename($file) !== $current) {
+                $filesystem->remove($file);
+            }
+        }
 
         if ($logoFilename === null || !str_ends_with(strtolower($logoFilename), '.svg')) {
             $filesystem->remove($favicon);

@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Throwable;
 
 /**
  * Safe to run on every deployment: an SVG logo is cleaned with the current rules (or removed if it cannot be),
@@ -23,6 +24,18 @@ final class SanitizeLogoCommand
     ) {}
 
     public function __invoke(SymfonyStyle $io): int
+    {
+        try {
+            return $this->clean($io);
+        } catch (Throwable $e) {
+            // E.g. file permissions on a host where PHP and the deploy user differ: report, but don't stop the deployment
+            $io->warning(sprintf('The logo could not be cleaned: %s', $e->getMessage()));
+
+            return Command::SUCCESS;
+        }
+    }
+
+    private function clean(SymfonyStyle $io): int
     {
         $settings = $this->settingsRepo->getOrCreate();
 

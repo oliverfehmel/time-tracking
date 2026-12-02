@@ -122,6 +122,11 @@ final class SvgSanitizer
         }
 
         $body = substr($svg, 0, $doctype[0][1]) . substr($svg, $doctype[0][1] + strlen($doctype[0][0]));
+        // Any further "<!DOCTYPE" (a second one, or text in a comment or CDATA) is rejected: it could hide the real
+        // DOCTYPE, and a later run of the cleaning (on every deployment) would trip over it
+        if (stripos($body, '<!DOCTYPE') !== false) {
+            throw self::notAnSvg();
+        }
         foreach ($entities as $name => $value) {
             $body = str_replace('&' . $name . ';', htmlspecialchars($value, ENT_XML1 | ENT_QUOTES), $body);
         }
@@ -205,10 +210,10 @@ final class SvgSanitizer
      */
     private static function isSafeValue(string $value): bool
     {
-        $normalize  = static fn(string $text): string => strtolower((string) preg_replace('/[\x00-\x20\x7f]+/', '', $text));
+        // A failing regular expression (e.g. backtrack limit on huge input) returns null: treat that as unsafe
+        $normalize  = static fn(string $text): ?string => ($n = preg_replace('/[\x00-\x20\x7f]+/', '', $text)) === null ? null : strtolower($n);
         $normalized = $normalize($value);
-
-        if (str_contains($normalized, '\\')) {
+        if ($normalized === null || str_contains($normalized, '\\')) {
             return false;
         }
 
@@ -221,13 +226,15 @@ final class SvgSanitizer
 
         // "//" catches absolute and protocol-relative URLs. Only this check ignores CSS comments ("/* see https://… */"),
         // because stripping comments could also hide a url() behind a "/*" inside a CSS string from the checks above.
-        if (str_contains($normalize((string) preg_replace('#/\*.*?\*/#s', '', $value)), '//')) {
+        $withoutComments = preg_replace('#/\*.*?\*/#s', '', $value);
+        $uncommented     = $withoutComments === null ? null : $normalize($withoutComments);
+        if ($uncommented === null || str_contains($uncommented, '//')) {
             return false;
         }
 
         // Every url( must be a complete reference into the document: url(#id), url('#id') or url("#id")
         $references = preg_match_all('/url\((["\']?)#[^"\'()]*\1\)/', $normalized);
 
-        return substr_count($normalized, 'url(') === $references;
+        return $references !== false && substr_count($normalized, 'url(') === $references;
     }
 }

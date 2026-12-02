@@ -148,6 +148,47 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringNotContainsString('#x', $clean);
     }
 
+    public function testRejectsADoctypeStringLeftInTheDocument(): void
+    {
+        $this->expectException(DomainRuleViolation::class);
+
+        // Accepted by a first run, the second "<!DOCTYPE" would break a later run (CDATA terminator swallowed)
+        new SvgSanitizer()->sanitize(self::OPEN . '<text><![CDATA[<!DOCTYPE a> <!DOCTYPE b]]></text>' . self::CLOSE);
+    }
+
+    /**
+     * The cleaning runs again on every deployment, so cleaning a cleaned file must change nothing.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function acceptedDocuments(): iterable
+    {
+        foreach (self::attacks() as $name => [$payload]) {
+            yield 'after ' . $name => [self::OPEN . $payload . self::CLOSE];
+        }
+        yield 'entities' => ['<!DOCTYPE svg [<!ENTITY c "#e30613">]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/><text>&amp; &lt;b&gt;</text>' . self::CLOSE];
+        yield 'style with comment and quotes' => [self::OPEN . '<style>/* https://example.com */ .a{fill:url("#g")}</style>' . self::CLOSE];
+        yield 'CDATA text' => [self::OPEN . '<text><![CDATA[a < b & c]]></text>' . self::CLOSE];
+    }
+
+    #[DataProvider('acceptedDocuments')]
+    public function testCleaningIsIdempotent(string $svg): void
+    {
+        $sanitizer = new SvgSanitizer();
+        $once      = $sanitizer->sanitize($svg);
+
+        self::assertSame($once, $sanitizer->sanitize($once));
+    }
+
+    public function testFailingRegularExpressionsAreUnsafe(): void
+    {
+        // Enough unclosed "/*" to exhaust the backtrack limit of the comment check
+        $css   = 'rect{font-family:"//evil.example"}' . str_repeat('/* a ', 300000);
+        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<style>' . $css . '</style>' . self::CLOSE);
+
+        self::assertStringNotContainsString('evil.example', $clean);
+    }
+
     public function testKeepsATypicalExportedLogo(): void
     {
         // Shaped like an Illustrator/Inkscape export: classes in <style>, gradients, clip paths and filters
