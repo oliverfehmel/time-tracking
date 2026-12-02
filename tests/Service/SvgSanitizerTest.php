@@ -43,6 +43,7 @@ final class SvgSanitizerTest extends TestCase
         yield 'handler next to a namespaced twin' => ['<rect xmlns:x="urn:x" width="1" height="1" onload="alert(1)" x:onload=""/>', 'alert'];
         yield 'namespaced twin first'          => ['<rect xmlns:x="urn:x" width="1" height="1" x:onload="alert(1)" onload=""/>', 'alert'];
         yield 'external href before data'      => ['<image width="1" height="1" href="https://evil.example/x.png" xlink:href="data:image/png;base64,AAAA"/>', 'evil.example'];
+        yield 'DEL before a reference'         => ["<rect width=\"1\" height=\"1\" fill=\"url('\x7f#a')\"/>", "\x7f"];
         yield 'link with a namespaced twin'    => ['<a xmlns:x="urn:x" onclick="alert(1)" x:onclick=""><rect width="1" height="1"/></a>', 'alert'];
         yield 'comment'                        => ['<!-- secret --><rect width="1" height="1"/>', 'secret'];
         yield 'processing instruction inside'  => ['<?xml-stylesheet href="https://evil.example/x.css"?><rect width="1" height="1"/>', 'evil.example'];
@@ -77,6 +78,7 @@ final class SvgSanitizerTest extends TestCase
         yield 'image() with a relative path' => ['rect{background:image("evil.example.png")}'];
         yield 'cross-fade()'                 => ['rect{background:cross-fade("evil.example/a.png", "b.png")}'];
         yield 'mismatched quotes in url'     => ['rect{fill:url(\'"#x\')}'];
+        yield 'DEL before a reference'       => ["@font-face{font-family:X;src:url(\"\x7f#a\")} text{font-family:X}"];
         yield 'embedded font'                => ['@font-face{font-family:X;src:url(data:font/woff2;base64,AAAA)} .a{fill:red}'];
     }
 
@@ -123,6 +125,8 @@ final class SvgSanitizerTest extends TestCase
         yield 'use of a group with an empty use' => ['<defs><g id="e"/><g id="w"><use href="#e"/></g></defs><use href="#w"/>'];
         yield 'mutual cycle'                => ['<defs><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/>'];
         yield 'text only in a title'        => ['<text x="1" y="1"><title>Logo</title></text>'];
+        yield 'text only in a style'        => ['<text x="1" y="1"><style>.a{fill:red}</style></text>'];
+        yield 'symbol inside a used group'  => ['<defs><g id="x"><symbol><rect width="1" height="1"/></symbol></g></defs><use href="#x"/>'];
     }
 
     /**

@@ -189,8 +189,8 @@ final class SvgSanitizer
     /**
      * Whether anything is drawn: a shape, text with content, an embedded image with data, or a <use> of an element that
      * draws something (followed through chains; a cycle draws nothing). It only counts when every element above it
-     * draws its content (shapes in definitions, clip paths, masks or patterns are only referenced). Each element is
-     * visited a fixed number of times, so this stays linear in the size of the document.
+     * draws its content (shapes in definitions, clip paths, masks or patterns are only referenced). The work is linear
+     * in the size of the document (times the nesting depth, which libxml limits).
      */
     private static function drawsSomething(DOMElement $root): bool
     {
@@ -211,12 +211,13 @@ final class SvgSanitizer
             $text = false;
             foreach ($element->childNodes as $child) {
                 if ($child instanceof DOMElement) {
-                    $text = $text || ($hasText[spl_object_id($child)] ?? false);
+                    // Only text spans are drawn inside text (not e.g. the content of <style> or <title>)
+                    $text = $text || ($child->localName === 'tspan' && $hasText[spl_object_id($child)]);
                 } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
                     $text = trim($child->nodeValue) !== '';
                 }
             }
-            $hasText[spl_object_id($element)] = $text && !in_array($element->localName, ['title', 'desc'], true);
+            $hasText[spl_object_id($element)] = $text;
             $drawsByItself = match ($element->localName) {
                 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon' => true,
                 'text'  => $text,
@@ -244,7 +245,9 @@ final class SvgSanitizer
             }
             $draws[$key] = true;
             $parent      = $element->parentNode;
-            if ($parent instanceof DOMElement && in_array($parent->localName, [...self::DRAWING_CONTAINERS, 'symbol'], true)) {
+            // A symbol is only drawn by a <use> of it, never as part of its parent
+            if ($element->localName !== 'symbol' && $parent instanceof DOMElement
+                && in_array($parent->localName, [...self::DRAWING_CONTAINERS, 'symbol'], true)) {
                 $queue[] = $parent;
             }
             array_push($queue, ...$referrers[$key] ?? []);
@@ -414,8 +417,12 @@ final class SvgSanitizer
      */
     private static function isSafeValue(string $value): bool
     {
+        // Browsers strip only C0 controls and spaces from URLs; DEL stays and would turn "\x7f#id" into a path
+        if (str_contains($value, "\x7f")) {
+            return false;
+        }
         // A failing regular expression (e.g. backtrack limit on huge input) returns null: treat that as unsafe
-        $normalize  = static fn(string $text): ?string => ($n = preg_replace('/[\x00-\x20\x7f]+/', '', $text)) === null ? null : strtolower($n);
+        $normalize  = static fn(string $text): ?string => ($n = preg_replace('/[\x00-\x20]+/', '', $text)) === null ? null : strtolower($n);
         $normalized = $normalize($value);
         if ($normalized === null || str_contains($normalized, '\\')) {
             return false;
