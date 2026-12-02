@@ -5,7 +5,6 @@ namespace App\Service;
 use DOMAttr;
 use DOMDocument;
 use DOMElement;
-use DOMNode;
 
 /**
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
@@ -56,8 +55,8 @@ final class SvgSanitizer
 
         $dom = new DOMDocument();
         $previous = libxml_use_internal_errors(true);
-        // No LIBXML_NOENT (entities stay unexpanded) and no network access
-        $loaded = $dom->loadXML($svg, LIBXML_NONET);
+        // Entities are expanded beforehand (internal text entities only), never by libxml: no LIBXML_NOENT, no network
+        $loaded = $dom->loadXML(self::expandInternalEntities($svg), LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
@@ -78,6 +77,42 @@ final class SvgSanitizer
         return (string) $dom->saveXML($root);
     }
 
+    /**
+     * Illustrator exports declare e.g. <!ENTITY ns_svg "http://www.w3.org/2000/svg"> and use xmlns="&ns_svg;". Simple
+     * internal text entities are replaced in the text and the DOCTYPE is removed; anything else in an internal subset
+     * (external or parameter entities, markup in values, other declarations) is rejected. An external DTD reference
+     * without internal subset is just removed.
+     */
+    private static function expandInternalEntities(string $svg): string
+    {
+        if (!preg_match('/<!DOCTYPE\b[^\[>]*(?:\[(.*?)\])?\s*>/is', $svg, $doctype, PREG_OFFSET_CAPTURE)) {
+            return $svg;
+        }
+
+        $subset   = $doctype[1][0] ?? '';
+        $entities = [];
+        $rest     = (string) preg_replace_callback(
+            '/<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/',
+            static function (array $m) use (&$entities): string {
+                $entities[$m[1]] = $m[3];
+
+                return '';
+            },
+            $subset,
+        );
+        // Only entity declarations and comments are accepted in the internal subset
+        if (trim((string) preg_replace('/<!--.*?-->/s', '', $rest)) !== '') {
+            throw self::notAnSvg();
+        }
+
+        $body = substr($svg, 0, $doctype[0][1]) . substr($svg, $doctype[0][1] + strlen($doctype[0][0]));
+        foreach ($entities as $name => $value) {
+            $body = str_replace('&' . $name . ';', htmlspecialchars($value, ENT_XML1 | ENT_QUOTES), $body);
+        }
+
+        return $body;
+    }
+
     private static function notAnSvg(): DomainRuleViolation
     {
         return new DomainRuleViolation('logo_unreadable', 'settings.logo.unreadable', propertyPath: 'logoFile');
@@ -92,6 +127,12 @@ final class SvgSanitizer
             }
         }
 
+        if (strtolower($element->localName) === 'style') {
+            $this->cleanStyle($element);
+
+            return;
+        }
+
         foreach (iterator_to_array($element->childNodes) as $child) {
             if ($child instanceof DOMElement) {
                 if ($this->isAllowedElement($child)) {
@@ -99,9 +140,29 @@ final class SvgSanitizer
                 } else {
                     $element->removeChild($child);
                 }
-            } elseif (!$this->isAllowedText($child, $element)) {
+            } elseif ($child->nodeType !== XML_TEXT_NODE && $child->nodeType !== XML_CDATA_SECTION_NODE) {
+                // Comments, processing instructions, entity references
                 $element->removeChild($child);
             }
+        }
+    }
+
+    /**
+     * The browser joins all text of a <style> element into one stylesheet, so a comment or CDATA section in the middle
+     * of "url(" must not split it into harmless-looking parts: the joined text is checked, and it replaces the children.
+     */
+    private function cleanStyle(DOMElement $style): void
+    {
+        $css = '';
+        foreach (iterator_to_array($style->childNodes) as $child) {
+            if ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE) {
+                $css .= $child->nodeValue;
+            }
+            $style->removeChild($child);
+        }
+
+        if ($css !== '' && self::isSafeValue($css)) {
+            $style->appendChild($style->ownerDocument->createTextNode($css));
         }
     }
 
@@ -123,18 +184,6 @@ final class SvgSanitizer
     }
 
     /**
-     * Text and CDATA only (no comments or processing instructions); in <style> only CSS without external resources.
-     */
-    private function isAllowedText(DOMNode $node, DOMElement $parent): bool
-    {
-        if ($node->nodeType !== XML_TEXT_NODE && $node->nodeType !== XML_CDATA_SECTION_NODE) {
-            return false;
-        }
-
-        return strtolower($parent->localName) !== 'style' || self::isSafeValue((string) $node->nodeValue);
-    }
-
-    /**
      * Rejects script URLs, data URLs and every url() that is not a reference into the document (url(#id)), also when
      * hidden with whitespace, control characters or CSS escapes.
      */
@@ -146,7 +195,8 @@ final class SvgSanitizer
             return false;
         }
 
-        foreach (['javascript:', 'vbscript:', 'data:', 'expression(', '@import', 'behavior:', '-moz-binding'] as $needle) {
+        // image-set() and src() load images from plain strings; "//" catches absolute and protocol-relative URLs
+        foreach (['javascript:', 'vbscript:', 'data:', 'expression(', '@import', 'behavior:', '-moz-binding', 'image-set(', 'src(', '//'] as $needle) {
             if (str_contains($normalized, $needle)) {
                 return false;
             }

@@ -40,6 +40,12 @@ final class SvgSanitizerTest extends TestCase
         yield 'xml:base'                       => ['<g xml:base="https://evil.example/"><rect width="1" height="1"/></g>', 'evil.example'];
         yield 'comment'                        => ['<!-- secret --><rect width="1" height="1"/>', 'secret'];
         yield 'processing instruction inside'  => ['<?xml-stylesheet href="https://evil.example/x.css"?><rect width="1" height="1"/>', 'evil.example'];
+        yield 'url split by a comment'         => ['<style>rect{fill:ur<!---->l(https://evil.example/p)}</style>', 'evil.example'];
+        yield 'import split by a PI'           => ['<style>@imp<?x?>ort "https://evil.example/x.css";</style>', 'evil.example'];
+        yield 'url split by CDATA'             => ['<style>rect{fill:ur<![CDATA[l(https://evil.example/p)]]>}</style>', 'evil.example'];
+        yield 'image-set in style attribute'   => ['<rect width="1" height="1" style="background-image:image-set(\'https://evil.example/p.png\' 1x)"/>', 'evil.example'];
+        yield 'webkit image-set in style'      => ['<style>rect{background:-webkit-image-set("https://evil.example/p.png" 1x)}</style>', 'evil.example'];
+        yield 'protocol-relative string'       => ['<style>rect{background:image("//evil.example/p.png")}</style>', 'evil.example'];
     }
 
     #[DataProvider('attacks')]
@@ -54,13 +60,55 @@ final class SvgSanitizerTest extends TestCase
     public function testProcessingInstructionAndDoctypeOutsideTheRootAreDropped(): void
     {
         $svg = '<?xml version="1.0"?><?xml-stylesheet href="https://evil.example/x.css"?>'
-            . '<!DOCTYPE svg [<!ENTITY x "evil">]>' . self::OPEN . '<text>&x;</text>' . self::CLOSE;
+            . '<!DOCTYPE svg [<!ENTITY x "harmless">]>' . self::OPEN . '<text>&x;</text>' . self::CLOSE;
 
         $clean = new SvgSanitizer()->sanitize($svg);
 
         self::assertStringNotContainsString('evil', $clean);
         self::assertStringNotContainsString('DOCTYPE', $clean);
+        self::assertStringContainsString('<text>harmless</text>', $clean);
         self::assertStringStartsWith('<svg', $clean);
+    }
+
+    public function testIllustratorExportWithEntitiesIsExpandedAndStaysValid(): void
+    {
+        $svg = <<<'SVG'
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+                <!ENTITY ns_svg "http://www.w3.org/2000/svg">
+                <!ENTITY ns_xlink "http://www.w3.org/1999/xlink">
+                <!ENTITY red "#e30613">
+            ]>
+            <svg version="1.1" xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" viewBox="0 0 10 10">
+              <rect width="10" height="10" fill="&red;"/>
+            </svg>
+            SVG;
+
+        $clean = new SvgSanitizer()->sanitize($svg);
+
+        self::assertStringContainsString('fill="#e30613"', $clean);
+        self::assertStringNotContainsString('&red;', $clean);
+        self::assertStringNotContainsString('DOCTYPE', $clean);
+        self::assertTrue(new \DOMDocument()->loadXML($clean), 'the stored file must parse again');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unsupportedDoctypes(): iterable
+    {
+        yield 'external entity'  => ['<!ENTITY x SYSTEM "file:///etc/passwd">'];
+        yield 'parameter entity' => ['<!ENTITY % p "x">'];
+        yield 'entity with markup' => ['<!ENTITY x "<script>alert(1)</script>">'];
+        yield 'element declaration' => ['<!ELEMENT svg ANY>'];
+    }
+
+    #[DataProvider('unsupportedDoctypes')]
+    public function testRejectsDoctypesBeyondSimpleTextEntities(string $declaration): void
+    {
+        $this->expectException(DomainRuleViolation::class);
+
+        new SvgSanitizer()->sanitize('<!DOCTYPE svg [' . $declaration . ']>' . self::OPEN . '<rect width="1" height="1"/>' . self::CLOSE);
     }
 
     public function testKeepsATypicalExportedLogo(): void
