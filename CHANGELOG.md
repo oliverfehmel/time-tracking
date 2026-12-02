@@ -26,6 +26,7 @@
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
 - **Time entry form**: Saving an entry with an empty or invalid start time showed an error page; the form now shows a message at the field and leaves the entry unchanged. The start and end fields were labelled with internal names ("time_entry.start_time"); they now read "Start" and "End".
 - **Empty required fields**: Sending an absence request without a type, start or end date, the settings without pause minutes or without the API/MCP access level, or an absence quota without user, type or year showed an error page (a new quota without them could not be saved either). These forms now show a message at the field and keep the stored values.
+- **Long names of absence and work location types**: A name longer than 80 characters, a key longer than 30 or an icon longer than 100 passed the form and then showed an error page; the form now shows a message at the field.
 - **Password mismatch message**: When the two password fields in the profile or the password reset did not match, the form showed the internal name "user.password_mismatch" instead of "The passwords do not match".
 
 ## [1.4.0] - 2026-12-01

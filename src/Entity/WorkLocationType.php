@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Repository\WorkLocationTypeRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: WorkLocationTypeRepository::class)]
 #[ORM\Table(name: 'work_location_type')]
@@ -18,9 +19,11 @@ class WorkLocationType
     private ?int $id = null;
 
     #[ORM\Column(length: 80, unique: true)]
+    #[Assert\Length(max: 80)]
     private string $name;
 
     #[ORM\Column(length: 30, unique: true)]
+    #[Assert\Length(max: 30)]
     private string $keyName;
 
     #[ORM\Column(options: ['default' => true])]
@@ -30,6 +33,7 @@ class WorkLocationType
     private bool $isDefault = false;
 
     #[ORM\Column(length: 100, nullable: true)]
+    #[Assert\Length(max: 100)]
     private ?string $icon = null; // FontAwesome class, e.g. "fa-solid fa-house"
 
     public function getId(): ?int
