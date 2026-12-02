@@ -58,6 +58,7 @@ final class WorkLocationControllerTest extends FunctionalTestCase
         $this->client->request('POST', $action, ['_token' => $this->csrfTokenFor($page, $action), 'location_type_id' => $inactive->getId()]);
 
         self::assertResponseRedirects($page);
+        $this->assertFlash('error', 'flash.work_location_invalid');
         self::assertNull($this->em->getRepository(WorkLocation::class)->findOneBy(['user' => $user]));
     }
 

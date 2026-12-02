@@ -28,8 +28,9 @@ final class AbsenceOverviewControllerTest extends FunctionalTestCase
         $this->loginAs($this->factory->user());
 
         foreach (['', 'next-month', '2030-6', '2030-06-01'] as $month) {
-            $this->client->request('GET', '/absences/overview?month=' . $month);
+            $crawler = $this->client->request('GET', '/absences/overview?month=' . $month);
             self::assertResponseIsSuccessful("month=$month");
+            self::assertSame(date('Y-m'), $crawler->filter('input[name="month"]')->attr('value'), "month=$month");
         }
     }
 

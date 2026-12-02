@@ -148,6 +148,18 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertNotNull($this->reload($entry));
     }
 
+    public function testDeleteRequiresPost(): void
+    {
+        $user  = $this->factory->user();
+        $entry = $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/time-tracking/entry/' . $entry->getId() . '/delete');
+
+        self::assertResponseStatusCodeSame(405);
+        self::assertNotNull($this->reload($entry));
+    }
+
     public function testEntryInLockedMonthCannotBeEditedOrDeleted(): void
     {
         $user  = $this->factory->user();
@@ -164,9 +176,14 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertResponseRedirects($page);
         $this->assertFlash('error', 'flash.month_not_editable');
 
+        // Start the delete with an empty flash bag, so the assertion below cannot pass on the edit's message
+        $this->client->getRequest()->getSession()->getFlashBag()->clear();
+        $this->client->getRequest()->getSession()->save();
+
         $this->client->request('POST', '/time-tracking/entry/' . $entry->getId() . '/delete', ['_token' => $token]);
         self::assertResponseRedirects($page);
-        $this->assertFlash('error', 'flash.month_not_editable');
+        $flashes = $this->client->getRequest()->getSession()->getFlashBag()->peek('error');
+        self::assertSame(['flash.month_not_editable'], $flashes);
         self::assertNotNull($this->reload($entry));
     }
 
