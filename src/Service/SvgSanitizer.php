@@ -109,15 +109,17 @@ final class SvgSanitizer
             return $svg;
         }
 
-        // One pass from left to right, so a "<!--" inside a quoted value never starts a comment and a commented-out
-        // declaration is never used. Whatever is not a comment or a simple text entity is left over and rejected.
+        // One pass from left to right over comments, declarations of the predefined entities (XML allows them, e.g.
+        // <!ENTITY lt "&#38;#60;">; they keep their meaning and are ignored) and simple text entities. A commented-out
+        // declaration is never used. Values cannot contain "<", so a valid declaration never contains "<!--"; one broken
+        // by it leaves its "<!ENTITY" text behind, and anything left over rejects the document.
         $entities = [];
         $rest     = preg_replace_callback(
-            '/<!--.*?-->|<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/s',
+            '/<!--.*?-->|<!ENTITY\s+(?:lt|gt|amp|quot|apos)\s+(?:"[^"<]*"|\'[^\'<]*\')\s*>|<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/s',
             static function (array $m) use (&$entities): string {
                 $name = $m[1] ?? '';
-                // Comments, and declarations of the predefined entities (allowed in XML, they keep their meaning)
-                if ($name === '' || in_array($name, ['lt', 'gt', 'amp', 'quot', 'apos'], true)) {
+                // Comments and predefined entities: nothing to keep
+                if ($name === '') {
                     return '';
                 }
                 // For a repeated declaration the first one counts, as in XML

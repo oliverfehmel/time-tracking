@@ -204,16 +204,18 @@ final class SvgSanitizerTest extends TestCase
         } catch (DomainRuleViolation) {
         }
 
-        // A "<!--" inside a quoted value does not start a comment (markup in values is rejected)
+        // Values cannot contain "<": a declaration broken by "<!--" leaves text behind and is rejected
         try {
             $sanitizer->sanitize('<!DOCTYPE svg [<!ENTITY a "x<!--"><!ENTITY b "-->">]>' . self::OPEN . '<rect width="1" height="1" fill="&a;"/>' . self::CLOSE);
             self::fail('a comment was read inside a quoted value');
         } catch (DomainRuleViolation) {
         }
 
-        // Declaring a predefined entity is allowed in XML and changes nothing
-        $clean = $sanitizer->sanitize('<!DOCTYPE svg [<!ENTITY gt ">"><!ENTITY lt "X">]>' . self::OPEN . '<text>a &gt; b &lt; c</text>' . self::CLOSE);
-        self::assertStringContainsString('<text>a &gt; b &lt; c</text>', $clean);
+        // Declaring the predefined entities is allowed in XML (these are the declarations from XML 1.0 section 4.6)
+        // and changes nothing
+        $subset = '<!ENTITY lt "&#38;#60;"><!ENTITY gt "&#62;"><!ENTITY amp "&#38;#38;"><!ENTITY apos "&#39;"><!ENTITY quot "&#34;">';
+        $clean  = $sanitizer->sanitize('<!DOCTYPE svg [' . $subset . ']>' . self::OPEN . '<text>a &gt; b &lt; c &amp; d</text>' . self::CLOSE);
+        self::assertStringContainsString('<text>a &gt; b &lt; c &amp; d</text>', $clean);
     }
 
     public function testRejectsEntitiesThatWouldBlowUpTheDocument(): void
