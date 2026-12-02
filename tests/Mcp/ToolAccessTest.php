@@ -49,6 +49,43 @@ final class ToolAccessTest extends McpTestCase
         self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $absence->getId())->getStatus());
     }
 
+    /**
+     * Keeps the two read-only tests above complete: a new tool that may change data must be added there.
+     */
+    public function testEveryWritingToolIsCoveredByTheReadOnlyChecks(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $tools   = $this->rpc('tools/list')['result']['tools'];
+        $writing = array_column(array_filter($tools, static fn(array $t) => ($t['annotations']['readOnlyHint'] ?? false) !== true), 'name');
+
+        self::assertEqualsCanonicalizing([
+            'start_timer', 'stop_timer', 'create_time_entry', 'update_time_entry', 'delete_time_entry', 'set_work_location',
+            'clear_work_location', 'request_absence', 'cancel_absence_request', 'admin_approve_absence_request', 'admin_reject_absence_request',
+        ], $writing);
+    }
+
+    public function testRegularUsersCannotCallAnyAdminTool(): void
+    {
+        $pending = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2026-11-20');
+        $this->actAs($this->factory->user());
+
+        foreach ([
+            ['admin_list_users', []],
+            ['admin_list_pending_absence_requests', []],
+            ['admin_approve_absence_request', ['id' => $pending->getId()]],
+            ['admin_reject_absence_request', ['id' => $pending->getId(), 'reason' => 'x']],
+        ] as [$tool, $arguments]) {
+            $response = $this->rpc('tools/call', ['name' => $tool, 'arguments' => $arguments === [] ? new \stdClass() : $arguments]);
+            self::assertArrayNotHasKey('result', $response, $tool);
+            self::assertStringContainsString($tool, $response['error']['message'], $tool);
+        }
+
+        $this->em->clear();
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $pending->getId())->getStatus());
+        self::assertQueuedEmailCount(0);
+    }
+
     public function testAdminDecisionsRefuseAReadOnlyCredential(): void
     {
         $pending = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2026-11-20');

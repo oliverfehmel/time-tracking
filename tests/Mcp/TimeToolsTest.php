@@ -328,4 +328,76 @@ final class TimeToolsTest extends McpTestCase
         self::assertSame('10:00', $report['days'][1]['worked']);
         self::assertSame('+2:00', $report['days'][1]['balance']);
     }
+
+    public function testListRangeIsLimitedTo93Days(): void
+    {
+        $this->actAs($this->factory->user(), ApiToken::SCOPE_READ);
+
+        $longest = $this->callTool('list_time_entries', ['from' => '2026-08-01', 'to' => '2026-11-01']);
+        self::assertSame(['2026-08-01', '2026-11-01'], [$longest['from'], $longest['to']]);
+        self::assertStringContainsString('höchstens 93 Tage', $this->toolError('list_time_entries', ['from' => '2026-08-01', 'to' => '2026-11-02']));
+        self::assertStringContainsString('Ungültiger Zeitraum', $this->toolError('list_time_entries', ['from' => 'today', 'to' => 'yesterday']));
+        self::assertStringContainsString('Ungültiges Datum', $this->toolError('list_time_entries', ['from' => '2026-11-31']));
+    }
+
+    public function testReadOnlyCredentialReadsStatusAndEntries(): void
+    {
+        $me = $this->factory->user();
+        $this->factory->timeEntry($me, '2026-11-05 08:00', '2026-11-05 09:00');
+        $this->actAs($me, ApiToken::SCOPE_READ);
+
+        self::assertSame('1:00', $this->callTool('get_status')['today']['worked']);
+        self::assertCount(1, $this->callTool('list_time_entries')['entries']);
+    }
+
+    public function testRunningEntryIsOnlyChangedWithStopTimer(): void
+    {
+        $me    = $this->factory->user();
+        $entry = $this->factory->timeEntry($me, '2026-11-05 08:00', null);
+        $this->actAs($me);
+
+        self::assertStringContainsString('stop_timer', $this->toolError('update_time_entry', ['id' => $entry->getId(), 'start' => '07:00']));
+        self::assertSame('08:00', $this->reload($entry)->getStartedAt()->format('H:i'));
+    }
+
+    public function testEntryRulesAreReportedAsToolErrors(): void
+    {
+        $me     = $this->factory->user();
+        $old    = $this->factory->timeEntry($me, '2026-09-30 08:00', '2026-09-30 12:00');
+        $recent = $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
+        $this->actAs($me);
+
+        self::assertStringContainsString('(time_range_fully_overlaps)', $this->toolError('create_time_entry', ['date' => 'yesterday', 'start' => '09:00', 'end' => '11:00']));
+        self::assertStringContainsString('(month_not_editable)', $this->toolError('create_time_entry', ['date' => '2026-09-29', 'start' => '08:00', 'end' => '09:00']));
+        self::assertStringContainsString('(month_not_editable)', $this->toolError('update_time_entry', ['id' => $old->getId(), 'end' => '13:00']));
+        self::assertStringContainsString('(month_not_editable)', $this->toolError('update_time_entry', ['id' => $recent->getId(), 'start' => '2026-09-30 13:00', 'end' => '2026-09-30 14:00']));
+        self::assertStringContainsString('(month_not_editable)', $this->toolError('delete_time_entry', ['id' => $old->getId()]));
+        self::assertStringContainsString('Ungültige Zeitangabe', $this->toolError('create_time_entry', ['start' => '8 Uhr', 'end' => '09:00']));
+
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        self::assertStringContainsString('(time_editing_disabled)', $this->toolError('create_time_entry', ['start' => '13:00', 'end' => '14:00']));
+        self::assertStringContainsString('(time_editing_disabled)', $this->toolError('delete_time_entry', ['id' => $recent->getId()]));
+
+        $this->em->clear();
+        self::assertSame('12:00', $this->em->find(TimeEntry::class, $old->getId())->getStoppedAt()->format('H:i'));
+        self::assertSame('2026-11-04 08:00', $this->em->find(TimeEntry::class, $recent->getId())->getStartedAt()->format('Y-m-d H:i'));
+        self::assertSame(2, $this->em->getRepository(TimeEntry::class)->count(['user' => $me->getId()]));
+    }
+
+    public function testAdminsChangeOtherUsersEntriesWithoutLocks(): void
+    {
+        $other = $this->factory->user();
+        $entry = $this->factory->timeEntry($other, '2026-03-02 08:00', '2026-03-02 12:00');
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $this->actAs($this->factory->admin());
+
+        $created = $this->callTool('create_time_entry', ['date' => '2026-03-03', 'start' => '08:00', 'end' => '10:00', 'userId' => $other->getId()]);
+        self::assertSame('2026-03-03 10:00', $created['entry']['end']);
+        self::assertSame('2026-03-02 13:00', $this->callTool('update_time_entry', ['id' => $entry->getId(), 'end' => '13:00'])['entry']['end']);
+        self::assertSame($entry->getId(), $this->callTool('delete_time_entry', ['id' => $entry->getId()])['deleted']['id']);
+
+        self::assertStringContainsString('Nicht gefunden', $this->toolError('delete_time_entry', ['id' => $entry->getId()]));
+        self::assertStringContainsString('Nicht gefunden', $this->toolError('list_time_entries', ['userId' => 999999]));
+        self::assertSame(1, $this->em->getRepository(TimeEntry::class)->count(['user' => $other->getId()]));
+    }
 }
