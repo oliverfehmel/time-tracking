@@ -3,6 +3,7 @@
 namespace App\Tests\Api;
 
 use App\Entity\ApiToken;
+use App\Entity\ExternalAccess;
 use App\Repository\ApiTokenRepository;
 use App\Security\ApiTokenManager;
 use App\Tests\Support\ApiTestCase;
@@ -62,6 +63,33 @@ final class AuthenticationTest extends ApiTestCase
         $this->api('GET', '/api/v1/me');
 
         $this->assertProblem(401, 'unauthorized');
+    }
+
+    public function testOAuthAccessTokenIsOnlyAcceptedByTheMcpEndpoint(): void
+    {
+        $this->factory->settings(['mcpAccess' => ExternalAccess::Everyone]);
+        $grant = $this->factory->oauthGrant($this->factory->user());
+        $token = $this->factory->oauthAccessToken($grant, new \DateTimeImmutable('+1 hour'));
+
+        $this->withToken($token);
+        $this->api('GET', '/api/v1/me');
+
+        $this->assertProblem(401, 'unauthorized');
+        self::assertStringContainsString('error="invalid_token"', (string) $this->lastResponse()->headers->get('WWW-Authenticate'));
+    }
+
+    public function testRuleViolationsFollowAcceptLanguage(): void
+    {
+        $this->actAs($this->factory->user());
+        $this->api('POST', '/api/v1/timer/start');
+        $this->assertStatus(201);
+
+        $en = $this->api('POST', '/api/v1/timer/start', headers: ['Accept-Language' => 'en-GB,en;q=0.8']);
+        self::assertSame('A timer is already running.', $this->assertProblem(409, 'timer_already_running')['detail']);
+
+        $de = $this->api('POST', '/api/v1/timer/start', headers: ['Accept-Language' => 'de-DE']);
+        self::assertSame('Es läuft bereits ein Timer.', $this->assertProblem(409, 'timer_already_running')['detail']);
+        self::assertNotSame($en['detail'], $de['detail']);
     }
 
     public function testReadOnlyTokenCannotWrite(): void

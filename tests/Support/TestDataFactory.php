@@ -7,6 +7,7 @@ use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
 use App\Entity\ApiToken;
 use App\Entity\Holiday;
+use App\Entity\OAuthAccessToken;
 use App\Entity\OAuthClient;
 use App\Entity\OAuthGrant;
 use App\Entity\Settings;
@@ -15,6 +16,7 @@ use App\Entity\User;
 use App\Entity\WorkLocation;
 use App\Entity\WorkLocationType;
 use App\Repository\SettingsRepository;
+use App\Security\OAuth\OAuthServer;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -206,6 +208,19 @@ final class TestDataFactory
             refreshTokenExpiresAt: $now->modify('+30 days'),
             createdAt: $now,
         ));
+    }
+
+    /**
+     * An OAuth access token of $grant (only its hash is stored, as the OAuth server does).
+     *
+     * @return string the plain `tto_…` token
+     */
+    public function oauthAccessToken(OAuthGrant $grant, DateTimeImmutable $expiresAt): string
+    {
+        $plain = OAuthAccessToken::PREFIX . bin2hex(random_bytes(32));
+        $this->save(new OAuthAccessToken($grant, OAuthServer::hash($plain), $expiresAt));
+
+        return $plain;
     }
 
     /**
