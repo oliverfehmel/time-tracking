@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Tests\Support\FunctionalTestCase;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class TimeTrackingControllerTest extends FunctionalTestCase
 {
@@ -62,8 +63,13 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
         self::assertResponseIsSuccessful();
         $response = $this->client->getResponse();
         self::assertStringStartsWith('text/csv', (string) $response->headers->get('Content-Type'));
-        self::assertSame('attachment; filename=arbeitsort-csv_user_example_test-2030.csv', $response->headers->get('Content-Disposition'));
+        $translator = static::getContainer()->get(TranslatorInterface::class);
+        self::assertSame(
+            sprintf('attachment; filename=%s-csv_user_example_test-2030.csv', $translator->trans('time_tracking.csv.filename')),
+            $response->headers->get('Content-Disposition'),
+        );
         $lines = explode("\r\n", trim(substr((string) $response->getContent(), 3)));
+        self::assertSame($translator->trans('time_tracking.csv.location') . ',' . $translator->trans('time_tracking.csv.days'), $lines[0]);
         self::assertSame([
             sprintf('%s,2', $home->getName()),
             sprintf('%s,1', $office->getName()),

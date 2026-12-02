@@ -6,13 +6,16 @@ use App\Entity\User;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
-use Symfony\Component\Form\Extension\Core\Type\IntegerType;
+use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\RepeatedType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Range;
 
 class ProfileType extends AbstractType
@@ -20,15 +23,23 @@ class ProfileType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
-            ->add('name', null, [
+            ->add('name', TextType::class, [
                 'label' => 'user.name',
+                'empty_data' => '',
+                'constraints' => [new NotBlank()],
             ])
             ->add('email', EmailType::class, [
                 'label' => 'user.email',
+                'empty_data' => '',
+                'constraints' => [new NotBlank(), new Email()],
             ])
-            ->add('dailyWorkMinutes', IntegerType::class, [
+            // Shown and entered in hours (e.g. 7.5), stored in minutes
+            ->add('dailyWorkMinutes', NumberType::class, [
                 'label' => 'user.daily_work_minutes.title',
                 'help' => 'user.daily_work_minutes.hint',
+                'scale' => 2,
+                'html5' => true,
+                'attr' => ['step' => '0.25', 'min' => '0', 'max' => '24'],
                 'constraints' => [
                     new Range(min: 0, max: 24 * 60),
                 ],

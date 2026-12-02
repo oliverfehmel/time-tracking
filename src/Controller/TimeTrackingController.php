@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[IsGranted('ROLE_USER')]
 final class TimeTrackingController extends AbstractController
@@ -42,12 +43,12 @@ final class TimeTrackingController extends AbstractController
     }
 
     #[Route('/time-tracking/{year<\d{4}>}/work-locations.csv', name: '_time_locations_csv', methods: ['GET'])]
-    public function locationsCsv(int $year, #[CurrentUser] User $user): Response
+    public function locationsCsv(int $year, #[CurrentUser] User $user, TranslatorInterface $translator): Response
     {
         $months   = $this->yearBuilder->build($user, $year, $this->settingsRepo->getOrCreate());
         $csv      = $this->csvBuilder->build($months);
         $slug     = preg_replace('/[^a-z0-9_-]/i', '_', $user->getEmail());
-        $filename = sprintf('arbeitsort-%s-%d.csv', $slug, $year);
+        $filename = sprintf('%s-%s-%d.csv', $translator->trans('time_tracking.csv.filename'), $slug, $year);
 
         $response = new Response($csv);
         $response->headers->set('Content-Type', 'text/csv; charset=UTF-8');

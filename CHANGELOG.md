@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Profile with half-hour daily time**: Users whose daily work time is not a whole number of hours (e.g. 7.5 h) could not save their profile ("not a valid integer"). The field now takes hours with decimals, as in the user administration.
+- **Profile errors**: An empty name or e-mail address in the profile showed an error page; an invalid e-mail address was accepted. Both now show a message at the field. An invalid change no longer logs you out.
+- **Password reset mail sender**: The password reset mail was sent from a fixed address (`time-tracking@time-tracking.de`) instead of the configured `MAIL_FROM`.
+- **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
+
 ## [1.4.0] - 2026-12-01
 
 ### Added

@@ -17,7 +17,7 @@ final class ProfileControllerTest extends FunctionalTestCase
         self::assertResponseIsSuccessful();
         $this->client->submit($crawler->filter('form[name="profile"]')->form([
             'profile[name]'             => 'New Name',
-            'profile[dailyWorkMinutes]' => '7',
+            'profile[dailyWorkMinutes]' => '7.5',
             'profile[timeZone]'         => 'Europe/Vienna',
         ]));
 
@@ -25,9 +25,67 @@ final class ProfileControllerTest extends FunctionalTestCase
         $this->assertFlash('success', 'flash.profile_saved');
         $user = $this->reload($user);
         self::assertSame('New Name', $user->getName());
-        self::assertSame(420, $user->getDailyWorkMinutes());
+        self::assertSame(450, $user->getDailyWorkMinutes());
         self::assertSame('Europe/Vienna', $user->getTimeZone());
         self::assertSame($hash, $user->getPassword(), 'An empty password field keeps the password');
+    }
+
+    public function testProfileWithHalfHourDailyTimeCanBeSavedUnchanged(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 450);
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        self::assertSame('7.50', $crawler->filter('#profile_dailyWorkMinutes')->attr('value'));
+        $this->client->submit($crawler->filter('form[name="profile"]')->form());
+
+        self::assertResponseRedirects('/profile');
+        self::assertSame(450, $this->reload($user)->getDailyWorkMinutes());
+    }
+
+    public function testNameAndEmailAreRequired(): void
+    {
+        $user = $this->factory->user(name: 'Has A Name');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[name]'  => '',
+            'profile[email]' => '',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#profile_name.is-invalid');
+        self::assertSelectorExists('#profile_email.is-invalid');
+        self::assertSame('Has A Name', $this->reload($user)->getName());
+    }
+
+    public function testInvalidEmailIsRejected(): void
+    {
+        $user = $this->factory->user(email: 'valid@example.test');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form(['profile[email]' => 'not-an-email']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('valid@example.test', $this->reload($user)->getEmail());
+    }
+
+    public function testInvalidChangeDoesNotEndTheSession(): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/profile');
+        $this->client->submit($crawler->filter('form[name="profile"]')->form([
+            'profile[email]'            => 'changed@example.test',
+            'profile[dailyWorkMinutes]' => '25',
+        ]));
+        self::assertResponseStatusCodeSame(422);
+
+        $this->client->request('GET', '/profile');
+        self::assertResponseIsSuccessful();
     }
 
     public function testChangePassword(): void

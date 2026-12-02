@@ -5,6 +5,8 @@ namespace App\Tests\Service;
 use App\Service\WorkLocationCsvBuilder;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Translation\Loader\ArrayLoader;
+use Symfony\Component\Translation\Translator;
 
 final class WorkLocationCsvBuilderTest extends TestCase
 {
@@ -12,7 +14,10 @@ final class WorkLocationCsvBuilderTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->builder = new WorkLocationCsvBuilder();
+        $translator = new Translator('de');
+        $translator->addLoader('array', new ArrayLoader());
+        $translator->addResource('array', ['time_tracking.csv.location' => 'Arbeitsort', 'time_tracking.csv.days' => 'Tage'], 'de');
+        $this->builder = new WorkLocationCsvBuilder($translator);
     }
 
     // --- helpers ---
