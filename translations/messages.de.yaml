@@ -471,6 +471,7 @@ settings:
   logo:
     section_title: Logo & Favicon
     title: Logo hochladen
+    unreadable: Die Datei konnte nicht als Bild gelesen werden. Bitte lade eine gültige PNG-, JPG-, WEBP- oder SVG-Datei hoch.
     help: "Empfohlen: quadratisches PNG oder WEBP mit transparentem Hintergrund, mindestens 512x512 Pixel."
     current: Aktuelles Logo
     invalid_type: Bitte lade ein gültiges Bild hoch (PNG, JPG, WEBP oder SVG).

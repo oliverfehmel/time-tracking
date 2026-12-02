@@ -471,6 +471,7 @@ settings:
   logo:
     section_title: Logo & favicon
     title: Upload logo
+    unreadable: The file could not be read as an image. Please upload a valid PNG, JPG, WEBP or SVG file.
     help: "Recommended: square PNG or WEBP with transparent background, at least 512x512 pixels."
     current: Current logo
     invalid_type: Please upload a valid image (PNG, JPG, WEBP, or SVG).
