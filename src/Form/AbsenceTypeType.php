@@ -10,6 +10,7 @@ use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\NotBlank;
 
 class AbsenceTypeType extends AbstractType
 {
@@ -20,10 +21,14 @@ class AbsenceTypeType extends AbstractType
         $builder
             ->add('name', TextType::class, [
                 'label' => 'absence.type.name',
+                'empty_data' => '',
+                'constraints' => [new NotBlank()],
             ])
             ->add('keyName', TextType::class, [
                 'label' => 'absence.type.key_name.title',
-                'help' => 'absence.type.key_name.hint'
+                'help' => 'absence.type.key_name.hint',
+                'empty_data' => '',
+                'constraints' => [new NotBlank()],
             ])
             ->add('isActive', CheckboxType::class, [
                 'label' => 'absence.type.is_active',

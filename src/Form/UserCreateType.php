@@ -23,6 +23,7 @@ class UserCreateType extends AbstractType
         $builder
             ->add('email', EmailType::class, [
                 'label' => 'user.email',
+                'empty_data' => '',
                 'constraints' => [
                     new NotBlank(),
                     new Email(),
@@ -30,6 +31,7 @@ class UserCreateType extends AbstractType
             ])
             ->add('name', TextType::class, [
                 'label' => 'user.name',
+                'empty_data' => '',
                 'constraints' => [
                     new NotBlank(),
                 ],

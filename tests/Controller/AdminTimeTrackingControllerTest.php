@@ -41,9 +41,10 @@ final class AdminTimeTrackingControllerTest extends FunctionalTestCase
 
     public function testYearNavigationAroundTheCurrentYear(): void
     {
+        self::mockTime('2030-06-15 12:00:00');
         $user = $this->factory->user();
         $this->loginAs($this->factory->admin());
-        $year = (int) date('Y');
+        $year = 2030;
 
         $crawler = $this->client->request('GET', sprintf('/admin/time-tracking/%d/%d', $user->getId(), $year - 1));
 

@@ -86,4 +86,36 @@ final class WorkLocationTypeAdminControllerTest extends FunctionalTestCase
         self::assertFalse($type->isActive());
         self::assertNull($type->getIcon());
     }
+
+    public function testNameAndKeyAreRequired(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/work-location-types/new');
+        $this->client->submit($crawler->filter('form[name="work_location_type"]')->form([
+            'work_location_type[name]'    => '',
+            'work_location_type[keyName]' => '',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#work_location_type_name.is-invalid');
+        self::assertSelectorExists('#work_location_type_keyName.is-invalid');
+    }
+
+    public function testNameAndKeyMustBeUnique(): void
+    {
+        $existing = $this->factory->workLocationType(key: 'customer_site');
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/work-location-types/new');
+        $this->client->submit($crawler->filter('form[name="work_location_type"]')->form([
+            'work_location_type[name]'    => $existing->getName(),
+            'work_location_type[keyName]' => 'customer_site',
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#work_location_type_name.is-invalid');
+        self::assertSelectorExists('#work_location_type_keyName.is-invalid');
+        self::assertCount(1, $this->em->getRepository(WorkLocationType::class)->findBy(['keyName' => 'customer_site']));
+    }
 }

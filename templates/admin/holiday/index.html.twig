@@ -62,7 +62,7 @@
                                         <form method="post"
                                               action="{{ path('_admin_holiday_delete', {id: h.id}) }}"
                                               class="m-0 d-inline"
-                                              onsubmit="return confirm('{{ 'holiday.confirm_delete'|trans|e('js') }}');">
+                                              data-turbo-confirm="{{ 'holiday.confirm_delete'|trans }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('delete_holiday_' ~ h.id) }}">
                                             <button class="btn btn-sm btn-outline-danger" type="submit">
                                                 <i class="fa-regular fa-trash-can me-1"></i>
