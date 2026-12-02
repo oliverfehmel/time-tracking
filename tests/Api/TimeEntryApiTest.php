@@ -265,4 +265,35 @@ final class TimeEntryApiTest extends ApiTestCase
         $this->api('DELETE', '/api/v1/time-entries/' . $entry->getId());
         $this->assertProblem(403, 'read_only_token');
     }
+
+    public function testRegularUserCannotDeleteInLockedMonths(): void
+    {
+        $me     = $this->actAs($this->factory->user());
+        $old    = $this->factory->timeEntry($me, '2026-09-30 08:00', '2026-09-30 12:00');
+        $recent = $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
+
+        $this->api('DELETE', '/api/v1/time-entries/' . $old->getId());
+        $this->assertProblem(403, 'month_not_editable');
+
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $this->api('DELETE', '/api/v1/time-entries/' . $recent->getId());
+        $this->assertProblem(403, 'time_editing_disabled');
+        $this->api('PATCH', '/api/v1/time-entries/' . $recent->getId(), ['stoppedAt' => '2026-11-04T13:00:00+00:00']);
+        $this->assertProblem(403, 'time_editing_disabled');
+
+        self::assertSame(2, $this->em->getRepository(TimeEntry::class)->count(['user' => $me]));
+        self::assertSame('12:00', $this->reload($recent)->getStoppedAt()->format('H:i'));
+    }
+
+    public function testUnknownEntryIsNotFoundForAdmins(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $this->api('GET', '/api/v1/time-entries/999999');
+        $this->assertProblem(404, 'not_found');
+        $this->api('PATCH', '/api/v1/time-entries/999999', ['stoppedAt' => '2026-11-04T13:00:00+00:00']);
+        $this->assertProblem(404, 'not_found');
+        $this->api('DELETE', '/api/v1/time-entries/999999');
+        $this->assertProblem(404, 'not_found');
+    }
 }

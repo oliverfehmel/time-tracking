@@ -106,4 +106,35 @@ final class AbsenceTypeApiTest extends ApiTestCase
         $this->api('PATCH', '/api/v1/absence-types/' . $type->getId(), ['name' => 'Y']);
         $this->assertProblem(403, 'forbidden');
     }
+
+    public function testRegularUserReadsAnActiveType(): void
+    {
+        $this->actAs($this->factory->user());
+        $type = $this->factory->absenceType('readable', requiresApproval: false);
+
+        $body = $this->api('GET', '/api/v1/absence-types/' . $type->getId());
+
+        self::assertSame('readable', $body['data']['key']);
+        self::assertFalse($body['data']['requiresApproval']);
+    }
+
+    public function testPatchValidationConflictsAndUnknownType(): void
+    {
+        $this->actAs($this->factory->admin());
+        $this->factory->absenceType('taken_key');
+        $type = $this->factory->absenceType('own_key', name: 'Own');
+
+        $body = $this->api('PATCH', '/api/v1/absence-types/' . $type->getId(), ['key' => 'Not A Slug', 'name' => '']);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'key');
+        $this->assertViolation($body, 'name');
+
+        $this->api('PATCH', '/api/v1/absence-types/' . $type->getId(), ['key' => 'taken_key']);
+        $this->assertProblem(409, 'duplicate');
+
+        $this->api('PATCH', '/api/v1/absence-types/999999', ['name' => 'X']);
+        $this->assertProblem(404, 'not_found');
+
+        self::assertSame('own_key', $this->reload($type)->getKeyName());
+    }
 }

@@ -151,4 +151,58 @@ final class HolidayApiTest extends ApiTestCase
         $body = $this->api('PATCH', '/api/v1/holidays/' . $holiday->getId(), ['halfDay' => false]);
         self::assertFalse($body['data']['halfDay']);
     }
+
+    public function testUsersReadTheirHolidayAdminsSeeItsUsers(): void
+    {
+        $me         = $this->factory->user();
+        $holiday    = $this->factory->holiday('2030-01-06', [$me], halfDay: true, name: 'Epiphany');
+        $adminToken = $this->tokenFor($this->factory->admin()); // fixtures before the first request
+
+        $this->actAs($me);
+        $body = $this->api('GET', '/api/v1/holidays/' . $holiday->getId());
+        self::assertSame('Epiphany', $body['data']['name']);
+        self::assertSame(0.5, (float) $body['data']['dayFraction']);
+        self::assertNull($body['data']['userIds']);
+
+        $this->withToken($adminToken);
+        self::assertSame([$me->getId()], $this->api('GET', '/api/v1/holidays/' . $holiday->getId())['data']['userIds']);
+    }
+
+    public function testUnknownHolidayIsNotFound(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $this->api('GET', '/api/v1/holidays/999999');
+        $this->assertProblem(404, 'not_found');
+        $this->api('PATCH', '/api/v1/holidays/999999', ['name' => 'X']);
+        $this->assertProblem(404, 'not_found');
+        $this->api('DELETE', '/api/v1/holidays/999999');
+        $this->assertProblem(404, 'not_found');
+    }
+
+    public function testPatchValidationAndConflicts(): void
+    {
+        $this->actAs($this->factory->admin());
+        $this->factory->holiday('2030-12-25', [], name: 'Christmas');
+        $other = $this->factory->holiday('2030-12-26', [], name: 'Boxing Day');
+
+        $body = $this->api('PATCH', '/api/v1/holidays/' . $other->getId(), ['name' => '  ']);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'name');
+
+        $body = $this->api('PATCH', '/api/v1/holidays/' . $other->getId(), ['date' => '2030-02-30']);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'date');
+
+        $body = $this->api('PATCH', '/api/v1/holidays/' . $other->getId(), ['userIds' => [999999]]);
+        $this->assertProblem(422, 'unknown_user');
+
+        $this->api('PATCH', '/api/v1/holidays/' . $other->getId(), ['name' => 'Christmas', 'date' => '2030-12-25']);
+        $this->assertProblem(409, 'duplicate');
+
+        $this->em->clear();
+        $stored = $this->em->find(Holiday::class, $other->getId());
+        self::assertSame('Boxing Day', $stored->getName());
+        self::assertSame('2030-12-26', $stored->getDate()->format('Y-m-d'));
+    }
 }
