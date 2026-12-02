@@ -134,7 +134,7 @@ final class AdminAccessTest extends FunctionalTestCase
 
         foreach (array_unique($controllers) as $class) {
             $roles = array_map(
-                static fn(\ReflectionAttribute $attribute) => $attribute->getArguments()[0] ?? null,
+                static fn(\ReflectionAttribute $attribute) => $attribute->newInstance()->attribute,
                 new \ReflectionClass($class)->getAttributes(IsGranted::class),
             );
             self::assertContains('ROLE_ADMIN', $roles, $class . ' lacks #[IsGranted(\'ROLE_ADMIN\')]');

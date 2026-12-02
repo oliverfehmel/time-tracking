@@ -20,11 +20,8 @@ final class UserControllerTest extends FunctionalTestCase
         $crawler = $this->client->request('GET', '/admin/users');
 
         self::assertResponseIsSuccessful();
-        $rows = $crawler->filter('tbody tr')->each(static fn($tr) => $tr->text());
-        $names = array_values(array_filter(
-            array_map(static fn(string $row) => str_contains($row, 'Zoe Zimmer') ? 'Zoe Zimmer' : (str_contains($row, 'Anna Adler') ? 'Anna Adler' : null), $rows),
-        ));
-        self::assertSame(['Anna Adler', 'Zoe Zimmer'], $names);
+        $names = $crawler->filter('tbody tr td:first-child')->each(static fn($td) => trim($td->text()));
+        self::assertSame(['Anna Adler', 'Zoe Zimmer'], array_values(array_intersect($names, ['Anna Adler', 'Zoe Zimmer'])));
     }
 
     public function testCreateUserHashesPasswordAndConvertsHoursToMinutes(): void
