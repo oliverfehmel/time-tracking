@@ -118,7 +118,25 @@ final class UserControllerTest extends FunctionalTestCase
         $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
         $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[plainPassword]' => str_repeat('€', 2000)]));
         self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_edit_plainPassword.is-invalid');
         self::assertSame($hash, $this->reload($user)->getPassword());
+    }
+
+    public function testInvalidUtf8PasswordIsReportedOnce(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'         => 'latin1@example.test',
+            'user_create[name]'          => 'Latin One',
+            'user_create[plainPassword]' => "pass\xE9word-1234",
+        ]));
+
+        self::assertResponseStatusCodeSame(422);
+        // Length(min) and HashablePassword run in sequence, so the charset error appears only once
+        self::assertSelectorExists('#user_create_plainPassword_error1');
+        self::assertSelectorNotExists('#user_create_plainPassword_error2');
     }
 
     public function testEmailIsRequired(): void
