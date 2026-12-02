@@ -40,6 +40,8 @@ final class SvgSanitizerTest extends TestCase
         yield 'reference with more behind it'  => ['<linearGradient id="g" xlink:href="#a&#10;javascript:alert(1)"/>', 'javascript'];
         yield 'reference on a shape'           => ['<circle r="1" xlink:href="#evil"/>', '#evil'];
         yield 'unknown xml:space value'        => ['<text xml:space="evil">a</text>', 'evil'];
+        yield 'unsafe startOffset'             => ['<defs><path id="c" d="M0 0h9"/></defs><text><textPath href="#c" startOffset="url(https://evil.example/x)">A</textPath></text>', 'evil.example'];
+        yield 'script in method'               => ['<defs><path id="c" d="M0 0h9"/></defs><text><textPath href="#c" method="javascript:alert(1)">A</textPath></text>', 'javascript'];
         yield 'handler next to a namespaced twin' => ['<rect xmlns:x="urn:x" width="1" height="1" onload="alert(1)" x:onload=""/>', 'alert'];
         yield 'namespaced twin first'          => ['<rect xmlns:x="urn:x" width="1" height="1" x:onload="alert(1)" onload=""/>', 'alert'];
         yield 'external href before data'      => ['<image width="1" height="1" href="https://evil.example/x.png" xlink:href="data:image/png;base64,AAAA"/>', 'evil.example'];
@@ -126,6 +128,9 @@ final class SvgSanitizerTest extends TestCase
         yield 'mutual cycle'                => ['<defs><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/>'];
         yield 'text only in a title'        => ['<text x="1" y="1"><title>Logo</title></text>'];
         yield 'text only in a style'        => ['<text x="1" y="1"><style>.a{fill:red}</style></text>'];
+        yield 'text on a missing path'      => ['<text><textPath href="#missing">ACME</textPath></text>'];
+        yield 'text on a gradient'          => ['<defs><linearGradient id="g"/></defs><text><textPath href="#g">ACME</textPath></text>'];
+        yield 'text on a removed path'      => ['<foreignObject><path id="c" d="M0 0"/></foreignObject><text><textPath href="#c">ACME</textPath></text>'];
         yield 'symbol inside a used group'  => ['<defs><g id="x"><symbol><rect width="1" height="1"/></symbol></g></defs><use href="#x"/>'];
     }
 
@@ -143,6 +148,8 @@ final class SvgSanitizerTest extends TestCase
         yield 'image without href'           => ['<image width="1" height="1"/>'];
         yield 'use with external reference'  => ['<use href="https://evil.example/s.svg#a"/>'];
         yield 'text on an external path'     => ['<text><textPath href="https://evil.example/p.svg#c">ACME</textPath></text>'];
+        yield 'text on a path without href'  => ['<text><textPath>ACME</textPath></text>'];
+        yield 'text on a script path'        => ['<text><textPath href="javascript:alert(1)">ACME</textPath></text>'];
     }
 
     #[DataProvider('contentThatWouldBeLost')]
@@ -353,6 +360,7 @@ final class SvgSanitizerTest extends TestCase
         yield 'entities' => ['<!DOCTYPE svg [<!ENTITY c "#e30613">]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/><text>&amp; &lt;b&gt;</text>' . self::CLOSE];
         yield 'style with comment and quotes' => [self::OPEN . '<style>/* https://example.com */ .a{fill:url("#g")}</style>' . self::DRAWING . self::CLOSE];
         yield 'CDATA text' => [self::OPEN . '<text><![CDATA[a < b & c]]></text>' . self::CLOSE];
+        yield 'text on a path' => [self::OPEN . '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><text><textPath xlink:href="#c" startOffset="50%"><a href="https://acme.example">ACME</a></textPath></text>' . self::CLOSE];
     }
 
     #[DataProvider('acceptedDocuments')]
@@ -458,11 +466,20 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringContainsString('<textPath xlink:href="#c" startOffset="50%" text-anchor="middle">ACME</textPath>', $clean);
     }
 
-    public function testLinkInsideTextBecomesATextSpan(): void
+    public function testLinkInsideTextKeepsOnlyItsContent(): void
     {
-        $clean = new SvgSanitizer()->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example"><tspan>acme</tspan></a></text>' . self::CLOSE);
+        $sanitizer = new SvgSanitizer();
 
-        self::assertStringContainsString('<text x="1" y="9">Visit <tspan><tspan>acme</tspan></tspan></text>', $clean);
+        $clean = $sanitizer->sanitize(self::OPEN . '<text x="1" y="9">Visit <a href="https://acme.example"><tspan>acme</tspan> now</a></text>' . self::CLOSE);
+        self::assertStringContainsString('<text x="1" y="9">Visit <tspan>acme</tspan> now</text>', $clean);
+
+        // Inside text on a path, and around it
+        $path  = '<defs><path id="c" d="M1 5a4 4 0 1 1 8 0"/></defs><circle r="1"/>';
+        $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><textPath href="#c"><a href="https://acme.example">ACME</a></textPath></text>' . self::CLOSE);
+        self::assertStringContainsString('<text><textPath href="#c">ACME</textPath></text>', $clean);
+        $clean = $sanitizer->sanitize(self::OPEN . $path . '<text><a href="https://acme.example"><textPath href="#c">ACME</textPath></a></text>' . self::CLOSE);
+        self::assertStringContainsString('<text><textPath href="#c">ACME</textPath></text>', $clean);
+        self::assertStringNotContainsString('acme.example', $clean);
     }
 
     public function testEveryAttributeOfTheRootIsChecked(): void

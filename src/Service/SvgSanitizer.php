@@ -5,16 +5,17 @@ namespace App\Service;
 use DOMAttr;
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 
 /**
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
  * animations (they can set href at runtime), event handlers, external url(), comments and processing instructions;
- * links become plain groups (text spans inside text). href/xlink:href is only kept as a reference into the document
- * ("#id" on gradients, patterns and <use>) or as an embedded raster image (data:image/png|jpeg|gif|webp on <image>).
- * A DOCTYPE is removed before parsing (see expandInternalEntities()). A file that would lose part of its picture (an
- * <image> or <use> that points elsewhere, an unsafe stylesheet) or that has nothing to draw left is rejected instead of
- * being stored incomplete. Content inside a removed foreignObject (e.g. the private data of Illustrator exports) is
+ * links keep their content (as a group, inside text without a wrapper). href/xlink:href is only kept as a reference
+ * into the document ("#id" on gradients, patterns, <use> and <textPath>) or as an embedded raster image
+ * (data:image/png|jpeg|gif|webp on <image>). A DOCTYPE is removed before parsing (see expandInternalEntities()). A file
+ * that would lose part of its picture (an <image>, <use> or <textPath> that points elsewhere, an unsafe stylesheet) or
+ * that has nothing to draw left is rejected instead of being stored incomplete. Content inside a removed foreignObject (e.g. the private data of Illustrator exports) is
  * dropped without a check.
  *
  * A file with more than MAX_ELEMENTS elements is rejected, and the checks after parsing are linear. Not limited: how
@@ -48,6 +49,9 @@ final class SvgSanitizer
 
     /** Elements that draw something (exact names, browsers ignore other spellings): a logo without any is empty */
     private const array DRAWING_ELEMENTS = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'use', 'image'];
+
+    /** Basic shapes; text on a path is only drawn along one of them */
+    private const array SHAPES = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'];
 
     /** Containers that draw their content (anything else, e.g. defs, clipPath or pattern, is only referenced) */
     private const array DRAWING_CONTAINERS = ['svg', 'g', 'switch'];
@@ -215,9 +219,15 @@ final class SvgSanitizer
         foreach (array_reverse($elements) as $element) {
             $text = false;
             foreach ($element->childNodes as $child) {
-                if ($child instanceof DOMElement) {
-                    // Only text spans are drawn inside text (not e.g. the content of <style> or <title>)
-                    $text = $text || (in_array($child->localName, ['tspan', 'textPath'], true) && $hasText[spl_object_id($child)]);
+                if ($child instanceof DOMElement && !$text) {
+                    // Only text spans are drawn inside text (not e.g. the content of <style> or <title>), text on a
+                    // path only along an existing shape
+                    $text = match ($child->localName) {
+                        'tspan'    => $hasText[spl_object_id($child)],
+                        'textPath' => $hasText[spl_object_id($child)]
+                            && in_array(self::target($child, $ids)?->localName, self::SHAPES, true),
+                        default    => false,
+                    };
                 } elseif (!$text && ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE)) {
                     $text = trim($child->nodeValue) !== '';
                 }
@@ -273,15 +283,16 @@ final class SvgSanitizer
     }
 
     /**
-     * The element a <use> refers to, or null when it is missing or contains the <use> itself (a cycle draws nothing).
+     * The element a <use> or <textPath> refers to, or null when it is missing or contains the referrer itself (a cycle
+     * draws nothing).
      *
      * @param array<string, DOMElement> $ids
      */
-    private static function target(DOMElement $use, array $ids): ?DOMElement
+    private static function target(DOMElement $referrer, array $ids): ?DOMElement
     {
-        $target = $ids[substr(self::href($use), 1)] ?? null;
+        $target = $ids[substr(self::href($referrer), 1)] ?? null;
 
-        return $target === null || $target->contains($use) ? null : $target;
+        return $target === null || $target->contains($referrer) ? null : $target;
     }
 
     private static function hasImageData(DOMElement $image): bool
@@ -308,7 +319,7 @@ final class SvgSanitizer
             }
         }
 
-        // An <image> or <use> whose href pointed elsewhere would leave a gap in the picture
+        // An <image>, <use> or <textPath> whose href pointed elsewhere would leave a gap in the picture
         if (in_array($element->localName, self::CONTENT_ELEMENTS, true)
             && !$element->hasAttribute('href') && !$element->hasAttributeNS(self::XLINK_NAMESPACE, 'href')) {
             throw LogoViolation::unsupportedSvg();
@@ -321,29 +332,47 @@ final class SvgSanitizer
         }
 
         foreach (iterator_to_array($element->childNodes, false) as $child) {
-            if ($child instanceof DOMElement) {
-                if ($this->isAllowedElement($child)) {
-                    $this->clean($child);
-                } elseif ($child->namespaceURI === self::SVG_NAMESPACE && strtolower($child->localName) === 'a') {
-                    // Inside text, only text spans are drawn
-                    $this->clean($this->unwrapLink($child, in_array($element->localName, ['text', 'tspan'], true) ? 'tspan' : 'g'));
-                } else {
-                    $element->removeChild($child);
-                }
-            } elseif ($child->nodeType !== XML_TEXT_NODE && $child->nodeType !== XML_CDATA_SECTION_NODE) {
-                // Comments, processing instructions, entity references
-                $element->removeChild($child);
+            $this->cleanChild($element, $child);
+        }
+    }
+
+    private function cleanChild(DOMElement $parent, DOMNode $child): void
+    {
+        if ($child instanceof DOMElement) {
+            if ($this->isAllowedElement($child)) {
+                $this->clean($child);
+            } elseif ($child->namespaceURI === self::SVG_NAMESPACE && strtolower($child->localName) === 'a') {
+                $this->unwrapLink($parent, $child);
+            } else {
+                $parent->removeChild($child);
             }
+        } elseif ($child->nodeType !== XML_TEXT_NODE && $child->nodeType !== XML_CDATA_SECTION_NODE) {
+            // Comments, processing instructions, entity references
+            $parent->removeChild($child);
         }
     }
 
     /**
-     * Replaces a link by a group (or text span) with its content, so that linked artwork stays (the link target is
-     * dropped with the attributes that clean() does not allow).
+     * Keeps the content of a link without the link (its target is dropped with the attributes that clean() does not
+     * allow). Outside text it becomes a group with the link's attributes (e.g. a transform); inside text its content
+     * moves up, because a group is not drawn there and a text span cannot hold a <textPath>.
      */
-    private function unwrapLink(DOMElement $link, string $replacement): DOMElement
+    private function unwrapLink(DOMElement $parent, DOMElement $link): void
     {
-        $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, $replacement);
+        if (in_array($parent->localName, ['text', 'tspan', 'textPath'], true)) {
+            $content = iterator_to_array($link->childNodes, false);
+            foreach ($content as $node) {
+                $parent->insertBefore($node, $link);
+            }
+            $parent->removeChild($link);
+            foreach ($content as $node) {
+                $this->cleanChild($parent, $node);
+            }
+
+            return;
+        }
+
+        $group = $link->ownerDocument->createElementNS(self::SVG_NAMESPACE, 'g');
         foreach (iterator_to_array($link->attributes, false) as $attribute) {
             /** @var DOMAttr $attribute */
             if ($attribute->namespaceURI === null) {
@@ -353,9 +382,8 @@ final class SvgSanitizer
         while ($link->firstChild !== null) {
             $group->appendChild($link->firstChild);
         }
-        $link->parentNode->replaceChild($group, $link);
-
-        return $group;
+        $parent->replaceChild($group, $link);
+        $this->clean($group);
     }
 
     /**
