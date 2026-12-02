@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Tests\Support\FunctionalTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ProfileControllerTest extends FunctionalTestCase
 {
@@ -144,6 +145,11 @@ final class ProfileControllerTest extends FunctionalTestCase
         $this->client->submit($crawler->filter('form[name="profile"]')->form(['profile[dailyWorkMinutes]' => '25']));
 
         self::assertResponseStatusCodeSame(422);
+        // One message, in hours (the value is stored in minutes)
+        $message = static::getContainer()->get(TranslatorInterface::class)->trans('user.daily_work_minutes.range', [], 'validators');
+        self::assertSelectorCount(1, '#profile_dailyWorkMinutes_error1');
+        self::assertSelectorNotExists('#profile_dailyWorkMinutes_error2');
+        self::assertSelectorTextContains('#profile_dailyWorkMinutes_error1', $message);
         self::assertSame(480, $this->reload($user)->getDailyWorkMinutes());
     }
 

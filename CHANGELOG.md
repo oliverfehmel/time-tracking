@@ -2,10 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- **Name for users created on the command line**: `app:create-user` takes an optional `--name`; the profile can only be saved with a name.
+
 ### Fixed
 - **Profile with half-hour daily time**: Users whose daily work time is not a whole number of hours (e.g. 7.5 h) could not save their profile ("not a valid integer"). The field now takes hours with decimals, as in the user administration.
 - **Profile errors**: An empty name or e-mail address in the profile showed an error page; an invalid e-mail address was accepted. Both now show a message at the field. An invalid change no longer logs you out.
 - **Password reset mail sender**: The password reset mail was sent from a fixed address (`time-tracking@time-tracking.de`) instead of the configured `MAIL_FROM`.
+- **Absence overview with an invalid month**: Opening the absence overview with an impossible month in the address (e.g. `?month=2030-13`) showed an error page, and month `00` showed December of the previous year; both now show the current month.
+- **Daily work time message**: A daily work time above 24 hours in the profile was rejected with a message in minutes ("between 0 and 1440"), shown twice; it now says once that the time must be between 0 and 24 hours (also in the user administration).
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
 
 ## [1.4.0] - 2026-12-01

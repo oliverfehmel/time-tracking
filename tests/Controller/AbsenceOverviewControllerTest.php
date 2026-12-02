@@ -25,12 +25,13 @@ final class AbsenceOverviewControllerTest extends FunctionalTestCase
 
     public function testInvalidMonthFallsBackToTheCurrentMonth(): void
     {
+        self::mockTime('2030-06-15 12:00:00');
         $this->loginAs($this->factory->user());
 
-        foreach (['', 'next-month', '2030-6', '2030-06-01'] as $month) {
+        foreach (['', 'next-month', '2030-6', '2030-06-01', '2030-13', '2030-00'] as $month) {
             $crawler = $this->client->request('GET', '/absences/overview?month=' . $month);
             self::assertResponseIsSuccessful("month=$month");
-            self::assertSame(date('Y-m'), $crawler->filter('input[name="month"]')->attr('value'), "month=$month");
+            self::assertSame('2030-06', $crawler->filter('input[name="month"]')->attr('value'), "month=$month");
         }
     }
 

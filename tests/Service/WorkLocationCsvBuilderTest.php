@@ -11,13 +11,23 @@ use Symfony\Component\Translation\Translator;
 final class WorkLocationCsvBuilderTest extends TestCase
 {
     private WorkLocationCsvBuilder $builder;
+    private Translator $translator;
 
     protected function setUp(): void
     {
         $translator = new Translator('de');
         $translator->addLoader('array', new ArrayLoader());
         $translator->addResource('array', ['time_tracking.csv.location' => 'Arbeitsort', 'time_tracking.csv.days' => 'Tage'], 'de');
-        $this->builder = new WorkLocationCsvBuilder($translator);
+        $translator->addResource('array', ['time_tracking.csv.location' => 'Work location', 'time_tracking.csv.days' => 'Days'], 'en');
+        $this->translator = $translator;
+        $this->builder    = new WorkLocationCsvBuilder($translator);
+    }
+
+    public function testHeaderFollowsTheLanguage(): void
+    {
+        $this->translator->setLocale('en');
+
+        $this->assertSame('Work location,Days', $this->lines([])[0] ?? '');
     }
 
     // --- helpers ---

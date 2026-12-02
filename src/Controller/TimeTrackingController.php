@@ -6,7 +6,7 @@ use App\Entity\User;
 use App\Repository\SettingsRepository;
 use App\Service\UserYearReportBuilder;
 use App\Service\WorkLocationCsvBuilder;
-use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,6 +23,7 @@ final class TimeTrackingController extends AbstractController
         private readonly UserYearReportBuilder $yearBuilder,
         private readonly SettingsRepository $settingsRepo,
         private readonly WorkLocationCsvBuilder $csvBuilder,
+        private readonly ClockInterface $clock,
     ) {}
 
     #[Route('/time-tracking/{year<\d{4}>}', name: '_time_index', methods: ['GET'])]
@@ -31,8 +32,7 @@ final class TimeTrackingController extends AbstractController
         #[CurrentUser] User $user,
         Request $request,
     ): Response {
-        $now         = new DateTimeImmutable();
-        $currentYear = (int) $now->format('Y');
+        $currentYear = (int) $this->clock->now()->format('Y');
 
         return $this->render('time_tracking/index.html.twig', [
             'year'       => $year,

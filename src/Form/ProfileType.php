@@ -16,7 +16,6 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Constraints\Range;
 
 class ProfileType extends AbstractType
 {
@@ -40,9 +39,7 @@ class ProfileType extends AbstractType
                 'scale' => 2,
                 'html5' => true,
                 'attr' => ['step' => '0.25', 'min' => '0', 'max' => '24'],
-                'constraints' => [
-                    new Range(min: 0, max: 24 * 60),
-                ],
+                // Validated by User::$dailyWorkMinutes (message in hours)
             ])
             ->add('timeZone', PersonalTimeZoneType::class, ['current' => $options['data']?->getTimeZone()])
             ->add('plainPassword', RepeatedType::class, [

@@ -24,9 +24,10 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
 
     public function testYearSwitcherAndOpenMonth(): void
     {
+        self::mockTime('2030-06-15 12:00:00');
         $user = $this->factory->user();
         $this->loginAs($user);
-        $year = (int) date('Y');
+        $year = 2030;
 
         $crawler = $this->client->request('GET', sprintf('/time-tracking/%d?month=3', $year));
 

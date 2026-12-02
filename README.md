@@ -44,7 +44,7 @@ The first start builds the image and creates the database; then open <http://loc
 admin account:
 
 ```bash
-docker compose exec -u www-data app php bin/console app:create-user admin@example.com 'a-secure-password' ROLE_ADMIN
+docker compose exec -u www-data app php bin/console app:create-user admin@example.com 'a-secure-password' ROLE_ADMIN --name='Admin'
 ```
 
 The stack consists of the app (Apache + PHP 8.4, runs the database migrations on every start), a worker that sends the
@@ -107,7 +107,7 @@ php bin/console doctrine:migrations:migrate
 
 #### Create the first admin account:
 ```bash
-php bin/console app:create-user admin@example.com 'a-secure-password' ROLE_ADMIN
+php bin/console app:create-user admin@example.com 'a-secure-password' ROLE_ADMIN --name='Admin'
 ```
 
 #### Start server:
