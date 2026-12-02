@@ -376,7 +376,6 @@ user:
     hint: Leave empty if the password should remain unchanged.
   first_password: New password
   second_password: Repeat password
-  password_mismatch: The passwords do not match
 
 work_location_type:
   title: Work location types
@@ -437,7 +436,6 @@ password_reset:
       title: New password
       blank: Please enter a password
     second: Repeat password
-  password_mismatch: The passwords do not match
   email_field:
     title: Email address
     blank: Please enter an email address

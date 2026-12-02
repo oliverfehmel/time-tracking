@@ -376,7 +376,6 @@ user:
     hint: Leer lassen, wenn das Passwort unverändert bleiben soll.
   first_password: Neues Passwort
   second_password: Passwort wiederholen
-  password_mismatch: Die Passwörter stimmen nicht überein
 
 work_location_type:
   title: Arbeitsort-Typen
@@ -437,7 +436,6 @@ password_reset:
       title: Neues Passwort
       blank: Bitte geben Sie ein Passwort ein
     second: Passwort wiederholen
-  password_mismatch: Die Passwörter stimmen nicht überein
   email_field:
     title: E-Mail-Adresse
     blank: Bitte gib eine E-Mail-Adresse an
