@@ -13,7 +13,7 @@ The point of this skill is **objectivity**: the review is done by the `reviewer`
 From `$ARGUMENTS`:
 
 - A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the head SHA — the review covers exactly that commit.
-- A branch name → `git fetch origin`, then diff `origin/main...origin/<branch>` (or the local branch if it was never pushed). Note `git rev-parse origin/<branch>` as the reviewed head SHA.
+- A branch name → `git fetch origin`, then diff `origin/main...origin/<branch>` (or the local branch if it was never pushed). Note `git rev-parse <the ref you diffed>` as the reviewed head SHA, and say so if the local branch has commits that are not pushed (`git rev-list --count origin/<branch>..<branch>`) — they are not part of the review.
 - Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop. Uncommitted changes have no SHA: say in the report that the review covers an uncommitted state; a later re-review then covers the whole current diff again (commit only if the user asks).
 
 ## 2. Spawn the reviewer
@@ -49,6 +49,7 @@ Posting and fixing happen only on the user's request. **Once fixes are made, the
 - **Fix**: apply fixes in the main session, then re-run this skill for a fresh review — not the same subagent. Until the fix commits are reviewed, the PR is not reviewed. Resolve the GitHub review threads only after the re-review found nothing new (or its findings are fixed and reviewed again).
 
   Scope of the re-review (`R` = reviewed SHA, `H` = new head, after `git fetch origin`):
-  1. Check for a rebase or force-push: `git merge-base --is-ancestor R H || echo rebased`. If rebased, give the reviewer `git range-diff origin/main R H`, or review the whole PR again.
-  2. The branch's own new commits: `git log --first-parent --no-merges --format=%h R..H` — one `git show <sha>` each. `--first-parent` matters: without it, the commits a merge from `main` brings in are listed too (`--no-merges` only hides the merge commit itself).
-  3. Merges in that range (`git log --first-parent --merges --format=%h R..H`): pass `git show --remerge-diff <sha>` each, which shows only what was changed by hand while merging (conflict resolutions).
+  1. Make sure `R` is known (`git cat-file -e R^{commit}`; if not, `git fetch origin R`). If it cannot be fetched, review the whole PR again.
+  2. Check for a rebase or force-push: `git merge-base --is-ancestor R H || echo rebased`. If rebased, give the reviewer `git range-diff origin/main R H`, or review the whole PR again.
+  3. New commits that are not on `main` yet: `git log --no-merges --format=%h R..H --not origin/main` — one `git show <sha>` each. This excludes what a merge from `main` brought in, but keeps commits that came in through other merges (e.g. a review suggestion committed on GitHub and pulled into the local branch).
+  4. Merges in that range (`git log --merges --format=%h R..H --not origin/main`): pass `git show --remerge-diff <sha>` each, which shows only what was changed by hand while merging (conflict resolutions).
