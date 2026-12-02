@@ -10,7 +10,7 @@ use DOMElement;
  * Cleans an uploaded SVG logo with an allow-list: only drawing elements and presentation attributes survive.
  * Everything that can run script, load other resources or link somewhere is removed — scripts, foreignObject,
  * images, links, animations (they can set href at runtime), href/xlink:href, event handlers, external url(),
- * comments, processing instructions and the DOCTYPE.
+ * comments and processing instructions. A DOCTYPE is removed before parsing (see expandInternalEntities()).
  *
  * The logo is shown via <img>, where browsers never run scripts; the cleaning matters when the file is opened
  * directly from /uploads, which shares the app's origin.
@@ -73,7 +73,7 @@ final class SvgSanitizer
             throw self::notAnSvg();
         }
 
-        // DOCTYPE, comments and processing instructions (e.g. xml-stylesheet) next to the root
+        // Comments and processing instructions (e.g. xml-stylesheet) next to the root
         foreach (iterator_to_array($dom->childNodes) as $node) {
             if ($node !== $root) {
                 $dom->removeChild($node);
@@ -108,20 +108,28 @@ final class SvgSanitizer
             return $svg;
         }
 
-        $subset   = $doctype[1][0] ?? '';
+        // Comments first, so a commented-out declaration is not used (a failing regex rejects the document)
+        $subset = preg_replace('/<!--.*?-->/s', '', $doctype[1][0] ?? '');
+        if ($subset === null) {
+            throw self::notAnSvg();
+        }
+
         $entities = [];
         $rest     = preg_replace_callback(
             '/<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^"\'&%<]*)\2\s*>/',
             static function (array $m) use (&$entities): string {
-                $entities[$m[1]] = $m[3];
+                // The predefined entities cannot be redefined; for a repeated declaration the first counts, as in XML
+                if (in_array($m[1], ['lt', 'gt', 'amp', 'quot', 'apos'], true)) {
+                    throw self::notAnSvg();
+                }
+                $entities[$m[1]] ??= $m[3];
 
                 return '';
             },
             $subset,
         );
-        // Only entity declarations and comments are accepted in the internal subset (a failing regex counts as "more")
-        $withoutComments = $rest === null ? null : preg_replace('/<!--.*?-->/s', '', $rest);
-        if ($withoutComments === null || trim($withoutComments) !== '') {
+        // Only entity declarations (and the comments removed above) are accepted in the internal subset
+        if ($rest === null || trim($rest) !== '') {
             throw self::notAnSvg();
         }
 

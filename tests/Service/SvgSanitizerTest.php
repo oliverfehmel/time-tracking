@@ -189,6 +189,26 @@ final class SvgSanitizerTest extends TestCase
         self::assertStringNotContainsString('evil.example', $clean);
     }
 
+    public function testEntityDeclarationsFollowXml(): void
+    {
+        $sanitizer = new SvgSanitizer();
+
+        // The first of two declarations counts
+        $clean = $sanitizer->sanitize('<!DOCTYPE svg [<!-- colours --><!ENTITY c "#111111"><!ENTITY c "#222222">]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/>' . self::CLOSE);
+        self::assertStringContainsString('fill="#111111"', $clean);
+
+        // A commented-out declaration does not exist, so the reference is undeclared and the file is not well-formed
+        try {
+            $sanitizer->sanitize('<!DOCTYPE svg [<!-- <!ENTITY c "red"> -->]>' . self::OPEN . '<rect width="1" height="1" fill="&c;"/>' . self::CLOSE);
+            self::fail('commented-out entity was used');
+        } catch (DomainRuleViolation) {
+        }
+
+        // Predefined entities cannot be redefined
+        $this->expectException(DomainRuleViolation::class);
+        $sanitizer->sanitize('<!DOCTYPE svg [<!ENTITY lt "X">]>' . self::OPEN . '<text>a &lt; b</text>' . self::CLOSE);
+    }
+
     public function testRejectsEntitiesThatWouldBlowUpTheDocument(): void
     {
         $this->expectException(DomainRuleViolation::class);
