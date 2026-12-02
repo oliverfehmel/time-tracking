@@ -78,6 +78,14 @@ jobs:
       - name: Smoke test
         run: curl -fsS -o /dev/null http://localhost:8080/login
 
+      - name: Uploaded files are sandboxed
+        run: |
+          # Also error responses carry the header, so no upload is needed for the check
+          for path in uploads/missing.svg favicon/missing.svg; do
+            curl -sS -o /dev/null -D - "http://localhost:8080/$path" | tee /dev/stderr \
+              | grep -qi '^content-security-policy:.*sandbox' || { echo "No sandbox CSP on /$path"; exit 1; }
+          done
+
       - name: Show logs
         if: failure()
         run: docker compose logs

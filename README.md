@@ -121,6 +121,18 @@ or
 php -S localhost:8000 -t public
 ```
 
+For production, serve `public/` with Apache or nginx and send this header for everything under `/uploads/` and
+`/favicon/` (the uploaded logo and the favicons generated from it), as the Docker image does
+(`docker/app/apache.conf`):
+
+```
+Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox
+X-Content-Type-Options: nosniff
+```
+
+An uploaded SVG logo is cleaned when it is uploaded; the header keeps scripts from running even if the file is opened
+directly in the browser.
+
 ## REST API
 
 All data is available as JSON under `/api/v1` (users, time entries, timer, year report, work locations, absence types,
