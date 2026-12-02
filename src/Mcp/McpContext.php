@@ -200,7 +200,9 @@ final readonly class McpContext
             return $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
         }
 
-        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i', $value) === 1) {
+        // PHP would roll impossible values over (2026-02-30 → March 2nd, 24:00 → the next day), so check them first
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i', $value, $m) === 1
+            && self::tryDate($m[1]) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
             try {
                 $parsed = new DateTimeImmutable($value)->setTimezone(self::timeZone());
 

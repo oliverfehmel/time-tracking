@@ -23,6 +23,7 @@
 - **Broken logo upload**: A logo that looked like an image but could not be read (e.g. an SVG that is not well-formed or a truncated PNG) showed an error page; the settings page now shows a message at the logo field and keeps everything unchanged.
 - **Status "pending" in German**: The mail to admins about a new absence request showed the internal value "pending", and the app showed "Pending" in German too (absences page, absence overview incl. the raw value in its tooltip, dashboard); all now say "Ausstehend".
 - **Absence starting today on the dashboard**: An absence that starts today was shown as the next absence instead of the current one. The current absence is now marked as pending or approved like the others, and when two half days fall on the same day and one of them is still pending, the dashboard shows the pending one.
+- **Impossible times via MCP**: A time with offset such as `2026-02-30T08:00:00Z` or `2026-11-05T24:00:00Z` was silently moved to another day (March 2nd, the next day) and recorded there, e.g. by `create_time_entry`. Like the other time formats, it is now rejected as an invalid time.
 - **Work location CSV language**: The header and file name of the work location export were always German; they now follow the app language (e.g. `work-locations-….csv` with "Work location,Days" in English).
 
 ## [1.4.0] - 2026-12-01
