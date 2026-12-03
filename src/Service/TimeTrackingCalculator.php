@@ -46,10 +46,7 @@ final class TimeTrackingCalculator
         ];
     }
 
-    /**
-     * Pausenabzug pro Tag auf Sekundenbasis, see breakRule()
-     * >6h => -30 min, >9h => -45 min
-     */
+    /** Applies breakRule() to a day's worked seconds */
     public function applyDailyBreakRuleSeconds(int $workedSeconds, Settings $settings): int
     {
         foreach ($this->breakRule($settings) as $step) {
