@@ -20,7 +20,7 @@ From `$ARGUMENTS`:
 
 Use the Agent tool with `subagent_type: "reviewer"`. The prompt contains **only**:
 
-- how to get the diff, always pinned to the reviewed commit: for a PR or branch "Review PR #12 at head `<full sha>`: `gh pr view 12` for the description, `git diff origin/main...<sha>` for the changes" (not `gh pr diff`, which shows whatever the head is when the reviewer runs it); for the working tree "Review `git diff main...HEAD` plus uncommitted changes from `git diff`",
+- how to get the diff, always pinned to the reviewed commit: for a PR "Review PR #12 at head `<full sha>`: `gh pr view 12` for the description, `git diff origin/<baseRefName>...<sha>` for the changes" (the PR's real base; not `gh pr diff`, which shows whatever the head is when the reviewer runs it); for a branch the same with `origin/main`; for the working tree "Review `git diff main...HEAD` plus uncommitted changes from `git diff`",
 - if the working tree is not at that commit (`git rev-parse HEAD`, uncommitted changes): "read files with `git show <sha>:<path>`; lints and tests only reflect the working tree",
 - the instruction to follow its checklist and output format,
 - only where this skill says so: a focus (below) or, in the re-check loop, the earlier findings (step 5).
