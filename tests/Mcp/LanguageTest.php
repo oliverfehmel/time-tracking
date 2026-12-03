@@ -86,6 +86,40 @@ final class LanguageTest extends McpTestCase
         self::assertSame($this->trans('oauth.error.mcp_disabled', $this->resolve($locale)), $this->errorMessage());
     }
 
+    public function testMailsStayInTheDefaultLanguage(): void
+    {
+        // The caller's language is not the recipients': admins get the new request, the requester the decision
+        $requester = $this->factory->user(name: 'Ben Berg');
+        $admin     = $this->factory->admin();
+        $this->factory->absenceType('mcp-lang-mail');
+        $default = $this->resolve('default');
+        $other   = $default === 'de' ? 'en' : 'de';
+
+        // Both tokens before the first request: the kernel reboots between requests
+        [, $adminToken] = static::getContainer()->get(ApiTokenManager::class)->create($admin, 'x', ApiToken::SCOPE_READ_WRITE, null);
+        $this->withLanguage($other);
+        $this->actAs($requester);
+        $id = $this->callTool('request_absence', ['type' => 'mcp-lang-mail', 'startDate' => '2030-03-04', 'endDate' => '2030-03-05'])['request']['id'];
+        $this->assertMailIn($default, 'email.absence_created.subject', ['user' => 'Ben Berg', 'start' => '04.03.2030', 'end' => '05.03.2030'], 'email.absence_created.title');
+
+        $this->withBearer($adminToken);
+        $this->initialize();
+        $this->callTool('admin_approve_absence_request', ['id' => $id]);
+        $this->assertMailIn($default, 'email.absence_approved.subject', ['range' => '04.03.2030 - 05.03.2030'], 'email.absence_approved.title');
+    }
+
+    /**
+     * @param array<string,string> $parameters
+     */
+    private function assertMailIn(string $locale, string $subjectKey, array $parameters, string $titleKey): void
+    {
+        self::assertQueuedEmailCount(1);
+        $email = self::getMailerMessage();
+        self::assertSame($this->trans($subjectKey, $locale, $parameters), $email->getSubject());
+        self::assertSame($locale, $email->getLocale());
+        self::assertStringContainsString($this->trans($titleKey, $locale), (string) $email->getHtmlBody());
+    }
+
     public function testTheTextsDifferBetweenTheLanguages(): void
     {
         // Otherwise the tests above could not tell the languages apart
