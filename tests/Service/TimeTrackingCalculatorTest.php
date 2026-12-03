@@ -260,6 +260,73 @@ final class TimeTrackingCalculatorTest extends TestCase
         $this->assertSame($expected, $this->calc->sumNetSecondsPerDay($entries, $from, $to, $now, $settings));
     }
 
+    public function testSumNetSecondsPerDay_entryAcrossMidnightIsSplitBeforeTheBreakRule(): void
+    {
+        $settings = $this->makeSettings(30, 45);
+        $from     = new DateTimeImmutable('2024-01-15 00:00:00');
+        $to       = new DateTimeImmutable('2024-01-17 00:00:00');
+        $now      = new DateTimeImmutable('2024-01-17 12:00:00');
+
+        // 20:00–04:00: 4 h on each day, no day reaches 6 h
+        $entries = [$this->makeEntry('2024-01-15 20:00:00', '2024-01-16 04:00:00')];
+
+        $this->assertSame(8 * 3600, $this->calc->sumNetSecondsPerDay($entries, $from, $to, $now, $settings));
+    }
+
+    // --- workedSecondsPerDay ---
+
+    public function testWorkedSecondsPerDay_clipsToTheRangeAndRunsTheTimerUntilNow(): void
+    {
+        $from = new DateTimeImmutable('2024-01-15 00:00:00');
+        $to   = new DateTimeImmutable('2024-01-18 00:00:00');
+        $now  = new DateTimeImmutable('2024-01-17 10:30:00');
+
+        $entries = [
+            $this->makeEntry('2024-01-14 22:00:00', '2024-01-15 02:00:00'), // starts before the range: 2 h count
+            $this->makeEntry('2024-01-15 08:00:00', '2024-01-15 12:00:00'),
+            $this->makeEntry('2024-01-15 13:00:00', '2024-01-15 14:00:00'), // same day, adds up
+            $this->makeEntry('2024-01-17 08:00:00', null),                  // running: until now
+            $this->makeEntry('2024-01-18 08:00:00', '2024-01-18 09:00:00'), // after the range
+        ];
+
+        $this->assertSame(
+            ['2024-01-15' => 7 * 3600, '2024-01-17' => 2 * 3600 + 1800],
+            $this->calc->workedSecondsPerDay($entries, $from, $to, $now),
+        );
+    }
+
+    public function testWorkedSecondsPerDay_usesTheDaysOfTheRangesTimeZone(): void
+    {
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $from = new DateTimeImmutable('2024-01-15 00:00:00', $zone);
+        $to   = new DateTimeImmutable('2024-01-17 00:00:00', $zone);
+        $now  = new DateTimeImmutable('2024-01-17 12:00:00', $zone);
+
+        // 22:30–23:30 UTC on the 15th is 23:30–00:30 in Berlin: half on each local day
+        $entries = [$this->makeEntry('2024-01-15 22:30:00 UTC', '2024-01-15 23:30:00 UTC')];
+
+        $this->assertSame(
+            ['2024-01-15' => 1800, '2024-01-16' => 1800],
+            $this->calc->workedSecondsPerDay($entries, $from, $to, $now),
+        );
+    }
+
+    public function testWorkedSecondsPerDay_summerTimeStartingAtMidnightDoesNotShiftTheFollowingDays(): void
+    {
+        // Santiago skips 00:00–01:00 on 6 September 2026: that day starts at 01:00, the next one at 00:00 again
+        $zone = new \DateTimeZone('America/Santiago');
+        $from = new DateTimeImmutable('2026-09-06 00:00:00', $zone);
+        $to   = new DateTimeImmutable('2026-09-08 00:00:00', $zone);
+        $now  = new DateTimeImmutable('2026-09-08 12:00:00', $zone);
+
+        $entries = [$this->makeEntry('2026-09-06 10:00:00 America/Santiago', '2026-09-07 02:00:00 America/Santiago')];
+
+        $this->assertSame(
+            ['2026-09-06' => 14 * 3600, '2026-09-07' => 2 * 3600],
+            $this->calc->workedSecondsPerDay($entries, $from, $to, $now),
+        );
+    }
+
     // --- Helpers ---
 
     private function makeEntry(string $start, ?string $end): TimeEntry

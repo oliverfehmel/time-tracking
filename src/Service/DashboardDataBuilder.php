@@ -31,6 +31,7 @@ final class DashboardDataBuilder
         private readonly SettingsRepository $settingsRepo,
         private readonly WorkLocationRepository $workLocationRepo,
         private readonly WorkLocationTypeRepository $workLocationTypeRepo,
+        private readonly OvertimeBalanceCalculator $balanceCalc,
         private readonly ClockInterface $clock,
     ) {}
 
@@ -67,6 +68,8 @@ final class DashboardDataBuilder
         $tomorrow     = $today->modify('+1 day');
         $weekSollEnd  = $weekEnd <= $tomorrow ? $weekEnd : $tomorrow;
         $monthSollEnd = $monthEnd <= $tomorrow ? $monthEnd : $tomorrow;
+        $monthSoll    = $this->sollCalc->sollSecondsForRange($user, $monthStart, $monthSollEnd);
+        $balance      = $this->balanceCalc->currentBalance($user, $settings);
 
         $locationTypes = $this->workLocationTypeRepo->findActive();
 
@@ -76,7 +79,14 @@ final class DashboardDataBuilder
             'weekIst'             => $this->calc->formatSeconds($weekNet),
             'weekSoll'            => $this->calc->formatSeconds($this->sollCalc->sollSecondsForRange($user, $weekStart, $weekSollEnd)),
             'monthIst'            => $this->calc->formatSeconds($monthNet),
-            'monthSoll'           => $this->calc->formatSeconds($this->sollCalc->sollSecondsForRange($user, $monthStart, $monthSollEnd)),
+            'monthSoll'           => $this->calc->formatSeconds($monthSoll),
+            'monthDeltaSeconds'   => $monthNet - $monthSoll,
+            'monthDelta'          => $this->calc->formatSignedSeconds($monthNet - $monthSoll),
+            // Running overtime balance up to today: this year's, or with carry-over the overall one; null before it starts
+            'balanceSeconds'      => $balance,
+            'balance'             => $balance === null ? null : $this->calc->formatSignedSeconds($balance),
+            'overtimeCarryOver'   => $settings->isOvertimeCarryOver(),
+            'currentYear'         => (int) $today->format('Y'),
             'locationTypes'       => $locationTypes,
             'todayWorkLocation'   => !empty($locationTypes) ? $this->workLocationRepo->findForUserOnDate($user, $today) : null,
             'defaultLocationType' => !empty($locationTypes) ? $this->workLocationTypeRepo->findDefault() : null,

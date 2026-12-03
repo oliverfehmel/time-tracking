@@ -25,9 +25,79 @@ final class UserYearReportBuilder
         private readonly WorkLocationTypeRepository $workLocationTypeRepo,
         private readonly TimeTrackingCalculator $calc,
         private readonly WorktimeSollCalculator $sollCalc,
+        private readonly OvertimeBalanceCalculator $balanceCalc,
         private readonly ClockInterface $clock = new Clock(),
     ) {}
 
+    /**
+     * The months of the year plus its total. Each month carries balanceSeconds/balance: the running overtime balance
+     * at its end (null before the balance starts, see OvertimeBalanceCalculator::startOfYear()).
+     *
+     * @return array{months: list<array<string,mixed>>, total: array<string,mixed>}
+     */
+    public function report(User $user, int $year, Settings $settings): array
+    {
+        $months  = $this->build($user, $year, $settings);
+        $start   = $this->balanceCalc->startOfYear($user, $year, $settings);
+        $running = $this->addRunningBalance($months, $start);
+        $ist     = array_sum(array_column($months, 'istSeconds'));
+        $soll    = array_sum(array_column($months, 'sollSeconds'));
+
+        return [
+            'months' => $months,
+            'total'  => [
+                'istSeconds'     => $ist,
+                'sollSeconds'    => $soll,
+                'deltaSeconds'   => $ist - $soll,
+                'ist'            => $this->calc->formatSeconds($ist),
+                'soll'           => $this->calc->formatSeconds($soll),
+                'delta'          => $this->calc->formatSignedSeconds($ist - $soll),
+                'carryOver'      => $settings->isOvertimeCarryOver(),
+                // Where the running balance starts: 1 January, or the user's balance start inside the year
+                'balanceStart'   => $start?->day,
+                // The balance starts on the user's own balance start (opening balance), not with the previous years
+                'userStart'      => $start !== null && $start->isUserStart,
+                'openingSeconds' => $start?->seconds,
+                'opening'        => $start === null ? null : $this->calc->formatSignedSeconds($start->seconds),
+                // Balance at the end of the year — up to today, since Soll is capped to today
+                'balanceSeconds' => $running,
+                'balance'        => $running === null ? null : $this->calc->formatSignedSeconds($running),
+            ],
+        ];
+    }
+
+    /**
+     * Adds the running balance at the end of each month, starting at $start; returns the balance at the end of the year.
+     *
+     * @param list<array<string,mixed>> $months
+     */
+    private function addRunningBalance(array &$months, ?BalanceStart $start): ?int
+    {
+        $startKey = $start?->day->format('Y-m-d');
+        $running  = null;
+
+        foreach ($months as &$month) {
+            foreach ($month['days'] as $day) {
+                if ($day['date']->format('Y-m-d') === $startKey) {
+                    $running = $start->seconds;
+                }
+                if ($running !== null) {
+                    $running += $day['deltaSeconds'];
+                }
+            }
+            $month['balanceSeconds'] = $running;
+            $month['balance']        = $running === null ? null : $this->calc->formatSignedSeconds($running);
+        }
+        unset($month);
+
+        return $running;
+    }
+
+    /**
+     * The months of the year without the running balance — see report().
+     *
+     * @return list<array<string,mixed>>
+     */
     public function build(User $user, int $year, Settings $settings): array
     {
         $now       = DateTimeImmutable::createFromInterface($this->clock->now());
@@ -162,7 +232,8 @@ final class UserYearReportBuilder
         DateTimeImmutable $now,
     ): array {
         $dayStart  = $day->setTime(0, 0);
-        $dayEnd    = $dayStart->modify('+1 day');
+        // setTime(): where summer time starts at midnight, that day begins at 01:00, the next one at 00:00 again
+        $dayEnd    = $dayStart->modify('+1 day')->setTime(0, 0);
         $dayKey    = $dayStart->format('Y-m-d');
         $dow       = (int) $dayStart->format('N');
 

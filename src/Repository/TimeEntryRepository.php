@@ -26,6 +26,16 @@ class TimeEntryRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    public function findFirstForUser(User $user): ?TimeEntry
+    {
+        return $this->createQueryBuilder('t')
+            ->andWhere('t.user = :u')->setParameter('u', $user)
+            ->orderBy('t.startedAt', SortDirection::Ascending)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     public function findForUserBetween(User $user, \DateTimeImmutable $from, \DateTimeImmutable $to): array
     {
         return $this->createQueryBuilder('t')
