@@ -3,7 +3,6 @@
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationTypeRepository;
 use App\Service\DashboardDataBuilder;
 use App\Service\DomainRuleViolation;
@@ -36,12 +35,12 @@ final class DashboardController extends AbstractController
     }
 
     /**
-     * The running timer, for the live dashboard: it reloads once the timer was stopped or replaced elsewhere.
+     * The running timer, for the live dashboard: it reloads once the timer was stopped, replaced or edited elsewhere.
      */
     #[Route('/time/running', name: '_time_running', methods: ['GET'])]
-    public function running(#[CurrentUser] User $user, TimeEntryRepository $timeEntryRepo): JsonResponse
+    public function running(#[CurrentUser] User $user): JsonResponse
     {
-        $response = $this->json(['entryId' => $timeEntryRepo->findRunningForUser($user)?->getId()]);
+        $response = $this->json($this->dashboardBuilder->liveStatus($user));
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;

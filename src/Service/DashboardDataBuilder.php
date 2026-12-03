@@ -47,6 +47,36 @@ final class DashboardDataBuilder
         return array_merge($timeData, $absenceData);
     }
 
+    /**
+     * What the live dashboard checks its figures against (GET /time/running): the running entry, today's raw worked
+     * seconds and the auto-pause minutes as of the server time "now" (Unix ms). The page reloads when they differ
+     * from what it extrapolated, e.g. after the timer was stopped or its start edited elsewhere.
+     *
+     * @return array{entryId: ?int, now: int, todayRawSeconds: int, pauseAfterSixMinutes: int, pauseAfterNineMinutes: int}
+     */
+    public function liveStatus(User $user): array
+    {
+        $settings = $this->settingsRepo->getOrCreate();
+        $now      = DateTimeImmutable::createFromInterface($this->clock->now());
+
+        return [
+            'entryId'               => $this->timeEntryRepo->findRunningForUser($user)?->getId(),
+            'now'                   => self::unixMillis($now),
+            'todayRawSeconds'       => $this->todayRawSeconds($user, $now),
+            'pauseAfterSixMinutes'  => $settings->getAutoPauseAfterSixHours(),
+            'pauseAfterNineMinutes' => $settings->getAutoPauseAfterNineHours(),
+        ];
+    }
+
+    /** Today's worked seconds up to $now, before the auto-pause */
+    private function todayRawSeconds(User $user, DateTimeImmutable $now): int
+    {
+        $today    = $now->setTime(0, 0);
+        $tomorrow = $today->modify('+1 day');
+
+        return $this->calc->workedSecondsInRange($this->timeEntryRepo->findForUserBetween($user, $today, $tomorrow), $today, $tomorrow, $now);
+    }
+
     private function buildTimeData(User $user, DateTimeImmutable $now, DateTimeImmutable $today, Settings $settings): array
     {
         $tomorrowStart = $today->modify('+1 day');
@@ -55,9 +85,8 @@ final class DashboardDataBuilder
         $monthStart    = $today->modify('first day of this month');
         $monthEnd      = $monthStart->modify('+1 month');
 
-        $todayEntries = $this->timeEntryRepo->findForUserBetween($user, $today, $tomorrowStart);
-        $todayRaw     = $this->calc->workedSecondsInRange($todayEntries, $today, $tomorrowStart, $now);
-        $todayNet     = $this->calc->applyDailyBreakRuleSeconds($todayRaw, $settings);
+        $todayRaw = $this->todayRawSeconds($user, $now);
+        $todayNet = $this->calc->applyDailyBreakRuleSeconds($todayRaw, $settings);
 
         $weekEntries  = $this->timeEntryRepo->findForUserBetween($user, $weekStart, $weekEnd);
         $monthEntries = $this->timeEntryRepo->findForUserBetween($user, $monthStart, $monthEnd);
@@ -78,6 +107,8 @@ final class DashboardDataBuilder
             'running'             => $running,
             'live'                => $running === null ? null : [
                 'entryId'               => $running->getId(),
+                // An entry can be given a start ahead of now: it only counts from then on
+                'startedAt'             => self::unixMillis($running->getStartedAt()),
                 'renderedAt'            => self::unixMillis($now),
                 // The page reloads at the user's local midnight: then "today" starts again at 0
                 'dayEndsAt'             => self::unixMillis($tomorrowStart),

@@ -9,6 +9,7 @@
     <div class="container-fluid px-0"{% if live %}
          data-controller="live-timer"
          data-live-timer-entry-id-value="{{ live.entryId }}"
+         data-live-timer-started-at-value="{{ live.startedAt }}"
          data-live-timer-rendered-at-value="{{ live.renderedAt }}"
          data-live-timer-day-ends-at-value="{{ live.dayEndsAt }}"
          data-live-timer-today-raw-value="{{ live.todayRawSeconds }}"

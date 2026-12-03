@@ -2,18 +2,22 @@ import { Controller } from '@hotwired/stimulus'
 import { visit } from '@hotwired/turbo'
 
 const STATUS_INTERVAL_MS = 60_000
+// Server and client round to whole seconds at slightly different moments
+const TOLERANCE_SECONDS = 5
 const DELTA_CLASSES = ['tt-delta-neg', 'tt-delta-zero', 'tt-delta-pos']
 
 /*
  * Keeps the dashboard figures counting while a timer runs (only rendered then). Every value is worked out from
  * timestamps — today's worked time at render plus the time elapsed since — instead of adding up ticks, so it is right
  * again the moment a throttled background tab becomes visible. The server stays authoritative: each figure carries
- * its value without today's net time (data-live-base), the page reloads at the user's local midnight and as soon as
- * the timer was stopped or replaced elsewhere (another tab, the API, MCP).
+ * its value without today's net time (data-live-base), the page reloads at the user's local midnight, and the status
+ * endpoint (on connect, every minute and when the tab becomes visible) corrects the clock and triggers a reload when
+ * the timer was stopped, replaced or edited elsewhere (another tab, the API, MCP).
  */
 export default class extends Controller {
     static values = {
         entryId: Number,
+        startedAt: Number,  // start of the running entry, Unix ms
         renderedAt: Number, // server time at render, Unix ms
         dayEndsAt: Number,  // the user's next local midnight, Unix ms
         todayRaw: Number,   // today's worked seconds at render, before the auto-pause
@@ -25,14 +29,19 @@ export default class extends Controller {
     static targets = ['figure']
 
     connect() {
-        // Server time minus client time: a wrong client clock does not matter
+        this.connected = true
+        this.reloading = false
+        // Server time minus client time, until the first status answer measures it: the page may be older than it looks
+        // (Turbo prefetch, a tab restored from the browser cache)
         this.offset = this.renderedAtValue - Date.now()
         this.onVisibilityChange = () => this.visibilityChanged()
         document.addEventListener('visibilitychange', this.onVisibilityChange)
         this.resume()
+        this.checkStatus()
     }
 
     disconnect() {
+        this.connected = false
         this.pause()
         document.removeEventListener('visibilitychange', this.onVisibilityChange)
     }
@@ -48,10 +57,13 @@ export default class extends Controller {
 
     resume() {
         this.pause()
-        if (document.hidden) {
+        if (document.hidden || this.reloading) {
             return
         }
         this.render()
+        if (this.reloading) {
+            return
+        }
         this.tick = setInterval(() => this.render(), 1000)
         this.poll = setInterval(() => this.checkStatus(), STATUS_INTERVAL_MS)
     }
@@ -63,13 +75,13 @@ export default class extends Controller {
 
     render() {
         const now = Date.now() + this.offset
-        if (now >= this.dayEndsAtValue) {
+        // Offline the new day could not load: keep the old figures until it can
+        if (now >= this.dayEndsAtValue && navigator.onLine) {
             this.reload()
             return
         }
 
-        const elapsed = Math.max(0, Math.floor((now - this.renderedAtValue) / 1000))
-        const todayNet = this.applyBreakRule(this.todayRawValue + elapsed)
+        const todayNet = this.applyBreakRule(this.todayRawAt(now))
 
         for (const figure of this.figureTargets) {
             const seconds = Number(figure.dataset.liveBase) + todayNet
@@ -81,6 +93,12 @@ export default class extends Controller {
             figure.classList.remove(...DELTA_CLASSES)
             figure.classList.add(seconds < 0 ? 'tt-delta-neg' : seconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero')
         }
+    }
+
+    // Today's raw seconds at the server time `now`; a start ahead of render only counts from then on
+    todayRawAt(now) {
+        const countingSince = Math.max(this.renderedAtValue, this.startedAtValue)
+        return this.todayRawValue + Math.max(0, Math.floor((now - countingSince) / 1000))
     }
 
     // Mirrors TimeTrackingCalculator::applyDailyBreakRuleSeconds()
@@ -95,6 +113,8 @@ export default class extends Controller {
     }
 
     async checkStatus() {
+        let status
+        const sentAt = Date.now()
         try {
             const response = await fetch(this.statusUrlValue, {
                 headers: { Accept: 'application/json' },
@@ -104,16 +124,29 @@ export default class extends Controller {
             if (!response.ok) {
                 return
             }
-            const { entryId } = await response.json()
-            if (entryId !== this.entryIdValue) {
-                this.reload()
-            }
+            status = await response.json()
         } catch {
             // Offline or logged out: keep counting, check again later
+            return
+        }
+        if (!this.connected || this.reloading) {
+            return
+        }
+
+        this.offset = status.now - (sentAt + Date.now()) / 2
+        const changed = status.entryId !== this.entryIdValue
+            || status.pauseAfterSixMinutes !== this.pauseSixValue
+            || status.pauseAfterNineMinutes !== this.pauseNineValue
+            || Math.abs(this.todayRawAt(status.now) - status.todayRawSeconds) > TOLERANCE_SECONDS
+        if (changed) {
+            this.reload()
+        } else if (!document.hidden) {
+            this.render()
         }
     }
 
     reload() {
+        this.reloading = true
         this.pause()
         visit(window.location.href, { action: 'replace' })
     }

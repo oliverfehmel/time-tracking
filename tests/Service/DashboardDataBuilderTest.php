@@ -59,6 +59,7 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
 
         self::assertSame('6:00', $data['todayWorked']);
         self::assertSame($running->getId(), $live['entryId']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 08:30')->getTimestamp() * 1000, $live['startedAt']);
         self::assertSame(new DateTimeImmutable('2030-06-12 15:00')->getTimestamp() * 1000, $live['renderedAt']);
         self::assertSame(new DateTimeImmutable('2030-06-13 00:00')->getTimestamp() * 1000, $live['dayEndsAt']);
         self::assertSame(6 * 3600 + 1800, $live['todayRawSeconds']);
@@ -69,6 +70,38 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame(17 * 3600 + 1800, $live['monthBaseSeconds']);
         self::assertSame(-(46 * 3600 + 1800), $live['monthDeltaBaseSeconds']);
         self::assertSame($data['balanceSeconds'] - 6 * 3600, $live['balanceBaseSeconds']);
+    }
+
+    public function testLiveStatus(): void
+    {
+        $user = $this->factory->user();
+        // Yesterday does not count, today's finished entry does: 1:00; then a timer running since 13:00 adds 2:00
+        $this->factory->timeEntry($user, '2030-06-11 08:00', '2030-06-11 12:00');
+        $this->factory->timeEntry($user, '2030-06-12 08:00', '2030-06-12 09:00');
+
+        $status = $this->builder()->liveStatus($user);
+        self::assertNull($status['entryId']);
+        self::assertSame(3600, $status['todayRawSeconds']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 15:00')->getTimestamp() * 1000, $status['now']);
+        self::assertSame(30, $status['pauseAfterSixMinutes']);
+        self::assertSame(45, $status['pauseAfterNineMinutes']);
+
+        $running = $this->factory->timeEntry($user, '2030-06-12 13:00', null);
+        $status  = $this->builder()->liveStatus($user);
+        self::assertSame($running->getId(), $status['entryId']);
+        self::assertSame(3 * 3600, $status['todayRawSeconds']);
+    }
+
+    public function testARunningEntryStartingAheadDoesNotCountYet(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2030-06-12 17:00', null);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame(0, $data['live']['todayRawSeconds']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 17:00')->getTimestamp() * 1000, $data['live']['startedAt']);
+        self::assertSame(0, $this->builder()->liveStatus($user)['todayRawSeconds']);
     }
 
     public function testTodayCountsTowardsTheLiveBalanceOnlyFromTheBalanceStart(): void

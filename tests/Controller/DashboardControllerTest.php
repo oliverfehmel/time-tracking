@@ -181,6 +181,7 @@ final class DashboardControllerTest extends FunctionalTestCase
         $live = $crawler->filter('[data-controller="live-timer"]');
         self::assertCount(1, $live);
         self::assertSame((string) $entry->getId(), $live->attr('data-live-timer-entry-id-value'));
+        self::assertSame('1893772800000', $live->attr('data-live-timer-started-at-value')); // 2030-01-04 16:00 UTC
         self::assertSame('7200', $live->attr('data-live-timer-today-raw-value'));
         self::assertSame('/time/running', $live->attr('data-live-timer-status-url-value'));
         self::assertSame('1893801600000', $live->attr('data-live-timer-day-ends-at-value')); // 2030-01-05 00:00 UTC
@@ -220,11 +221,14 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'application/json');
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
-        self::assertSame(['entryId' => null], json_decode((string) $this->client->getResponse()->getContent(), true));
+        $status = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame(['entryId', 'now', 'todayRawSeconds', 'pauseAfterSixMinutes', 'pauseAfterNineMinutes'], array_keys($status));
+        self::assertNull($status['entryId']);
+        self::assertSame(0, $status['todayRawSeconds']);
 
         $entry = $this->factory->timeEntry($user, '-1 hour', null);
         $this->client->request('GET', '/time/running');
-        self::assertSame(['entryId' => $entry->getId()], json_decode((string) $this->client->getResponse()->getContent(), true));
+        self::assertSame($entry->getId(), json_decode((string) $this->client->getResponse()->getContent(), true)['entryId']);
     }
 
     public function testRunningTimerStatusRequiresLogin(): void
