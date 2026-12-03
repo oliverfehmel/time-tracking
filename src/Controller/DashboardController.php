@@ -31,7 +31,9 @@ final class DashboardController extends AbstractController
     #[Route('/', name: '_home', methods: ['GET'])]
     public function index(#[CurrentUser] User $user): Response
     {
-        return $this->render('dashboard/index.html.twig', $this->dashboardBuilder->build($user));
+        $data = $this->dashboardBuilder->build($user);
+
+        return $this->render('dashboard/index.html.twig', $data);
     }
 
     /**

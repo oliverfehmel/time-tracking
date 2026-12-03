@@ -208,7 +208,7 @@ time_tracking:
   confirm_delete_entry: Really delete this entry?
   entry_add: Add entry
   entry_edit: Edit entry
-  end_time_help: Leave empty = entry continues running
+  end_time_help: Leave empty to keep the timer running.
 
 absence:
   request:
@@ -744,6 +744,8 @@ api_guide:
 mcp:
   error:
     not_authenticated: Not authenticated.
+    authentication_required: Authentication required.
+    access_denied: Access denied.
     read_only: This connection is read-only. Allow changes by reconnecting the app, or use a token with write access.
     admin_only: Only admins may do this.
     foreign_user: Only admins may access other users' data.

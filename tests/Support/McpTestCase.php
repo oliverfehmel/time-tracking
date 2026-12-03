@@ -17,6 +17,9 @@ abstract class McpTestCase extends FunctionalTestCase
     private ?string $sessionId = null;
     private int $requestId     = 0;
 
+    /** Accept-Language of the following requests: German unless a test asks for another one (null: an empty header, which counts as none — Request::create() always sends one) */
+    private ?string $language = 'de';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -39,6 +42,11 @@ abstract class McpTestCase extends FunctionalTestCase
     {
         $this->bearer    = $token;
         $this->sessionId = null;
+    }
+
+    protected function withLanguage(?string $language): void
+    {
+        $this->language = $language;
     }
 
     protected function initialize(): void
@@ -124,6 +132,8 @@ abstract class McpTestCase extends FunctionalTestCase
             'HTTP_ACCEPT'  => 'application/json, text/event-stream',
             'CONTENT_TYPE' => 'application/json',
         ];
+        // Request::create() would add an English Accept-Language; an empty header counts as none
+        $server['HTTP_ACCEPT_LANGUAGE'] = $this->language ?? '';
         if ($this->bearer !== null) {
             $server['HTTP_AUTHORIZATION'] = 'Bearer ' . $this->bearer;
         }

@@ -9,6 +9,7 @@ user.password_min_length: "Das Passwort muss mindestens {{ limit }} Zeichen lang
 absence.quota.half_day_steps: Bitte nur ganze oder halbe Tage angeben (z. B. 27,5).
 absence.quota.whole_day_steps: Bitte nur ganze Tage angeben.
 api.stopped_before_started: Das Ende muss nach dem Start liegen.
+time_entry.end_time_required: Bitte gib eine Endzeit an.
 api.half_days_disabled: Halbe Tage sind deaktiviert.
 api.entry_too_long: Ein Eintrag darf höchstens 24 Stunden dauern.
 user.email_taken: Diese E-Mail-Adresse wird bereits verwendet.

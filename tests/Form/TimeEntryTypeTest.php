@@ -86,13 +86,33 @@ final class TimeEntryTypeTest extends DatabaseTestCase
     {
         $entry = new TimeEntry();
         $entry->setStartedAt(new DateTimeImmutable('2026-11-05 08:00'));
-        $form = $this->form($entry);
+        $form = $this->form($entry, running: true);
+
+        self::assertFalse($form->get('endTime')->getConfig()->getRequired());
+        self::assertSame('time_tracking.end_time_help', $form->get('endTime')->getConfig()->getOption('help'));
 
         $form->submit(['startTime' => '2026-11-05T07:45', 'endTime' => '']);
 
         self::assertTrue($form->isValid());
         self::assertSame('2026-11-05 07:45', $entry->getStartedAt()->format('Y-m-d H:i'));
         self::assertNull($entry->getStoppedAt());
+    }
+
+    public function testEndIsRequiredUnlessTheEntryIsARunningTimer(): void
+    {
+        $entry = $this->entry('2026-11-05 08:00', '12:00');
+        $form  = $this->form($entry);
+
+        self::assertTrue($form->get('endTime')->getConfig()->getRequired());
+        self::assertNull($form->get('endTime')->getConfig()->getOption('help'));
+
+        $form->submit(['startTime' => '2026-11-05T08:30', 'endTime' => '']);
+
+        self::assertFalse($form->isValid());
+        $errors = $form->get('endTime')->getErrors();
+        self::assertCount(1, $errors);
+        self::assertSame('time_entry.end_time_required', $errors[0]->getMessageTemplate());
+        self::assertSame('2026-11-05 12:00', $entry->getStoppedAt()->format('Y-m-d H:i'), 'the end is left untouched');
     }
 
     public function testStartIsRequired(): void
@@ -127,9 +147,9 @@ final class TimeEntryTypeTest extends DatabaseTestCase
         return $entry;
     }
 
-    private function form(TimeEntry $entry): FormInterface
+    private function form(TimeEntry $entry, bool $running = false): FormInterface
     {
         return $this->service(FormFactoryInterface::class)
-            ->create(TimeEntryType::class, $entry, ['day_start' => $this->day, 'csrf_protection' => false]);
+            ->create(TimeEntryType::class, $entry, ['day_start' => $this->day, 'running' => $running, 'csrf_protection' => false]);
     }
 }

@@ -27,3 +27,12 @@ when@test:
             autowire: true
             arguments:
                 $projectDir: '%kernel.cache_dir%/branding'
+
+        # Session files of the test browser: retries the rename that Windows refuses while a scanner has the file open
+        session.storage.factory.mock_file:
+            class: App\Tests\Support\Session\RetryingMockFileSessionStorageFactory
+            arguments: ['%kernel.cache_dir%/sessions', 'MOCKSESSID', '@app.test.session_metadata_bag']
+
+        app.test.session_metadata_bag:
+            class: Symfony\Component\HttpFoundation\Session\Storage\MetadataBag
+            arguments: ['%session.metadata.storage_key%', '%session.metadata.update_threshold%', '%session.metadata.cookie_lifetime%']

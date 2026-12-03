@@ -121,11 +121,13 @@ final class TimeTrackingDayController extends AbstractController
             return $this->redirectToRoute('_time_day', ['date' => $date]);
         }
 
-        $form = $this->createForm(TimeEntryType::class, $entry, ['day_start' => $dayStart]);
+        $running = $entry->isRunning();
+        $form    = $this->createForm(TimeEntryType::class, $entry, ['day_start' => $dayStart, 'running' => $running]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
+                // A running timer given an end is stopped there
                 $adjusted = $this->timeEntryService->update($entry, $originalStart);
             } catch (DomainRuleViolation $violation) {
                 $this->addFlash('error', $violation->messageKey);
@@ -136,7 +138,7 @@ final class TimeTrackingDayController extends AbstractController
                 $this->addFlash('warning', 'flash.time_range_adjusted');
             }
 
-            $this->addFlash('success', 'flash.time_entry_saved');
+            $this->addFlash('success', $running && !$entry->isRunning() ? 'flash.timer_stopped' : 'flash.time_entry_saved');
             return $this->redirectToRoute('_time_day', ['date' => $date]);
         }
 

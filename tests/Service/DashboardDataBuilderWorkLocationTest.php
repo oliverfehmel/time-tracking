@@ -17,6 +17,7 @@ use App\Repository\WorkLocationTypeRepository;
 use App\Service\AbsenceDayCalculator;
 use App\Service\DashboardDataBuilder;
 use App\Service\OvertimeBalanceCalculator;
+use App\Service\TimeEditPolicy;
 use App\Service\TimeTrackingCalculator;
 use App\Service\WorktimeSollCalculator;
 use DateTimeImmutable;
@@ -197,6 +198,7 @@ final class DashboardDataBuilderWorkLocationTest extends TestCase
             $workLocationTypeRepo,
             new OvertimeBalanceCalculator($timeEntryRepo, new TimeTrackingCalculator(), new WorktimeSollCalculator($holidayRepo, $absenceRequestRepo), new MockClock('2030-06-15 12:00:00')),
             new MockClock('2030-06-15 12:00:00'),
+            new TimeEditPolicy($settingsRepo, new TimeTrackingCalculator(), new MockClock('2030-06-15 12:00:00')),
         );
     }
 }

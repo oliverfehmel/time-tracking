@@ -9,6 +9,7 @@ use App\Tests\Support\FunctionalTestCase;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * Characterisation tests for the day view: creating, editing and deleting time entries, setting the work location.
@@ -100,6 +101,112 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         $entry = $this->reload($entry);
         self::assertSame($this->todayAt('08:30'), $entry->getStartedAt()->format('Y-m-d H:i'));
         self::assertSame($this->todayAt('11:00'), $entry->getStoppedAt()->format('Y-m-d H:i'));
+    }
+
+    public function testCreatingAnEntryRequiresAnEndTime(): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/new/' . $this->today);
+        self::assertCount(0, $crawler->filter('#time_entry_endTime_help'), 'no "leave empty" help outside a running timer');
+        $crawler = $this->submitEntryForm('/time-tracking/entry/new/' . $this->today, '09:00', null);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Bitte gib eine Endzeit an.', $crawler->filter('form[name="time_entry"]')->text());
+        self::assertCount(0, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $user]));
+    }
+
+    public function testClearingTheEndOfACompletedEntryIsAFieldError(): void
+    {
+        $user  = $this->factory->user();
+        $entry = $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
+        $this->loginAs($user);
+
+        $crawler = $this->submitEntryForm('/time-tracking/entry/' . $entry->getId() . '/edit', '08:30', null);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Bitte gib eine Endzeit an.', $crawler->filter('form[name="time_entry"]')->text());
+        $entry = $this->reload($entry);
+        self::assertSame($this->todayAt('08:00'), $entry->getStartedAt()->format('Y-m-d H:i'));
+        self::assertSame($this->todayAt('10:00'), $entry->getStoppedAt()->format('Y-m-d H:i'));
+    }
+
+    public function testEditTheStartOfARunningTimerKeepsItRunning(): void
+    {
+        self::mockTime(new DateTimeImmutable($this->todayAt('12:00')));
+        $user  = $this->factory->user();
+        $timer = $this->factory->timeEntry($user, $this->todayAt('08:50'), null);
+        // A meeting entered in advance inside the timer's period does not block the correction
+        $this->factory->timeEntry($user, $this->todayAt('09:00'), $this->todayAt('09:30'));
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/' . $timer->getId() . '/edit');
+        self::assertEmpty($crawler->filter('#time_entry_endTime')->attr('value'));
+        self::assertNull($crawler->filter('#time_entry_endTime')->attr('required'));
+        self::assertStringContainsString('Leer lassen, damit der Timer weiterläuft', $crawler->filter('#time_entry_endTime_help')->text());
+
+        $this->submitEntryForm('/time-tracking/entry/' . $timer->getId() . '/edit', '08:10', null);
+
+        self::assertResponseRedirects('/time-tracking/day/' . $this->today);
+        $this->assertFlash('success', 'flash.time_entry_saved');
+        $timer = $this->reload($timer);
+        self::assertSame($this->todayAt('08:10'), $timer->getStartedAt()->format('Y-m-d H:i'));
+        self::assertTrue($timer->isRunning());
+    }
+
+    public function testInvalidStartOfARunningTimerIsRefused(): void
+    {
+        self::mockTime(new DateTimeImmutable($this->todayAt('12:00')));
+        $user  = $this->factory->user();
+        $timer = $this->factory->timeEntry($user, $this->todayAt('08:50'), null);
+        $this->factory->timeEntry($user, $this->todayAt('07:00'), $this->todayAt('08:00'));
+        $this->loginAs($user);
+
+        $this->submitEntryForm('/time-tracking/entry/' . $timer->getId() . '/edit', '07:30', null);
+        self::assertResponseRedirects('/time-tracking/day/' . $this->today);
+        $this->assertFlash('error', 'flash.timer_start_overlaps');
+
+        $this->submitEntryForm('/time-tracking/entry/' . $timer->getId() . '/edit', '12:30', null);
+        $this->assertFlash('error', 'flash.time_in_future');
+
+        $timer = $this->reload($timer);
+        self::assertSame($this->todayAt('08:50'), $timer->getStartedAt()->format('Y-m-d H:i'));
+        self::assertTrue($timer->isRunning());
+    }
+
+    public function testAnEndForARunningTimerStopsItAroundEntriesRecordedMeanwhile(): void
+    {
+        self::mockTime(new DateTimeImmutable($this->todayAt('12:00')));
+        $user  = $this->factory->user();
+        $timer = $this->factory->timeEntry($user, $this->todayAt('08:50'), null);
+        $this->factory->timeEntry($user, $this->todayAt('09:00'), $this->todayAt('09:30'));
+        $this->loginAs($user);
+
+        $this->submitEntryForm('/time-tracking/entry/' . $timer->getId() . '/edit', '08:10', '11:15');
+
+        self::assertResponseRedirects('/time-tracking/day/' . $this->today);
+        $this->assertFlash('success', 'flash.timer_stopped');
+        $this->assertFlash('warning', 'flash.time_range_adjusted');
+        $this->em->clear();
+        $entries = $this->em->getRepository(TimeEntry::class)->findBy(['user' => $user], ['startedAt' => 'ASC']);
+        self::assertSame(
+            ['08:10-09:00', '09:00-09:30', '09:30-11:15'],
+            array_map(static fn(TimeEntry $e) => $e->getStartedAt()->format('H:i') . '-' . $e->getStoppedAt()?->format('H:i'), $entries),
+        );
+    }
+
+    public function testAnEndInTheFutureKeepsTheTimerRunning(): void
+    {
+        self::mockTime(new DateTimeImmutable($this->todayAt('12:00')));
+        $user  = $this->factory->user();
+        $timer = $this->factory->timeEntry($user, $this->todayAt('08:50'), null);
+        $this->loginAs($user);
+
+        $this->submitEntryForm('/time-tracking/entry/' . $timer->getId() . '/edit', '08:50', '13:00');
+
+        $this->assertFlash('error', 'flash.time_in_future');
+        self::assertTrue($this->reload($timer)->isRunning());
     }
 
     public function testEditForeignEntryIsForbidden(): void
@@ -320,14 +427,18 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertSame($type->getId(), $location?->getLocationType()->getId());
     }
 
-    private function submitEntryForm(string $url, string $start, string $end): void
+    /**
+     * @param string|null $end null clears the end time
+     */
+    private function submitEntryForm(string $url, string $start, ?string $end): Crawler
     {
         $crawler = $this->client->request('GET', $url);
         self::assertResponseIsSuccessful();
         $form = $crawler->filter('form[name="time_entry"]')->form();
         $form['time_entry[startTime]'] = $this->today . 'T' . $start;
-        $form['time_entry[endTime]']   = $this->today . 'T' . $end;
-        $this->client->submit($form);
+        $form['time_entry[endTime]']   = $end === null ? '' : $this->today . 'T' . $end;
+
+        return $this->client->submit($form);
     }
 
     /**
