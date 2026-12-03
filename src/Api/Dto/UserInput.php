@@ -41,7 +41,7 @@ final class UserInput
         new Assert\GreaterThanOrEqual(User::MIN_BALANCE_START_DATE, message: 'user.balance_start_date.range'),
         new Assert\LessThanOrEqual(User::MAX_BALANCE_START_DATE, message: 'user.balance_start_date.range'),
     ])]
-    #[OA\Property(description: 'First day of target time and the overtime balance, e.g. the first working day (without carry-over it starts there with 0 in its year); null = 1 January, with carry-over the day of the first time entry, at the latest today', format: 'date', example: '2026-04-01')]
+    #[OA\Property(description: 'First day with target time (none before it, also in earlier years) and of the overtime balance, e.g. the first working day; without carry-over the balance of its year starts there with 0. null = no target-time limit; the balance starts on 1 January, with carry-over on the day of the first time entry, at the latest today', format: 'date', example: '2026-04-01')]
     public ?string $balanceStartDate = null;
 
     #[Assert\Range(min: -User::MAX_OPENING_BALANCE_MINUTES, max: User::MAX_OPENING_BALANCE_MINUTES)]

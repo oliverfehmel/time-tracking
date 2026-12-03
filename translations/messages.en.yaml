@@ -386,7 +386,7 @@ user:
   daily_target: Target / day
   balance_start_date:
     title: Balance start
-    hint: Target time and the overtime balance count from this day, e.g. the first working day; time recorded before it shows in the month figures without target time, but not in the overtime balance. Without carry-over its year starts here at 0; with carry-over (settings) the balance runs on from here across the years with the opening balance. Empty = 1 January, with carry-over the day of the first time entry, at the latest today.
+    hint: First day with target time and of the overtime balance, e.g. the first working day. There is no target time before it, also in earlier years; time recorded before it shows in the month figures without target time, but not in the overtime balance. Without carry-over the balance of its year starts here at 0; with carry-over (settings) it runs on from here across the years with the opening balance. If empty, target time has no limit, and the balance starts on 1 January, with carry-over on the day of the first time entry (at the latest today).
   opening_balance:
     title: Opening balance (hours)
     hint: Overtime at the start of the balance, e.g. from a previous system; negative = deficit. Only used when the balance is carried over.

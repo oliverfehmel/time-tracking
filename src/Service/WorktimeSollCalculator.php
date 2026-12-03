@@ -15,11 +15,11 @@ final class WorktimeSollCalculator
     ) {}
 
     /**
-     * Soll-Sekunden für Zeitraum [from, to) (to exklusiv) berechnen:
-     * - nur Mo–Fr
-     * - persönliche Feiertage raus (halbe Feiertage zur Hälfte)
-     * - genehmigte Abwesenheiten raus (halbe Abwesenheiten zur Hälfte)
-     * - nichts vor dem Saldo-Beginn des Users (z. B. erster Arbeitstag), siehe isBeforeBalanceStart()
+     * Soll seconds of [from, to) (to exclusive):
+     * - Monday to Friday only
+     * - without the user's holidays (half-day holidays count half)
+     * - without approved absences (half-day absences count half)
+     * - nothing before the user's balance start date (e.g. their first working day), see isBeforeBalanceStart()
      */
     public function sollSecondsForRange(User $user, DateTimeImmutable $from, DateTimeImmutable $to): int
     {
@@ -67,7 +67,7 @@ final class WorktimeSollCalculator
     }
 
     /**
-     * Summiert die Arbeitsanteile der Tage Mo–Fr in [from, to).
+     * Sums up the work fractions of the days Monday to Friday in [from, to).
      *
      * @param array<string,float> $holidays
      * @param array<string,float> $absences

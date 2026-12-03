@@ -23,11 +23,11 @@ final readonly class TimeReportView
         public bool $carryOver,
         #[OA\Property(description: 'Day the running balance of this year starts: 1 January, or the user\'s balance start inside the year (see balanceStartIsUserStart); null if it only starts after this year', format: 'date', example: '2026-01-01')]
         public ?string $balanceStartDate,
-        #[OA\Property(description: 'Balance at the start of balanceStartDate: 0 without carry-over, otherwise the balance carried over from the previous years or the user\'s opening balance')]
+        #[OA\Property(description: 'Balance at the start of balanceStartDate: 0 without carry-over, otherwise the balance carried over from the previous years or the user\'s opening balance; null if the balance only starts after this year')]
         public ?int $openingBalanceSeconds,
         #[OA\Property(description: 'true: balanceStartDate is the user\'s own balance start — their balance start date; with carry-over else their first time entry, at the latest today — and openingBalanceSeconds their opening balance (0 without carry-over); false: 1 January with 0 or with the balance carried over from the previous years')]
         public bool $balanceStartIsUserStart,
-        #[OA\Property(description: 'Running balance at the end of the year (up to today): openingBalanceSeconds + Ist - Soll from balanceStartDate; equals deltaSeconds when it starts on 1 January without carry-over')]
+        #[OA\Property(description: 'Running balance at the end of the year (up to today): openingBalanceSeconds + Ist - Soll from balanceStartDate; equals deltaSeconds when it starts on 1 January without carry-over; null if the balance only starts after this year')]
         public ?int $balanceSeconds,
         public array $months,
     ) {}
