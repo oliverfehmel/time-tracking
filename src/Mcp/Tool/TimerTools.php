@@ -56,7 +56,8 @@ final readonly class TimerTools
         $settings = $this->settingsRepo->getOrCreate();
         $now      = $this->context->now();
         $today    = $now->setTime(0, 0);
-        $tomorrow = $today->modify('+1 day');
+        // setTime(): where summer time starts at midnight, today begins at 01:00, tomorrow at 00:00 again
+        $tomorrow = $today->modify('+1 day')->setTime(0, 0);
 
         $todayEntries = $this->entryRepo->findForUserBetween($user, $today, $tomorrow);
         $todayNet     = $this->calc->applyDailyBreakRuleSeconds(
@@ -73,7 +74,7 @@ final readonly class TimerTools
         };
 
         $weekStart  = $today->modify('monday this week');
-        $monthStart = $today->modify('first day of this month');
+        $monthStart = $today->modify('first day of this month')->setTime(0, 0);
         $running    = $this->entryRepo->findRunningForUser($user);
         $location   = $this->locationRepo->findForUserOnDate($user, $today);
         $balance    = $this->balanceCalc->currentBalance($user, $settings);

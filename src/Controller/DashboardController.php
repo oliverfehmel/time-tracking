@@ -12,6 +12,7 @@ use App\Service\WorkLocationService;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -31,6 +32,18 @@ final class DashboardController extends AbstractController
     public function index(#[CurrentUser] User $user): Response
     {
         return $this->render('dashboard/index.html.twig', $this->dashboardBuilder->build($user));
+    }
+
+    /**
+     * The running timer, for the live dashboard: it reloads once the timer was stopped, replaced or edited elsewhere.
+     */
+    #[Route('/time/running', name: '_time_running', methods: ['GET'])]
+    public function running(#[CurrentUser] User $user): JsonResponse
+    {
+        $response = $this->json($this->dashboardBuilder->liveStatus($user));
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 
     #[Route('/time/start', name: '_time_start', methods: ['POST'])]

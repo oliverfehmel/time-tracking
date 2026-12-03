@@ -93,6 +93,16 @@ final class TimeTrackingCalculatorTest extends TestCase
 
     // --- applyDailyBreakRuleSeconds ---
 
+    public function testBreakRule_longestThresholdFirst(): void
+    {
+        $settings = $this->makeSettings(30, 45);
+
+        $this->assertSame(
+            [['afterSeconds' => 9 * 3600, 'pauseMinutes' => 45], ['afterSeconds' => 6 * 3600, 'pauseMinutes' => 30]],
+            $this->calc->breakRule($settings),
+        );
+    }
+
     public function testBreakRule_under6h_noDeduction(): void
     {
         $settings = $this->makeSettings(30, 45);
