@@ -6,7 +6,7 @@ A modern, self-hosted time tracking and absence management application built wit
 
 ## Features
 
-- Time tracking with a start/stop timer, daily and monthly target vs. actual times and automatic break deductions
+- Time tracking with a start/stop timer, daily and monthly target vs. actual times, the overtime balance of the year (optionally carried over between years) and automatic break deductions
 - Absence management (vacation, sick leave, etc.) with quotas and an approval workflow
 - Optional half days: half-day holidays (e.g. Christmas Eve), half-day absence requests and quotas in half days
 - Work locations per day (office, home office, business trip, …) with a yearly CSV export
