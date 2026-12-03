@@ -50,6 +50,95 @@ final class UserControllerTest extends FunctionalTestCase
         self::assertTrue(static::getContainer()->get(UserPasswordHasherInterface::class)->isPasswordValid($user, 'correct horse battery'));
     }
 
+    public function testCreateUserWithBalanceStartAndOpeningBalanceInHours(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+        $this->client->submit($crawler->filter('form[name="user_create"]')->form([
+            'user_create[email]'                            => 'balance.colleague@example.test',
+            'user_create[name]'                             => 'Balance Colleague',
+            'user_create[dailyWorkMinutes]'                 => '8',
+            'user_create[plainPassword]'                    => 'correct horse battery',
+            'user_create[balance][balanceStartDate]'        => '2030-04-01',
+            'user_create[balance][openingBalanceMinutes]'   => '-12.5',
+        ]));
+
+        self::assertResponseRedirects('/admin/users');
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'balance.colleague@example.test']);
+        self::assertSame('2030-04-01', $user->getBalanceStartDate()?->format('Y-m-d'));
+        self::assertSame(-750, $user->getOpeningBalanceMinutes());
+    }
+
+    public function testEditUserClearsBalanceStartAndOpeningBalance(): void
+    {
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new \DateTimeImmutable('2030-04-01'));
+        $user->setOpeningBalanceMinutes(90);
+        $this->factory->save($user);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        self::assertSame('2030-04-01', $crawler->filter('#user_edit_balance_balanceStartDate')->attr('value'));
+        self::assertSame('1.50', $crawler->filter('#user_edit_balance_openingBalanceMinutes')->attr('value'));
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form([
+            'user_edit[balance][balanceStartDate]'      => '',
+            'user_edit[balance][openingBalanceMinutes]' => '',
+        ]));
+
+        self::assertResponseRedirects();
+        $user = $this->reload($user);
+        self::assertNull($user->getBalanceStartDate());
+        self::assertSame(0, $user->getOpeningBalanceMinutes());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function openingBalanceOutOfRange(): iterable
+    {
+        yield 'just above 10,000 hours' => ['10000.25'];
+        yield 'far below'               => ['-99999999999999'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('openingBalanceOutOfRange')]
+    public function testOpeningBalanceOutOfRangeIsAFieldError(string $hours): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[balance][openingBalanceMinutes]' => $hours]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_edit_balance_openingBalanceMinutes.is-invalid');
+        self::assertSelectorTextContains('.invalid-feedback', '10.000');
+        self::assertSame(0, $this->reload($user)->getOpeningBalanceMinutes());
+    }
+
+    public function testImplausibleBalanceStartIsAFieldError(): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/' . $user->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="user_edit"]')->form(['user_edit[balance][balanceStartDate]' => '0202-04-01']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#user_edit_balance_balanceStartDate.is-invalid');
+        self::assertSelectorTextContains('.invalid-feedback', '31.12.2999');
+        self::assertNull($this->reload($user)->getBalanceStartDate());
+    }
+
+    public function testOpeningBalanceAcceptsAnyMinute(): void
+    {
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/users/new');
+
+        self::assertSame('any', $crawler->filter('#user_create_balance_openingBalanceMinutes')->attr('step'));
+    }
+
     public function testCreateUserValidatesInput(): void
     {
         $this->loginAs($this->factory->admin());

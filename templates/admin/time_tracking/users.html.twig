@@ -22,6 +22,7 @@
                             <tr>
                                 <th>{{ 'general.name'|trans }}</th>
                                 <th>{{ 'general.email'|trans }}</th>
+                                <th class="text-end">{{ (overtimeCarryOver ? 'dashboard.balance_total' : 'dashboard.balance_year')|trans }}</th>
                                 <th class="text-end">{{ 'general.action'|trans }}</th>
                             </tr>
                             </thead>
@@ -31,6 +32,12 @@
                                 <tr>
                                     <td class="fw-semibold">{{ u.name }}</td>
                                     <td>{{ u.email }}</td>
+                                    {% set balance = balances[u.id] %}
+                                    {% if balance is null %}
+                                        <td class="text-end tt-delta-zero">{{ 'general.none'|trans }}</td>
+                                    {% else %}
+                                        <td class="text-end fw-semibold {{ balance.seconds < 0 ? 'tt-delta-neg' : (balance.seconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">{{ balance.formatted }}</td>
+                                    {% endif %}
                                     <td class="text-end">
                                         <a class="btn btn-sm btn-primary"
                                            href="{{ path('_admin_time_user_year', {id: u.id, year: currentYear}) }}">

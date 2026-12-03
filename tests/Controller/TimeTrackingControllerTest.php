@@ -22,6 +22,87 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('09:00', $row('04.06.2030'));
     }
 
+    public function testYearViewShowsTheYearTotalAndTheRunningBalancePerMonth(): void
+    {
+        // Fri 4 Jan 2030: Soll 1–4 Jan = 32 h, worked 10 h
+        self::mockTime('2030-01-04 18:00:00');
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2029-12-31 08:00', '2029-12-31 17:00'); // last year: not carried over
+        $this->factory->timeEntry($user, '2030-01-02 08:00', '2030-01-02 18:00');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2030');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['10:00', '32:00', '-22:00'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+        self::assertSame(['10:00', '32:00', '-22:00', '-22:00'], $this->kpis($crawler, '#tt-month-2030-1 summary'));
+        // Later months add no Soll yet: the running balance stays
+        self::assertSame(['0:00', '0:00', '+0:00', '-22:00'], $this->kpis($crawler, '#tt-month-2030-2 summary'));
+    }
+
+    public function testYearViewWithCarryOverShowsTheCarriedOverBalance(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2029-12-31 08:00', '2029-12-31 17:00'); // +1 h
+        $this->factory->timeEntry($user, '2030-01-02 08:00', '2030-01-02 18:00');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2030');
+
+        self::assertSame(['10:00', '32:00', '-22:00', '+1:00', '-21:00'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+        self::assertSame('-21:00', $this->kpis($crawler, '#tt-month-2030-1 summary')[3]);
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', 'Übertrag');
+    }
+
+    public function testYearViewOfABalanceStartingLater(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new \DateTimeImmutable('2030-03-02'));
+        $user->setOpeningBalanceMinutes(90);
+        $this->factory->save($user);
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2030');
+
+        self::assertSame(['0:00', '32:00', '-32:00', '+1:30', '+1:30'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', '02.03.2030');
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', 'Anfangssaldo');
+        self::assertSame('—', $this->kpis($crawler, '#tt-month-2030-1 summary')[3]);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2029');
+        self::assertSame(['0:00', '2088:00', '-2088:00', '—', '—'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2029"]'));
+    }
+
+    public function testYearViewOfABalanceStartingOnTheFirstOfJanuaryShowsTheOpeningBalance(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new \DateTimeImmutable('2030-01-01'));
+        $user->setOpeningBalanceMinutes(600);
+        $this->factory->save($user);
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2030');
+
+        self::assertSame(['0:00', '32:00', '-32:00', '+10:00', '-22:00'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', 'Anfangssaldo');
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', '01.01.2030');
+        self::assertSelectorTextNotContains('section[aria-labelledby="tt-year-summary-2030"]', 'Übertrag');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function kpis(\Symfony\Component\DomCrawler\Crawler $crawler, string $selector): array
+    {
+        return $crawler->filter($selector)->first()->filter('.tt-kpi-value')->each(static fn($value) => trim($value->text()));
+    }
+
     public function testYearSwitcherAndOpenMonth(): void
     {
         self::mockTime('2030-06-15 12:00:00');

@@ -70,8 +70,11 @@ final class FormTranslationTest extends DatabaseTestCase
             $all[] = 'App\\Form\\' . $file->getBasename('.php');
         }
 
-        // PersonalTimeZoneType is a field type, checked as part of the user and profile forms
-        self::assertEqualsCanonicalizing(array_values(array_diff($all, ['App\\Form\\PersonalTimeZoneType'])), array_values($checked));
+        // PersonalTimeZoneType and UserBalanceType are embedded types, checked as part of the user (and profile) forms
+        self::assertEqualsCanonicalizing(
+            array_values(array_diff($all, ['App\\Form\\PersonalTimeZoneType', 'App\\Form\\UserBalanceType'])),
+            array_values($checked),
+        );
     }
 
     /**

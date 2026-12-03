@@ -159,6 +159,10 @@ dashboard:
   absences_meta: Quota / Approved / Pending
   last_absence: Last absence
   next_absence: Next absence
+  month_balance: "Month balance:"
+  balance_year: Balance this year
+  balance_total: Overtime balance
+  balance_details: Go to the year overview
 
 time_tracking:
   title: Time Tracking
@@ -178,6 +182,18 @@ time_tracking:
   day: Day
   action: Action
   no_entries_month: No entries in this month.
+  running_balance: Running balance
+  running_balance_hint: Overtime balance up to and including this month
+  year_summary:
+    title: "Year %year%"
+    hint: Balance of this year, target time up to today.
+    carried_over_hint: Balance including the carry-over from previous years, target time up to today.
+    starts_on: "The balance starts on %date%, target time up to today."
+    not_started: The balance only starts after this year.
+    year_delta: Δ Year
+    carried_over: Carried over
+    opening: Opening balance
+    balance: Balance
   holiday: Holiday
   absence: Absence
   edit: Edit
@@ -365,6 +381,12 @@ user:
     hint: Times are shown and entered in this time zone, and days start at its midnight — in the app, the API and the AI assistant.
     default: "Default (%zone%)"
   daily_target: Target / day
+  balance_start_date:
+    title: Balance start
+    hint: The overtime balance counts from this day when it is carried over between years (settings). Empty = the day of the first time entry, at the latest today.
+  opening_balance:
+    title: Opening balance (hours)
+    hint: Overtime at the start of the balance, e.g. from a previous system; negative = deficit. Only used when the balance is carried over.
   roles:
     title: Roles
     hint: ROLE_USER is always added automatically.
@@ -454,6 +476,9 @@ settings:
   half_days_enabled:
     title: Allow half days
     help: Enables half-day holidays, half-day absences and quotas in half days. When switched off, existing half days are kept and still count as half days.
+  overtime_carry_over:
+    title: Carry the overtime balance over into the next year
+    help: Without carry-over every year starts at 0. With it, each user's balance runs on across the years from their balance start (user management, otherwise their first time entry, at the latest today), starting with their opening balance.
   external_access:
     section_title: Access outside the app
     section_help: Controls who may use time tracking without the web interface. Existing tokens and connections are kept, but only work while access is allowed.

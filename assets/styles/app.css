@@ -150,6 +150,7 @@ body {
 
 .tt-month-summary {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 14px;
@@ -172,6 +173,8 @@ body {
 
 .tt-month-right {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 12px;
     align-items: center;
 }

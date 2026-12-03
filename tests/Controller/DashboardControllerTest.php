@@ -83,6 +83,54 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertNull(static::getContainer()->get(TimeEntryRepository::class)->findRunningForUser($user));
     }
 
+    public function testDashboardShowsTheMonthBalanceAndTheBalanceOfTheYear(): void
+    {
+        // Fri 4 Jan 2030: Soll 1–4 Jan = 32 h, worked 10 h; the 9 h of Mon 31 Dec 2029 (Soll 8 h) belong to last year
+        self::mockTime('2030-01-04 18:00:00');
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2029-12-31 08:00', '2029-12-31 17:00');
+        $this->factory->timeEntry($user, '2030-01-02 08:00', '2030-01-02 18:00');
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('#tt-dashboard-month-balance', 'Saldo Monat: -22:00');
+        self::assertSelectorTextSame('#tt-dashboard-balance', '-22:00');
+        self::assertSelectorTextContains('body', 'Saldo dieses Jahr');
+    }
+
+    public function testDashboardBalanceIncludesTheCarryOver(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2029-12-31 08:00', '2029-12-31 17:00');
+        $this->factory->timeEntry($user, '2030-01-02 08:00', '2030-01-02 18:00');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertSelectorTextSame('#tt-dashboard-month-balance', 'Saldo Monat: -22:00');
+        self::assertSelectorTextSame('#tt-dashboard-balance', '-21:00');
+        self::assertSelectorTextContains('body', 'Überstundensaldo');
+        self::assertCount(1, $crawler->filter('a[href="/time-tracking/2030"]'));
+    }
+
+    public function testDashboardBalanceBeforeTheBalanceStarts(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new DateTimeImmutable('2031-01-01'));
+        $this->factory->save($user);
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/');
+
+        self::assertSelectorTextSame('#tt-dashboard-balance', '—');
+    }
+
     public function testDashboardOffersStartOrStopDependingOnTheTimer(): void
     {
         $user = $this->factory->user();

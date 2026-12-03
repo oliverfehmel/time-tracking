@@ -75,6 +75,11 @@ class SettingsType extends AbstractType
                 'help' => 'settings.half_days_enabled.help',
                 'required' => false,
             ])
+            ->add('overtimeCarryOver', CheckboxType::class, [
+                'label' => 'settings.overtime_carry_over.title',
+                'help' => 'settings.overtime_carry_over.help',
+                'required' => false,
+            ])
             ->add('apiAccess', EnumType::class, [
                 'class'        => ExternalAccess::class,
                 'label'        => 'settings.api_access.title',

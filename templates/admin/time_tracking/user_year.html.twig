@@ -37,6 +37,8 @@
                 </div>
             </div>
         {% else %}
+            {% include 'time_tracking/_year_summary.html.twig' %}
+
             <div class="d-grid gap-3">
                 {% for m in months %}
                     <details class="card shadow-sm tt-month">
@@ -62,6 +64,16 @@
                                     <div class="tt-kpi-value {{ m.deltaSeconds < 0 ? 'tt-delta-neg' : (m.deltaSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">
                                         {{ m.delta }}
                                     </div>
+                                </div>
+                                <div class="tt-kpi" title="{{ 'time_tracking.running_balance_hint'|trans }}">
+                                    <div class="tt-kpi-label">{{ 'time_tracking.running_balance'|trans }}</div>
+                                    {% if m.balanceSeconds is null %}
+                                        <div class="tt-kpi-value tt-delta-zero">{{ 'general.none'|trans }}</div>
+                                    {% else %}
+                                        <div class="tt-kpi-value {{ m.balanceSeconds < 0 ? 'tt-delta-neg' : (m.balanceSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">
+                                            {{ m.balance }}
+                                        </div>
+                                    {% endif %}
                                 </div>
                             </div>
                         </summary>

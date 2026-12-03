@@ -46,6 +46,7 @@ class UserEditType extends AbstractType
                 ],
                 'help' => 'user.daily_work_minutes.hint',
             ])
+            ->add('balance', UserBalanceType::class)
             ->add('roles', ChoiceType::class, [
                 'label' => 'user.roles.title',
                 'choices' => [
