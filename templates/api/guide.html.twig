@@ -130,7 +130,7 @@
                             </tr>
                             </thead>
                             <tbody>
-                            {% for area in ['me', 'users', 'time_entries', 'timer', 'report', 'work_locations', 'absence_types', 'absence_requests', 'quotas', 'holidays'] %}
+                            {% for area in ['me', 'users', 'time_entries', 'timer', 'report', 'work_locations', 'work_location_types', 'absence_types', 'absence_requests', 'quotas', 'holidays', 'settings'] %}
                                 <tr>
                                     <td class="fw-semibold">{{ ('api_guide.endpoints.' ~ area ~ '.name')|trans }}</td>
                                     <td><code class="small">{{ ('api_guide.endpoints.' ~ area ~ '.paths')|trans }}</code></td>

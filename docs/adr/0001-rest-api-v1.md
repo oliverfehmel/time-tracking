@@ -81,8 +81,9 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
 | Timer | own | own (another user's running entry can only be deleted, not stopped) |
 | Absence requests | own: read, create, cancel | all: read, create for anyone, cancel; approve/reject (not their own) |
 | Absence quotas | read own overview | read all, set/remove |
-| Absence types, work location types | read active | read all; create/update absence types |
+| Absence types, work location types | read active | read all; create/update (deactivate instead of delete) |
 | Holidays | read those assigned to them (without the user list) | read all incl. `userIds`, create/update/delete |
+| Settings, logo | — | read, update (not `apiAccess: disabled`), replace the logo |
 
 - Objects of other users answer **404** (no ID probing); admin-only endpoints answer **403**.
 - A `userId` filter pointing to another user answers 403 for regular users.
@@ -143,7 +144,8 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
 | `PATCH /time-entries/{id}`, `DELETE /time-entries/{id}` | change/delete an entry |
 | `GET /timer`, `POST /timer/start`, `POST /timer/stop` | own running timer |
 | `GET /users/{id}/time-report/{year}` | per month and day: worked (Ist), target (Soll), balance, holiday/absence fractions, work location; running overtime balance per month and for the year (carried over between years if the setting is on); Soll capped to today and starting on the user's balance start date |
-| `GET /work-location-types` | location types |
+| `GET /work-location-types`, `GET /work-location-types/{id}` | location types |
+| `POST /work-location-types`, `PATCH /work-location-types/{id}` | admin: manage location types (deactivate instead of delete; setting `default` clears it on the others) |
 | `GET /users/{id}/work-locations?from&to` | explicit work locations |
 | `PUT /users/{id}/work-locations/{date}`, `DELETE …` | set/clear the work location of a day |
 | `GET /absence-types`, `POST /absence-types`, `PATCH /absence-types/{id}` | absence types (deactivate instead of delete) |
@@ -156,6 +158,8 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
 | `PUT /users/{id}/absence-quotas/{year}/{typeId}`, `DELETE …` | admin: set/remove an individual quota |
 | `GET /holidays?from&to&userId`, `GET /holidays/{id}` | holidays |
 | `POST /holidays`, `PATCH /holidays/{id}`, `DELETE /holidays/{id}` | admin: manage holidays |
+| `GET /settings`, `PATCH /settings` | admin: general settings (`apiAccess: disabled` is refused here, it would end the API access of the caller) |
+| `PUT /settings/logo` | admin: replace the logo (raw PNG/JPEG/WebP/SVG body, max. 4 MB; SVGs are sanitized, favicons regenerated) |
 
 Running entries can only be created via `POST /timer/start`, so the "one running timer per user" invariant has a single
 entry point.

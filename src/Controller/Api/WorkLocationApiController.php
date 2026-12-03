@@ -5,11 +5,9 @@ namespace App\Controller\Api;
 use App\Api\ApiDates;
 use App\Api\ApiProblem;
 use App\Api\Dto\DateRangeQuery;
-use App\Api\Dto\PageQuery;
 use App\Api\Dto\WorkLocationInput;
 use App\Api\OpenApi\DataResponse;
 use App\Api\OpenApi\ProblemResponse;
-use App\Api\View\WorkLocationTypeView;
 use App\Api\View\WorkLocationView;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
@@ -40,20 +38,6 @@ final class WorkLocationApiController extends AbstractApiController
         private readonly TimeEditPolicy $editPolicy,
         private readonly TranslatorInterface $translator,
     ) {}
-
-    #[Route('/api/v1/work-location-types', name: 'api_v1_work_location_types_list', methods: ['GET'])]
-    #[OA\Get(summary: 'List work location types', description: 'Regular users get the active types, admins all types.')]
-    #[DataResponse(WorkLocationTypeView::class, collection: true)]
-    #[ProblemResponse(422)]
-    public function types(#[MapQueryString] PageQuery $page = new PageQuery()): JsonResponse
-    {
-        $qb = $this->typeRepo->createQueryBuilder('t')->orderBy('t.name', SortDirection::Ascending);
-        if (!$this->isAdmin()) {
-            $qb->andWhere('t.isActive = true');
-        }
-
-        return $this->paginate($qb, $page, WorkLocationTypeView::from(...));
-    }
 
     #[Route('/api/v1/users/{id<\d+>}/work-locations', name: 'api_v1_work_locations_list', methods: ['GET'])]
     #[OA\Get(
