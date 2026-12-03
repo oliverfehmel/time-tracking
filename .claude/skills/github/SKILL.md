@@ -1,6 +1,6 @@
 ---
 name: github
-description: GitHub conventions for this repo (oliverfehmel/time-tracking) — branches, commits, pull requests, CI checks and issues via the gh CLI. Use whenever creating a branch, committing, opening or updating a PR, checking CI or working with issues.
+description: GitHub conventions for this repo (oliverfehmel/time-tracking) — branches, commits, pull requests, review comments, updating a branch against main, CI failures, merging and issues via the gh CLI. Use whenever creating a branch (also for refactorings and chores), committing, opening or updating a PR, answering PR review comments and making the requested changes, reading CI results and finding out why a run failed (then: app bug → bugfix skill, test or coverage problem → testing skill), merging, or creating/reading issues. For reviewing a PR use the pr-review skill.
 ---
 
 # GitHub workflow
@@ -52,14 +52,36 @@ and explicitly what was *not* checked (e.g. "not checked visually in the browser
 End with the attribution line from the system reminder (if any).
 
 Before opening the PR, make sure:
-- `php bin/phpunit` is green locally (or say why it could not run),
+- `php bin/phpunit` is green locally and coverage is ≥ 97 % (or say why it could not run),
+- the branch was reviewed with the `pr-review` skill and confirmed findings are fixed and re-reviewed,
 - `CHANGELOG.md` has an entry for user-visible changes,
 - `CLAUDE.md` / `README.md` are updated if the domain model, services or setup changed.
 
+## Working on an open PR
+
+- **Follow-up commits, no force-push.** Fixes, review changes and updates go on top as new commits. Rewriting pushed history breaks the delta re-review (`pr-review` skill, step 5) and the links of existing review comments. Only rewrite history if the user asks (e.g. a secret was committed).
+- **Updating against `main`**: merge, don't rebase — `git fetch origin && git merge origin/main`, resolve conflicts, run `php bin/phpunit`, push. The merge and its conflict resolutions are part of the next re-review. (`gh pr update-branch <n>` does the same on GitHub, but then nothing ran locally before the push.)
+- **Review comments**: read them all before changing code —
+  ```bash
+  gh pr view <n> --comments                                          # conversation and review summaries
+  gh api repos/oliverfehmel/time-tracking/pulls/<n>/comments --paginate --jq '.[] | {id, path, line, user: .user.login, body, in_reply_to_id}'
+  ```
+  Check each point against the code like a review finding (it can be wrong). Fix confirmed ones in follow-up commits; for the others, reply with the reason. Reply in the thread, in English, naming the fixing commit:
+  ```bash
+  gh api repos/oliverfehmel/time-tracking/pulls/<n>/comments/<comment-id>/replies -f body='Fixed in <sha>: …'
+  ```
+  Posting replies is outward-facing — only on the user's request or with their OK. Resolve threads only after the fix commits were re-reviewed (see "Ready to merge").
+
 ## CI
 
-- The only workflow is `.github/workflows/tests.yml` with two jobs: `tests` (PHP **8.4**, MariaDB 11.8, `composer install`, `php bin/phpunit`) and `docker` (`docker compose up --build --wait`, then a request to `/login`). Local PHP is 8.5 and production runs 8.5 — code and `composer.lock` must still work on 8.4.
-- Check status with `gh pr checks <n>`; read failures with `gh run view <run-id> --log-failed`.
+- The only workflow is `.github/workflows/tests.yml` with two jobs:
+  - `tests`: PHP **8.4**, MariaDB 11.8, migrations, `php bin/phpunit` with coverage; fails below **97 % line coverage** (`.github/check-coverage.php`).
+  - `docker`: `docker compose up --build --wait`, a request to `/login`, and a check that `/uploads` and `/favicon` send a sandbox CSP and `nosniff`.
+- Local PHP is 8.5 and production runs 8.5 — code and `composer.lock` must still work on 8.4.
+- Status: `gh pr checks <n>`. Failures: `gh run view <run-id> --log-failed`.
+  - Test failure: reproduce locally with the failing test before fixing (`php bin/phpunit --filter <name>`). A failure only on CI usually means PHP 8.4, MariaDB, UTC vs. local zone, or test order.
+  - Coverage below the minimum: the summary with the uncovered lines is only in the run's step summary in the browser (`gh run view <run-id> --web`), not in the logs. From the CLI, run the coverage locally (`testing` skill) or download the HTML report, the `coverage-html` artifact (`gh run download <run-id> -n coverage-html -D <scratch dir>`). Add tests for the new code instead of lowering the threshold.
+  - Never re-run a failed job just hoping it passes; find out why it failed first.
 
 ## Ready to merge
 
@@ -85,5 +107,10 @@ When reporting, name the reviewed head SHA and list what was *not* checked.
 
 ## Issues
 
-- `gh issue list`, `gh issue view <n>`. Reference issues in PR bodies with `Closes #<n>` when the PR resolves them.
-- Create issues only on request; include steps to reproduce for bugs.
+- `gh issue list`, `gh issue view <n> --comments`. Reference issues in PR bodies with `Closes #<n>` when the PR resolves them fully, `Refs #<n>` when it covers only part (then tick the covered task-list items in the issue, with the user's OK).
+- Create issues only on request (`gh issue create --title … --body-file <file> --label …`). In English; title in sentence case without a trailing period.
+- Labels (existing ones only): `bug`, `enhancement`, `documentation`; `question` for open decisions.
+- Body structure:
+  - **Bug**: *Steps to reproduce*, *Expected*, *Actual*, environment (version/commit, PHP, DB) if relevant.
+  - **Enhancement / documentation**: *Idea* (what and why), *Current state*, the work as a task list (`- [ ] …`), *Done when* (checkable acceptance criteria).
+- Follow-up work found during a PR that is out of its scope goes into a new issue (on request) instead of growing the PR.
