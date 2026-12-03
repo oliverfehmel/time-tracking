@@ -29,6 +29,9 @@ and call the same domain services as the UI and the API (`TimeEntryService`, `Wo
 `AbsenceRequestService`, `UserYearReportBuilder`, …). `McpContext` holds the shared rules (current user, write scope,
 admin check, `userId` resolution, edit locks = not admin) and converts `DomainRuleViolation`s into tool errors
 (`isError: true` with the translated message and the rule code), so the model can explain or correct the request.
+Messages — tool errors as well as the endpoint's 401/403 JSON-RPC errors — are in the language of the HTTP request's
+`Accept-Language` header (`de` or `en`, otherwise the app default locale), negotiated by the same
+`AcceptLanguageListener` as for the REST API; all messages of a batch share that request's language.
 
 A separate MCP process that wraps the REST API was rejected: a second deployment, a second set of credentials and
 no OAuth for claude.ai without building the authorization server anyway.

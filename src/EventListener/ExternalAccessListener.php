@@ -52,7 +52,7 @@ final readonly class ExternalAccessListener
         }
 
         if ($isMcp && !$this->accessPolicy->allowsMcp($user)) {
-            $event->setResponse(McpSecurityResponder::jsonRpcError(Response::HTTP_FORBIDDEN, $this->translator->trans('oauth.error.mcp_disabled')));
+            $event->setResponse(McpSecurityResponder::jsonRpcError(Response::HTTP_FORBIDDEN, $this->translator->trans('oauth.error.mcp_disabled', locale: $request->getLocale())));
         }
     }
 }

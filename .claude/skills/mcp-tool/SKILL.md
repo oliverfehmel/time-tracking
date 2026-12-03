@@ -32,7 +32,7 @@ The tool is thin and calls the same service as UI and API. If the capability is 
 
 ## 3. Tests (`McpTestCase`, in the test file of the tool's area, e.g. `tests/Mcp/WorkLocationToolsTest.php`; timer and time entries share `TimeToolsTest.php`)
 
-See the `testing` skill for the mechanics (`actAs()`, `callTool()`, `toolError()`, `mockTime()`). Tool error messages are German by default — assert on the German text or the rule code. Each tool needs:
+See the `testing` skill for the mechanics (`actAs()`, `callTool()`, `toolError()`, `mockTime()`). Tool error messages follow `Accept-Language`; `McpTestCase` sends `de` (switch with `withLanguage()`) — assert on the German text or the rule code. Each tool needs:
 
 - **own data** and the result shape, the loose input forms (key/name/id, `today`/`yesterday`, bare times, night shift where relevant),
 - **foreign data**: register the tool in `tests/Mcp/ToolAccessTest.php` — writing tools in `writingCalls()` (read-only refusal; `testEveryWritingToolIsCoveredByTheReadOnlyChecks` fails otherwise), `userId` tools in `testRegularUsersCannotNameAnotherUser`, id-based tools in `testForeignRecordsAreNotFound`, admin tools in `testRegularUsersCannotCallAnyAdminTool`; new admin tools also in `tests/Mcp/ToolGuardTest.php` (direct service calls by a regular user),

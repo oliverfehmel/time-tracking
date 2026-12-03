@@ -73,18 +73,9 @@ final class ExternalAccessListenerTest extends ApiTestCase
         } else {
             self::assertSame(403, $response->getStatusCode());
             $body = json_decode((string) $response->getContent(), true);
-            // The language of MCP messages is not settled yet (#37): only the error itself is checked
             self::assertSame(['2.0', null, -32001], [$body['jsonrpc'], $body['id'], $body['error']['code']]);
-            $translator = static::getContainer()->get('translator');
-            foreach (['de', 'en'] as $locale) {
-                // defines() ignores fallbacks: a missing key would otherwise come back as the German fallback text or
-                // as the key itself, and still match
-                self::assertTrue($translator->getCatalogue($locale)->defines('oauth.error.mcp_disabled'), $locale);
-            }
-            self::assertContains($body['error']['message'], [
-                $translator->trans('oauth.error.mcp_disabled', [], null, 'de'),
-                $translator->trans('oauth.error.mcp_disabled', [], null, 'en'),
-            ], 'a translated text, in either language');
+            // In the language of the request (Accept-Language: en, see LanguageTest in tests/Mcp for the others)
+            self::assertSame('Your organisation has disabled connecting AI assistants for you.', $body['error']['message']);
         }
     }
 
