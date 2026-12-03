@@ -1,14 +1,15 @@
 <?php
 
-namespace App\Api;
+namespace App\Service;
 
 use App\Form\AbsenceQuotaType;
 use App\Repository\SettingsRepository;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * Applies the quota rules of the admin forms to API input: 0 to 366 days, 0.5 steps while half days are enabled,
- * whole days otherwise — a stored half value stays valid.
+ * Applies the quota rules of the admin forms to API and MCP input: 0 to 366 days, 0.5 steps while half days are
+ * enabled, whole days otherwise — a stored half value stays valid.
  */
 final readonly class QuotaDaysValidator
 {
@@ -18,7 +19,7 @@ final readonly class QuotaDaysValidator
     ) {}
 
     /**
-     * @throws ApiProblem with status 422
+     * @throws ValidationFailedException with the first violation at $propertyPath
      */
     public function validate(?float $days, ?float $currentValue, string $propertyPath): void
     {
@@ -27,14 +28,10 @@ final readonly class QuotaDaysValidator
         }
 
         $options    = AbsenceQuotaType::quotaDaysOptions($this->settingsRepo->getOrCreate()->isHalfDaysEnabled(), '', '', $currentValue);
-        $violations = $this->validator->validate($days, $options['constraints']);
+        $violations = $this->validator->startContext()->atPath($propertyPath)->validate($days, $options['constraints'])->getViolations();
 
         if (count($violations) > 0) {
-            throw new ApiProblem(422, 'validation_failed', violations: [[
-                'propertyPath' => $propertyPath,
-                'message'      => (string) $violations[0]->getMessage(),
-                'code'         => (string) ($violations[0]->getCode() ?? 'invalid'),
-            ]]);
+            throw new ValidationFailedException($days, $violations);
         }
     }
 }

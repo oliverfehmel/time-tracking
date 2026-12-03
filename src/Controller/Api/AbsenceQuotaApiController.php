@@ -7,16 +7,12 @@ use App\Api\Dto\QuotaInput;
 use App\Api\Dto\YearQuery;
 use App\Api\OpenApi\DataResponse;
 use App\Api\OpenApi\ProblemResponse;
-use App\Api\QuotaDaysValidator;
 use App\Api\View\AbsenceQuotaView;
 use App\Api\View\QuotaOverviewView;
-use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceType;
-use App\Entity\User;
-use App\Repository\AbsenceQuotaRepository;
 use App\Repository\AbsenceTypeRepository;
 use App\Service\AbsenceQuotaService;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\AbsenceTypeAdminService;
 use OpenApi\Attributes as OA;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -33,9 +29,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class AbsenceQuotaApiController extends AbstractApiController
 {
     public function __construct(
-        private readonly AbsenceQuotaRepository $quotaRepo,
         private readonly AbsenceTypeRepository $typeRepo,
-        private readonly EntityManagerInterface $em,
+        private readonly AbsenceTypeAdminService $service,
     ) {}
 
     #[Route('', name: 'api_v1_absence_quotas_overview', methods: ['GET'])]
@@ -59,25 +54,9 @@ final class AbsenceQuotaApiController extends AbstractApiController
     #[ProblemResponse(404)]
     #[ProblemResponse(415)]
     #[ProblemResponse(422)]
-    public function set(int $id, int $year, int $typeId, #[MapRequestPayload(acceptFormat: 'json')] QuotaInput $input, QuotaDaysValidator $validator): JsonResponse
+    public function set(int $id, int $year, int $typeId, #[MapRequestPayload(acceptFormat: 'json')] QuotaInput $input): JsonResponse
     {
-        $user  = $this->findUser($id);
-        $type  = $this->findType($typeId);
-        $quota = $this->quotaRepo->findOneFor($user, $type, $year);
-
-        $validator->validate($input->quotaDays, $quota?->getQuotaDays(), 'quotaDays');
-
-        if ($quota === null) {
-            $quota = new AbsenceQuota();
-            $quota->setUser($user);
-            $quota->setType($type);
-            $quota->setYear($year);
-            $this->em->persist($quota);
-        }
-
-        $quota->setQuotaDays($input->quotaDays);
-        $quota->setAllowOverLimit($input->allowOverLimit);
-        $this->em->flush();
+        $quota = $this->service->setQuota($this->findUser($id), $this->findType($typeId), $year, $input);
 
         return $this->item(AbsenceQuotaView::from($quota));
     }
@@ -90,13 +69,9 @@ final class AbsenceQuotaApiController extends AbstractApiController
     #[ProblemResponse(404, 'Unknown user/type or no individual quota')]
     public function delete(int $id, int $year, int $typeId): Response
     {
-        $quota = $this->quotaRepo->findOneFor($this->findUser($id), $this->findType($typeId), $year);
-        if (!$quota instanceof AbsenceQuota) {
+        if (!$this->service->removeQuota($this->findUser($id), $this->findType($typeId), $year)) {
             throw ApiProblem::notFound();
         }
-
-        $this->em->remove($quota);
-        $this->em->flush();
 
         return $this->noContent();
     }

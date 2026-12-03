@@ -8,11 +8,10 @@ use App\Api\Dto\AbsenceTypeInput;
 use App\Api\Dto\PageQuery;
 use App\Api\OpenApi\DataResponse;
 use App\Api\OpenApi\ProblemResponse;
-use App\Api\QuotaDaysValidator;
 use App\Api\View\AbsenceTypeView;
 use App\Entity\AbsenceType;
 use App\Repository\AbsenceTypeRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\AbsenceTypeAdminService;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use SortDirection;
@@ -32,8 +31,7 @@ final class AbsenceTypeApiController extends AbstractApiController
 {
     public function __construct(
         private readonly AbsenceTypeRepository $repo,
-        private readonly EntityManagerInterface $em,
-        private readonly QuotaDaysValidator $quotaValidator,
+        private readonly AbsenceTypeAdminService $service,
     ) {}
 
     #[Route('', name: 'api_v1_absence_types_list', methods: ['GET'])]
@@ -69,12 +67,8 @@ final class AbsenceTypeApiController extends AbstractApiController
     #[ProblemResponse(422)]
     public function create(#[MapRequestPayload(acceptFormat: 'json')] AbsenceTypeInput $input): JsonResponse
     {
-        $this->quotaValidator->validate($input->defaultYearlyQuotaDays, null, 'defaultYearlyQuotaDays');
-
         $type = new AbsenceType();
-        $this->apply($type, $input);
-        $this->em->persist($type);
-        $this->em->flush();
+        $this->service->save($type, $input);
 
         return $this->item(AbsenceTypeView::from($type), Response::HTTP_CREATED);
     }
@@ -93,10 +87,7 @@ final class AbsenceTypeApiController extends AbstractApiController
     {
         $type = $this->findType($id);
         [$input] = $payload->merge($request, AbsenceTypeInput::fromType($type));
-        $this->quotaValidator->validate($input->defaultYearlyQuotaDays, $type->getDefaultYearlyQuotaDays(), 'defaultYearlyQuotaDays');
-
-        $this->apply($type, $input);
-        $this->em->flush();
+        $this->service->save($type, $input);
 
         return $this->item(AbsenceTypeView::from($type));
     }
@@ -109,16 +100,5 @@ final class AbsenceTypeApiController extends AbstractApiController
         }
 
         return $type;
-    }
-
-    private function apply(AbsenceType $type, AbsenceTypeInput $input): void
-    {
-        $type->setName(trim($input->name));
-        $type->setKeyName($input->key);
-        $type->setIsActive($input->active);
-        $type->setRequiresApproval($input->requiresApproval);
-        $type->setRequiresQuota($input->requiresQuota);
-        $type->setDefaultYearlyQuotaDays($input->defaultYearlyQuotaDays);
-        $type->setAllowOverLimit($input->allowOverLimit);
     }
 }

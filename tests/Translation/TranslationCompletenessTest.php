@@ -56,7 +56,7 @@ final class TranslationCompletenessTest extends TestCase
         ['/->trans\(/', 0, 'id', 2, 'domain', 'messages'],
         ['/new TranslatableMessage\(/', 0, 'message', 2, 'domain', 'messages'],
         ['/->addFlash\(/', 1, 'message', null, null, 'messages'],
-        ['/new DomainRuleViolation\(/', 1, 'messageKey', null, null, 'messages'],
+        ['/new DomainRuleViolation\(/', 1, 'messageKey', 5, 'domain', 'messages'],
         ['/DomainRuleViolation::fromKey\(/', 0, 'messageKey', null, null, 'messages'],
         ['/->buildViolation\(/', 0, 'message', null, null, 'validators'],
     ];

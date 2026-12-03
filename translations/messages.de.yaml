@@ -468,6 +468,7 @@ password_reset:
 settings:
   title: Einstellungen
   successfully_saved: Einstellungen wurden gespeichert
+  would_lock_out: Den Zugang, über den du gerade zugreifst, kannst du nicht abschalten – du würdest dich aussperren. Ändere ihn in den Einstellungen der App.
   auto_pause_after_six_hours:
     title: Automatische Pause nach 6 Stunden (Minuten)
     help: 0 deaktiviert die Funktion.
@@ -689,8 +690,12 @@ api_guide:
       who: eigene; Admins alle
     work_locations:
       name: Arbeitsorte
-      paths: GET /work-location-types, GET /users/{id}/work-locations, PUT|DELETE /users/{id}/work-locations/{date}
+      paths: GET /users/{id}/work-locations, PUT|DELETE /users/{id}/work-locations/{date}
       who: eigene; Admins alle
+    work_location_types:
+      name: Arbeitsort-Typen
+      paths: GET|POST /work-location-types, GET|PATCH /work-location-types/{id}
+      who: aktive lesen alle; Verwalten nur Admins
     absence_types:
       name: Abwesenheitsarten
       paths: GET /absence-types, GET|PATCH /absence-types/{id}, POST /absence-types
@@ -707,6 +712,10 @@ api_guide:
       name: Feiertage
       paths: GET|POST /holidays, GET|PATCH|DELETE /holidays/{id}
       who: zugewiesene lesen; Verwalten nur Admins
+    settings:
+      name: Einstellungen
+      paths: GET|PATCH /settings, PUT /settings/logo
+      who: nur Admins
   half_days:
     title: Halbe Tage
     enabled: Halbe Tage sind aktiviert
@@ -750,3 +759,7 @@ mcp:
     end_before_start: Das Ende muss nach dem Beginn liegen.
     unknown_work_location: "Unbekannter Arbeitsort „%value%“. Möglich: %choices%."
     unknown_absence_type: "Unbekannte Abwesenheitsart „%value%“. Möglich: %choices%."
+    invalid_input: "Ungültige Eingabe – %violations%"
+    invalid_quota_days: "Ungültige Anzahl Tage „%value%“. Erwartet: eine Zahl (0,5 = halber Tag) oder „unlimited“."
+    invalid_access: "Ungültiger Zugriff „%value%“. Möglich: %choices%."
+    invalid_base64: Der Inhalt ist kein gültiges Base64.

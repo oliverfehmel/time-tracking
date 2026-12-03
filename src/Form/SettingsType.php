@@ -114,20 +114,26 @@ class SettingsType extends AbstractType
                 'attr' => [
                     'accept' => '.png,.jpg,.jpeg,.webp,.svg',
                 ],
-                'constraints' => [
-                    new File(
-                        maxSize: '4M',
-                        mimeTypes: [
-                            'image/png',
-                            'image/jpeg',
-                            'image/webp',
-                            'image/svg+xml',
-                        ],
-                        mimeTypesMessage: 'settings.logo.invalid_type'
-                    ),
-                ],
+                'constraints' => [self::logoConstraint()],
             ])
         ;
+    }
+
+    /**
+     * Type and size of a logo, also for logos sent through the REST API or the MCP server.
+     */
+    public static function logoConstraint(): File
+    {
+        return new File(
+            maxSize: '4M',
+            mimeTypes: [
+                'image/png',
+                'image/jpeg',
+                'image/webp',
+                'image/svg+xml',
+            ],
+            mimeTypesMessage: 'settings.logo.invalid_type'
+        );
     }
 
     public function configureOptions(OptionsResolver $resolver): void
