@@ -49,10 +49,10 @@ final class DashboardDataBuilder
 
     /**
      * What the live dashboard checks its figures against (GET /time/running): the running entry, today's raw worked
-     * seconds and the auto-pause minutes as of the server time "now" (Unix ms). The page reloads when they differ
-     * from what it extrapolated, e.g. after the timer was stopped or its start edited elsewhere.
+     * seconds as of the server time "now" (Unix ms) and the break rule. The page reloads when they differ from what it
+     * extrapolated, e.g. after the timer was stopped or its start edited elsewhere.
      *
-     * @return array{entryId: ?int, now: int, todayRawSeconds: int, pauseAfterSixMinutes: int, pauseAfterNineMinutes: int}
+     * @return array{entryId: ?int, now: int, todayRawSeconds: int, breakRule: list<array{afterSeconds: int, pauseMinutes: int}>}
      */
     public function liveStatus(User $user): array
     {
@@ -60,11 +60,10 @@ final class DashboardDataBuilder
         $now      = DateTimeImmutable::createFromInterface($this->clock->now());
 
         return [
-            'entryId'               => $this->timeEntryRepo->findRunningForUser($user)?->getId(),
-            'now'                   => self::unixMillis($now),
-            'todayRawSeconds'       => $this->todayRawSeconds($user, $now),
-            'pauseAfterSixMinutes'  => $settings->getAutoPauseAfterSixHours(),
-            'pauseAfterNineMinutes' => $settings->getAutoPauseAfterNineHours(),
+            'entryId'         => $this->timeEntryRepo->findRunningForUser($user)?->getId(),
+            'now'             => self::unixMillis($now),
+            'todayRawSeconds' => $this->todayRawSeconds($user, $now),
+            'breakRule'       => $this->calc->breakRule($settings),
         ];
     }
 
@@ -113,8 +112,7 @@ final class DashboardDataBuilder
                 // The page reloads at the user's local midnight: then "today" starts again at 0
                 'dayEndsAt'             => self::unixMillis($tomorrowStart),
                 'todayRawSeconds'       => $todayRaw,
-                'pauseAfterSixMinutes'  => $settings->getAutoPauseAfterSixHours(),
-                'pauseAfterNineMinutes' => $settings->getAutoPauseAfterNineHours(),
+                'breakRule'             => $this->calc->breakRule($settings),
                 // Each figure minus today's net time; the client adds today's live net time back
                 'weekBaseSeconds'       => $weekNet - $todayNet,
                 'monthBaseSeconds'      => $monthNet - $todayNet,

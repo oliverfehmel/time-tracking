@@ -21,8 +21,7 @@ export default class extends Controller {
         renderedAt: Number, // server time at render, Unix ms
         dayEndsAt: Number,  // the user's next local midnight, Unix ms
         todayRaw: Number,   // today's worked seconds at render, before the auto-pause
-        pauseSix: Number,
-        pauseNine: Number,
+        breakRule: Array,   // TimeTrackingCalculator::breakRule(): [{afterSeconds, pauseMinutes}], longest first
         statusUrl: String,
     }
 
@@ -105,13 +104,8 @@ export default class extends Controller {
 
     // Mirrors TimeTrackingCalculator::applyDailyBreakRuleSeconds()
     applyBreakRule(seconds) {
-        if (seconds > 9 * 3600) {
-            return Math.max(0, seconds - this.pauseNineValue * 60)
-        }
-        if (seconds > 6 * 3600) {
-            return Math.max(0, seconds - this.pauseSixValue * 60)
-        }
-        return seconds
+        const step = this.breakRuleValue.find(({ afterSeconds }) => seconds > afterSeconds)
+        return step ? Math.max(0, seconds - step.pauseMinutes * 60) : seconds
     }
 
     async checkStatus() {
@@ -119,7 +113,8 @@ export default class extends Controller {
         const sentAt = Date.now()
         try {
             const response = await fetch(this.statusUrlValue, {
-                headers: { Accept: 'application/json' },
+                // XMLHttpRequest: logged out, Symfony must not remember this URL as the page to open after login
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 cache: 'no-store',
                 redirect: 'error', // logged out: no login page instead of JSON
             })
@@ -138,8 +133,7 @@ export default class extends Controller {
         this.offset = status.now - (sentAt + Date.now()) / 2
         const changed = status.now >= this.dayEndsAtValue
             || status.entryId !== this.entryIdValue
-            || status.pauseAfterSixMinutes !== this.pauseSixValue
-            || status.pauseAfterNineMinutes !== this.pauseNineValue
+            || JSON.stringify(status.breakRule) !== JSON.stringify(this.breakRuleValue)
             || Math.abs(this.todayRawAt(status.now) - status.todayRawSeconds) > TOLERANCE_SECONDS
         if (changed) {
             this.reload()

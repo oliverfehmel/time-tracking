@@ -67,8 +67,7 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame(new DateTimeImmutable('2030-06-12 15:00')->getTimestamp() * 1000, $live['renderedAt']);
         self::assertSame(new DateTimeImmutable('2030-06-13 00:00')->getTimestamp() * 1000, $live['dayEndsAt']);
         self::assertSame(6 * 3600 + 1800, $live['todayRawSeconds']);
-        self::assertSame(30, $live['pauseAfterSixMinutes']);
-        self::assertSame(45, $live['pauseAfterNineMinutes']);
+        self::assertSame([['afterSeconds' => 9 * 3600, 'pauseMinutes' => 45], ['afterSeconds' => 6 * 3600, 'pauseMinutes' => 30]], $live['breakRule']);
         // Without today's 6:00 net: week 4:00 + 8:30, month + 5:00, month balance 17:30 − 64:00
         self::assertSame(12 * 3600 + 1800, $live['weekBaseSeconds']);
         self::assertSame(17 * 3600 + 1800, $live['monthBaseSeconds']);
@@ -87,8 +86,7 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertNull($status['entryId']);
         self::assertSame(3600, $status['todayRawSeconds']);
         self::assertSame(new DateTimeImmutable('2030-06-12 15:00')->getTimestamp() * 1000, $status['now']);
-        self::assertSame(30, $status['pauseAfterSixMinutes']);
-        self::assertSame(45, $status['pauseAfterNineMinutes']);
+        self::assertSame([['afterSeconds' => 9 * 3600, 'pauseMinutes' => 45], ['afterSeconds' => 6 * 3600, 'pauseMinutes' => 30]], $status['breakRule']);
 
         $running = $this->factory->timeEntry($user, '2030-06-12 13:00', null);
         $status  = $this->builder()->liveStatus($user);

@@ -13,8 +13,7 @@
          data-live-timer-rendered-at-value="{{ live.renderedAt }}"
          data-live-timer-day-ends-at-value="{{ live.dayEndsAt }}"
          data-live-timer-today-raw-value="{{ live.todayRawSeconds }}"
-         data-live-timer-pause-six-value="{{ live.pauseAfterSixMinutes }}"
-         data-live-timer-pause-nine-value="{{ live.pauseAfterNineMinutes }}"
+         data-live-timer-break-rule-value="{{ live.breakRule|json_encode }}"
          data-live-timer-status-url-value="{{ path('_time_running') }}"{% endif %}>
         <div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
             <div>
