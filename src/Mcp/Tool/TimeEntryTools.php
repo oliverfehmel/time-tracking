@@ -123,7 +123,7 @@ final readonly class TimeEntryTools
         $entry->setUser($user);
         $startAt = $this->context->parseDateTime($start, $day);
         $entry->setStartedAt($startAt);
-        $entry->setStoppedAt(self::endAfter($startAt, $end, $this->context->parseDateTime($end, $day)));
+        $entry->setStoppedAt($this->endAfter($startAt, $end, $day));
         $this->assertOrder($entry);
         $this->editPolicy->isEditingAllowed(); // loads the settings row before the entity is touched
 
@@ -161,7 +161,7 @@ final readonly class TimeEntryTools
         $originalStart = McpContext::local($entry->getStartedAt());
         $day           = $originalStart->setTime(0, 0);
         $newStart      = $start === null || trim($start) === '' ? $originalStart : $this->context->parseDateTime($start, $day);
-        $newEnd        = $end === null || trim($end) === '' ? $entry->getStoppedAt() : self::endAfter($newStart, $end, $this->context->parseDateTime($end, $day));
+        $newEnd        = $end === null || trim($end) === '' ? $entry->getStoppedAt() : $this->endAfter($newStart, $end, $day);
         $this->editPolicy->isEditingAllowed();
 
         if ($newEnd !== null && $newEnd <= $newStart) {
@@ -200,16 +200,20 @@ final readonly class TimeEntryTools
     /**
      * A bare end time that is not after the start means the next day if that makes a plausible shift (night shift
      * "22:00–06:00"); otherwise it stays as it is and fails as "end before start" — a typo must not become a 22-hour entry.
+     * The time is checked on the day it ends up on (02:30 exists the morning after the switch to summer time, not on it).
      */
-    private static function endAfter(\DateTimeImmutable $start, string $input, \DateTimeImmutable $end): \DateTimeImmutable
+    private function endAfter(\DateTimeImmutable $start, string $input, \DateTimeImmutable $day): \DateTimeImmutable
     {
-        if (!McpContext::isBareTime($input) || $end > $start) {
-            return $end;
+        $end = $this->context->parseDateTime($input, $day, strict: false);
+        if (McpContext::isBareTime($input) && $end <= $start) {
+            $nextDay = $day->modify('+1 day');
+            $candidate = $this->context->parseDateTime($input, $nextDay, strict: false);
+            if ($candidate->getTimestamp() - $start->getTimestamp() <= self::MAX_NIGHT_SHIFT_HOURS * 3600) {
+                return $this->context->parseDateTime($input, $nextDay);
+            }
         }
 
-        $nextDay = $end->modify('+1 day');
-
-        return $nextDay->getTimestamp() - $start->getTimestamp() <= self::MAX_NIGHT_SHIFT_HOURS * 3600 ? $nextDay : $end;
+        return $this->context->parseDateTime($input, $day);
     }
 
     private function assertOrder(TimeEntry $entry): void

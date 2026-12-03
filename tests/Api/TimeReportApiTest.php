@@ -101,4 +101,13 @@ final class TimeReportApiTest extends ApiTestCase
         $this->api('GET', '/api/v1/users/' . $user->getId() . '/time-report/2025');
         $this->assertStatus(200);
     }
+
+    public function testUnknownUserIsNotFoundForAdmins(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $this->api('GET', '/api/v1/users/999999/time-report/2025');
+
+        $this->assertProblem(404, 'not_found');
+    }
 }

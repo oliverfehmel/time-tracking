@@ -185,22 +185,42 @@ final readonly class McpContext
 
     /**
      * A point in time in the current zone (the caller's, or the target user's for admins): "HH:MM" (on $day), "YYYY-MM-DD HH:MM", "YYYY-MM-DDTHH:MM[:SS]" or
-     * RFC 3339 with offset. Seconds are dropped for the short forms.
+     * RFC 3339 with offset. Seconds are dropped for the short forms. A local time that does not exist on that day (in
+     * the gap of the switch to summer time) is rejected instead of being moved by an hour.
+     *
+     * Callers that still choose the day of a bare "HH:MM" (a night shift ending the next morning) pass $strict = false
+     * to compare candidates — a time in the gap then stands for the moment the gap begins, so it sorts before every
+     * time after the gap — and parse again strictly on the day they chose.
      */
-    public function parseDateTime(string $value, DateTimeImmutable $day): DateTimeImmutable
+    public function parseDateTime(string $value, DateTimeImmutable $day, bool $strict = true): DateTimeImmutable
     {
         $value = trim($value);
 
         if (preg_match('/^(\d{1,2})[:.](\d{2})$/', $value, $m) === 1 && (int) $m[1] < 24 && (int) $m[2] < 60) {
-            return $day->setTime((int) $m[1], (int) $m[2]);
+            $time = $day->setTime((int) $m[1], (int) $m[2]);
+            if (self::isWallClock($time, (int) $m[1], (int) $m[2])) {
+                return $time;
+            }
+            if (!$strict) {
+                return self::gapStart($time);
+            }
         }
 
         if (preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1
             && ($date = self::tryDate($m[1])) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
-            return $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
+            $time = $date->setTime((int) $m[2], (int) $m[3], (int) ($m[4] ?? 0));
+            if (self::isWallClock($time, (int) $m[2], (int) $m[3])) {
+                return $time;
+            }
+            if (!$strict) {
+                return self::gapStart($time);
+            }
         }
 
-        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i', $value) === 1) {
+        // PHP would roll impossible values over (2026-02-30 → March 2nd, 24:00 → the next day), so check them first;
+        // offsets as RFC 3339 allows them (hour 00-23, minute 00-59), like the REST API
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i', $value, $m) === 1
+            && self::tryDate($m[1]) !== null && (int) $m[2] < 24 && (int) $m[3] < 60 && (int) ($m[4] ?? 0) < 60) {
             try {
                 $parsed = new DateTimeImmutable($value)->setTimezone(self::timeZone());
 
@@ -283,6 +303,30 @@ final readonly class McpContext
     public static function timeZone(): DateTimeZone
     {
         return new DateTimeZone(date_default_timezone_get());
+    }
+
+    /** The moment the clock jumped over a time that PHP moved forward because it lies in the gap */
+    private static function gapStart(DateTimeImmutable $moved): DateTimeImmutable
+    {
+        // The first entry only describes the window start; whether a transition exactly at the window end is listed
+        // depends on the zone data, so the window reaches one second past the moved time (02:00 is moved to the
+        // transition itself)
+        $timestamp   = $moved->getTimestamp();
+        $transitions = $moved->getTimezone()->getTransitions($timestamp - 86400, $timestamp + 1) ?: [];
+        $gapStart    = null;
+        foreach (array_slice($transitions, 1) as $transition) {
+            if ($transition['ts'] <= $timestamp) {
+                $gapStart = $transition['ts'];
+            }
+        }
+
+        return $gapStart === null ? $moved : $moved->setTimestamp($gapStart);
+    }
+
+    /** Whether the clock shows the time that was asked for (not so in the gap of the switch to summer time) */
+    private static function isWallClock(DateTimeImmutable $time, int $hour, int $minute): bool
+    {
+        return (int) $time->format('G') === $hour && (int) $time->format('i') === $minute;
     }
 
     private static function tryDate(string $value): ?DateTimeImmutable

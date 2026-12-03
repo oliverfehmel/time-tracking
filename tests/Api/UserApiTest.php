@@ -233,4 +233,36 @@ final class UserApiTest extends ApiTestCase
         $this->api('DELETE', '/api/v1/users/' . $me->getId());
         $this->assertProblem(403, 'forbidden');
     }
+
+    public function testAdminReadsAnotherUserAndUnknownUsersAreNotFound(): void
+    {
+        $user = $this->factory->user(name: 'Readable');
+        $this->actAs($this->factory->admin());
+
+        self::assertSame('Readable', $this->api('GET', '/api/v1/users/' . $user->getId())['data']['name']);
+
+        $this->api('GET', '/api/v1/users/999999');
+        $this->assertProblem(404, 'not_found');
+        $this->api('PATCH', '/api/v1/users/999999', ['name' => 'X']);
+        $this->assertProblem(404, 'not_found');
+        $this->api('DELETE', '/api/v1/users/999999');
+        $this->assertProblem(404, 'not_found');
+    }
+
+    public function testPatchValidationAndDuplicateEmail(): void
+    {
+        $this->actAs($this->factory->admin());
+        $this->factory->user('taken@example.test');
+        $user = $this->factory->user('mine@example.test');
+
+        $body = $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['email' => 'not-an-email', 'dailyWorkMinutes' => 1441]);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'email');
+        $this->assertViolation($body, 'dailyWorkMinutes');
+
+        $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['email' => 'taken@example.test']);
+        $this->assertProblem(409, 'duplicate');
+
+        self::assertSame('mine@example.test', $this->reload($user)->getEmail());
+    }
 }

@@ -8,6 +8,21 @@ use App\Tests\Support\ApiTestCase;
 
 final class AbsenceQuotaApiTest extends ApiTestCase
 {
+    public function testYearFilterIsValidated(): void
+    {
+        $me = $this->actAs($this->factory->user());
+
+        foreach ([1969, 3000] as $year) {
+            $body = $this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=%d', $me->getId(), $year));
+            $this->assertProblem(422, 'validation_failed');
+            $this->assertViolation($body, 'year');
+        }
+        foreach ([1970, 2999] as $year) {
+            $this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=%d', $me->getId(), $year));
+            $this->assertStatus(200);
+        }
+    }
+
     public function testOverviewCountsHalfDays(): void
     {
         $me   = $this->actAs($this->factory->user());
@@ -123,5 +138,45 @@ final class AbsenceQuotaApiTest extends ApiTestCase
         }
 
         self::fail("No quota row for type $typeId");
+    }
+
+    public function testAdminReadsAnotherUsersOverview(): void
+    {
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 30);
+        $this->factory->quota($user, $type, 2030, 20.0);
+        $this->actAs($this->factory->admin());
+
+        $body = $this->api('GET', '/api/v1/users/' . $user->getId() . '/absence-quotas?year=2030');
+
+        self::assertSame($user->getId(), $body['data']['userId']);
+        self::assertSame(20.0, (float) $this->rowFor($body, $type->getId())['quotaDays']);
+
+        $this->api('GET', '/api/v1/users/999999/absence-quotas');
+        $this->assertProblem(404, 'not_found');
+    }
+
+    public function testRegularUserCannotRemoveQuota(): void
+    {
+        $me    = $this->actAs($this->factory->user());
+        $type  = $this->factory->absenceType(requiresQuota: true);
+        $quota = $this->factory->quota($me, $type, 2030, 5.0);
+
+        $this->api('DELETE', sprintf('/api/v1/users/%d/absence-quotas/2030/%d', $me->getId(), $type->getId()));
+
+        $this->assertProblem(403, 'forbidden');
+        self::assertNotNull($this->reload($quota));
+    }
+
+    public function testUnknownUserOrTypeIsNotFound(): void
+    {
+        $this->actAs($this->factory->admin());
+        $user = $this->factory->user();
+        $type = $this->factory->absenceType(requiresQuota: true);
+
+        $this->api('PUT', sprintf('/api/v1/users/999999/absence-quotas/2030/%d', $type->getId()), ['quotaDays' => 1]);
+        $this->assertProblem(404, 'not_found');
+        $this->api('DELETE', sprintf('/api/v1/users/%d/absence-quotas/2030/999999', $user->getId()));
+        $this->assertProblem(404, 'not_found');
     }
 }

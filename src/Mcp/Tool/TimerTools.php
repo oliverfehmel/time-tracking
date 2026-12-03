@@ -184,15 +184,17 @@ final readonly class TimerTools
      */
     private function endOfRunningTimer(string $value, \DateTimeImmutable $start): \DateTimeImmutable
     {
-        $end = $this->context->parseDateTime($value, $start->setTime(0, 0));
+        // The time is checked on the day it ends up on (see TimeEntryTools::endAfter())
+        $day = $start->setTime(0, 0);
+        $end = $this->context->parseDateTime($value, $day, strict: false);
         if (McpContext::isBareTime($value) && $end <= $start) {
-            $nextDay = $end->modify('+1 day');
+            $nextDay = $this->context->parseDateTime($value, $day->modify('+1 day'), strict: false);
             if ($this->context->earlierTimeOrNull($nextDay) === null || $nextDay <= $this->context->now()) {
-                return $nextDay;
+                return $this->context->parseDateTime($value, $day->modify('+1 day'));
             }
         }
 
-        return $end;
+        return $this->context->parseDateTime($value, $day);
     }
 
     /**
@@ -201,12 +203,13 @@ final readonly class TimerTools
      */
     private function startOfTimer(string $value): \DateTimeImmutable
     {
-        $start = $this->context->parseDateTime($value, $this->context->today());
+        $today = $this->context->today();
+        $start = $this->context->parseDateTime($value, $today, strict: false);
         if (McpContext::isBareTime($value) && $start > $this->context->now() && $this->context->earlierTimeOrNull($start) !== null) {
-            return $start->modify('-1 day');
+            return $this->context->parseDateTime($value, $today->modify('-1 day'));
         }
 
-        return $start;
+        return $this->context->parseDateTime($value, $today);
     }
 
     /**

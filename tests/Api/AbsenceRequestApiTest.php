@@ -333,4 +333,78 @@ final class AbsenceRequestApiTest extends ApiTestCase
         $this->api('POST', '/api/v1/absence-requests/' . $request->getId() . '/reject', ['reason' => 'x']);
         $this->assertProblem(403, 'forbidden');
     }
+
+    public function testAdminReadsAndCancelsAnotherUsersRequest(): void
+    {
+        $user    = $this->factory->user();
+        $request = $this->factory->absenceRequest($user, $this->vacation, '2030-03-04', status: AbsenceRequest::STATUS_APPROVED);
+        $this->actAs($this->factory->admin());
+
+        $body = $this->api('GET', '/api/v1/absence-requests/' . $request->getId());
+        self::assertSame($user->getId(), $body['data']['userId']);
+
+        $cancelled = $this->api('POST', '/api/v1/absence-requests/' . $request->getId() . '/cancel');
+        self::assertSame('cancelled', $cancelled['data']['status']);
+    }
+
+    public function testUnknownRequestIsNotFound(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        foreach ([['GET', ''], ['POST', '/cancel'], ['POST', '/approve']] as [$method, $suffix]) {
+            $this->api($method, '/api/v1/absence-requests/999999' . $suffix);
+            $this->assertProblem(404, 'not_found');
+        }
+        $this->api('POST', '/api/v1/absence-requests/999999/reject', ['reason' => 'x']);
+        $this->assertProblem(404, 'not_found');
+    }
+
+    public function testYearFilterIsValidated(): void
+    {
+        $this->actAs($this->factory->user());
+
+        foreach ([1969, 3000] as $year) {
+            $body = $this->api('GET', '/api/v1/absence-requests?year=' . $year);
+            $this->assertProblem(422, 'validation_failed');
+            $this->assertViolation($body, 'year');
+        }
+        foreach ([1970, 2999] as $year) {
+            $this->api('GET', '/api/v1/absence-requests?year=' . $year);
+            $this->assertStatus(200);
+        }
+    }
+
+    public function testOnlyOpenRequestsCanBeCancelledOrDecided(): void
+    {
+        $me         = $this->actAs($this->factory->user());
+        $approved   = $this->factory->absenceRequest($me, $this->vacation, '2030-03-04', status: AbsenceRequest::STATUS_APPROVED);
+        $cancelled  = $this->factory->absenceRequest($me, $this->vacation, '2030-03-05', status: AbsenceRequest::STATUS_CANCELLED);
+        $adminToken = $this->tokenFor($this->factory->admin()); // fixtures before the first request
+
+        self::assertSame('cancelled', $this->api('POST', '/api/v1/absence-requests/' . $approved->getId() . '/cancel')['data']['status'], 'approved requests can be cancelled');
+        $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/cancel');
+        $this->assertProblem(409, 'cannot_cancel');
+
+        $this->withToken($adminToken);
+        $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/approve');
+        $this->assertProblem(409, 'not_pending');
+        self::assertQueuedEmailCount(0); // per request: the kernel reboots before the next one
+        $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/reject', ['reason' => 'Late']);
+        $this->assertProblem(409, 'not_pending');
+        self::assertQueuedEmailCount(0);
+
+        self::assertSame(AbsenceRequest::STATUS_CANCELLED, $this->reload($cancelled)->getStatus());
+    }
+
+    public function testRejectNeedsAReason(): void
+    {
+        $pending = $this->factory->absenceRequest($this->factory->user(), $this->vacation, '2030-03-04');
+        $this->actAs($this->factory->admin());
+
+        $body = $this->api('POST', '/api/v1/absence-requests/' . $pending->getId() . '/reject', []);
+
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'reason');
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->reload($pending)->getStatus());
+    }
 }
