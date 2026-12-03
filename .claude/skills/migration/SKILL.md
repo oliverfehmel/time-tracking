@@ -46,7 +46,7 @@ final class VersionYYYYMMDDHHMMSS extends AbstractMigration
 
 - `php bin/console doctrine:migrations:migrate` then `doctrine:migrations:migrate prev` then `migrate` again (up → down → up) on the dev DB — only with the user's OK, since it touches their data.
 - `php bin/console doctrine:schema:validate` — mapping must be in sync except for the known drift mentioned above.
-- `php bin/phpunit` (tests use the test DB from `.env.test`).
+- Migrate the test database too (`php bin/console doctrine:migrations:migrate --env=test --no-interaction`, see the `testing` skill), then `php bin/phpunit`.
 
 ## Document
 
