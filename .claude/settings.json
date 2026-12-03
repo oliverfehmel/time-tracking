@@ -27,6 +27,7 @@
       "Bash(git log:*)",
       "Bash(git show:*)",
       "Bash(git rev-parse:*)",
+      "Bash(git range-diff:*)",
       "Bash(git branch:*)",
       "Bash(git tag:*)",
       "Bash(gh pr view:*)",
