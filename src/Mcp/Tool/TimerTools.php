@@ -8,6 +8,7 @@ use App\Repository\SettingsRepository;
 use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
+use App\Service\LocalDay;
 use App\Service\OvertimeBalanceCalculator;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeEntryService;
@@ -55,9 +56,8 @@ final readonly class TimerTools
         $user     = $this->context->user();
         $settings = $this->settingsRepo->getOrCreate();
         $now      = $this->context->now();
-        $today    = $now->setTime(0, 0);
-        // setTime(): where summer time starts at midnight, today begins at 01:00, tomorrow at 00:00 again
-        $tomorrow = $today->modify('+1 day')->setTime(0, 0);
+        $today    = LocalDay::start($now);
+        $tomorrow = LocalDay::next($today);
 
         $todayEntries = $this->entryRepo->findForUserBetween($user, $today, $tomorrow);
         $todayNet     = $this->calc->applyDailyBreakRuleSeconds(
@@ -73,8 +73,8 @@ final readonly class TimerTools
             return ['worked' => $this->context->duration($ist), 'target' => $this->context->duration($soll), 'balance' => $this->context->signedDuration($ist - $soll)];
         };
 
-        $weekStart  = $today->modify('monday this week');
-        $monthStart = $today->modify('first day of this month')->setTime(0, 0);
+        $weekStart  = LocalDay::shift($today, 'monday this week');
+        $monthStart = LocalDay::shift($today, 'first day of this month');
         $running    = $this->entryRepo->findRunningForUser($user);
         $location   = $this->locationRepo->findForUserOnDate($user, $today);
         $balance    = $this->balanceCalc->currentBalance($user, $settings);
@@ -98,8 +98,8 @@ final readonly class TimerTools
                     ?? ($todayEntries !== [] ? $this->locationTypeRepo->findDefault()?->getName() : null),
                 'workLocationIsDefault' => $location === null,
             ],
-            'week'     => $period($weekStart, $weekStart->modify('+7 days')),
-            'month'    => $period($monthStart, $monthStart->modify('+1 month')),
+            'week'     => $period($weekStart, LocalDay::shift($weekStart, '+7 days')),
+            'month'    => $period($monthStart, LocalDay::shift($monthStart, '+1 month')),
             'overtimeBalance' => $balance === null ? null : $this->context->signedDuration($balance),
             'carryOver'       => $settings->isOvertimeCarryOver(),
             'halfDaysEnabled' => $settings->isHalfDaysEnabled(),

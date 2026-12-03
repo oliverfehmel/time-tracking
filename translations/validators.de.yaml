@@ -24,3 +24,4 @@ user.daily_work_minutes.range: Die tägliche Arbeitszeit muss zwischen 0 und 24 
 user.balance_start_date.range: Der Saldo-Beginn muss zwischen dem 01.01.1970 und dem 31.12.2999 liegen.
 user.opening_balance.range: Der Anfangssaldo muss zwischen -10.000 und 10.000 Stunden liegen.
 user.password_too_long: Das Passwort ist zu lang.
+time_entry.end_before_start: Das Ende muss nach dem Beginn liegen.

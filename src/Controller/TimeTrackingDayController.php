@@ -9,6 +9,7 @@ use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use App\Service\DomainRuleViolation;
+use App\Service\LocalDay;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeEntryService;
 use DateTimeImmutable;
@@ -43,8 +44,7 @@ final class TimeTrackingDayController extends AbstractController
         }
 
         $dayStart = new DateTimeImmutable($date . ' 00:00:00');
-        // Where summer time starts at midnight, the day begins at 01:00 and the next one at 00:00 again
-        $dayEnd   = $dayStart->modify('+1 day')->setTime(0, 0);
+        $dayEnd   = LocalDay::next($dayStart);
 
         return $this->render('time_tracking/day.html.twig', [
             'day'             => $dayStart,
@@ -113,7 +113,7 @@ final class TimeTrackingDayController extends AbstractController
         }
 
         $originalStart = $entry->getStartedAt();
-        $dayStart      = $originalStart->setTime(0, 0);
+        $dayStart      = LocalDay::start($originalStart);
         $date          = $dayStart->format('Y-m-d');
 
         if (!$this->editPolicy->isMonthEditable($dayStart)) {

@@ -3,6 +3,7 @@
 namespace App\Form;
 
 use App\Entity\TimeEntry;
+use App\Service\LocalDay;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Symfony\Component\Form\AbstractType;
@@ -12,6 +13,7 @@ use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 class TimeEntryType extends AbstractType
 {
@@ -47,12 +49,32 @@ class TimeEntryType extends AbstractType
                 'input' => 'datetime_immutable',
                 'with_seconds' => false,
                 'required' => !$running,
-                'constraints' => $running ? [] : [new Assert\NotNull(message: 'time_entry.end_time_required')],
                 'help' => $running ? 'time_tracking.end_time_help' : null,
                 'data' => $stoppedAt,
+                'constraints' => [
+                    ...($running ? [] : [new Assert\NotNull(message: 'time_entry.end_time_required')]),
+                    // A start typed into the gap of the switch to summer time moves an hour later and can pass the end
+                    // (00:30–01:15 where the day starts at 01:00). Only when both times were entered: an empty one is
+                    // reported at its field, and the times it leaves on the entry are not the user's input
+                    new Assert\Callback(static function (mixed $value, ExecutionContextInterface $context): void {
+                        $root  = $context->getRoot();
+                        $entry = $root->getData();
+                        if ($value instanceof DateTimeImmutable && $root->get('startTime')->getData() instanceof DateTimeImmutable
+                            && $entry instanceof TimeEntry && $entry->getStoppedAt() <= $entry->getStartedAt()) {
+                            $context->buildViolation('time_entry.end_before_start')->addViolation();
+                        }
+                    }),
+                ],
             ]);
 
-        $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart) {
+        // The times as typed: the transformer moves a time in the gap of the switch to summer time by an hour (00:30
+        // where it starts at midnight), although it can be meant for the next day
+        $typed = [];
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use (&$typed) {
+            $typed = is_array($event->getData()) ? $event->getData() : [];
+        });
+
+        $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart, &$typed) {
             /**
              * @var TimeEntry $entry
              * @var DateTimeImmutable|null $startTime
@@ -69,19 +91,37 @@ class TimeEntryType extends AbstractType
                 return;
             }
 
-            $start = $dayStart->setTime((int)$startTime->format('H'), (int)$startTime->format('i'));
+            [$startHour, $startMinute] = self::wallClock($typed['startTime'] ?? null, $startTime);
+            $start = $dayStart->setTime($startHour, $startMinute);
             $entry->setStartedAt($start);
 
             if ($endTime instanceof DateTimeImmutable) {
-                $end = $dayStart->setTime((int)$endTime->format('H'), (int)$endTime->format('i'));
+                [$endHour, $endMinute] = self::wallClock($typed['endTime'] ?? null, $endTime);
 
-                if ($end < $start) {
-                    $end = $end->modify('+1 day');
-                }
+                // An end before the start is on the next calendar day: a day of its own, as 00:30 does not exist on
+                // the first one where summer time starts at midnight
+                $end = $endHour * 60 + $endMinute < $startHour * 60 + $startMinute
+                    ? LocalDay::next($dayStart)->setTime($endHour, $endMinute)
+                    : $dayStart->setTime($endHour, $endMinute);
 
                 $entry->setStoppedAt($end);
             }
         });
+    }
+
+    /**
+     * Hour and minute of the submitted value "YYYY-MM-DDTHH:MM" (or with a space, which the transformer also
+     * accepts), else of the parsed time.
+     *
+     * @return array{int, int}
+     */
+    private static function wallClock(mixed $submitted, DateTimeImmutable $parsed): array
+    {
+        if (is_string($submitted) && preg_match('/^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/', $submitted, $m) === 1) {
+            return [(int) $m[1], (int) $m[2]];
+        }
+
+        return [(int) $parsed->format('H'), (int) $parsed->format('i')];
     }
 
     public function configureOptions(OptionsResolver $resolver): void

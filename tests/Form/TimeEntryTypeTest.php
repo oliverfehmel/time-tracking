@@ -72,6 +72,16 @@ final class TimeEntryTypeTest extends DatabaseTestCase
         self::assertSame('2026-11-06 02:30', $entry->getStoppedAt()->format('Y-m-d H:i'));
     }
 
+    public function testAnEntryWithoutDurationIsRefused(): void
+    {
+        $form = $this->form(new TimeEntry());
+
+        $form->submit(['startTime' => '2026-11-05T09:00', 'endTime' => '2026-11-05T09:00']);
+
+        self::assertFalse($form->isValid());
+        self::assertSame('time_entry.end_before_start', $form->get('endTime')->getErrors()[0]->getMessageTemplate());
+    }
+
     public function testEmptyEndKeepsARunningEntryRunning(): void
     {
         $entry = new TimeEntry();
@@ -103,6 +113,36 @@ final class TimeEntryTypeTest extends DatabaseTestCase
         self::assertCount(1, $errors);
         self::assertSame('time_entry.end_time_required', $errors[0]->getMessageTemplate());
         self::assertSame('2026-11-05 12:00', $entry->getStoppedAt()->format('Y-m-d H:i'), 'the end is left untouched');
+    }
+
+    public function testAClearedEndIsTheOnlyErrorAlsoWhenTheStartPassesTheOldEnd(): void
+    {
+        // The stored end (12:00) stays on the entry, but the user cleared it: only the missing end is reported
+        $entry = $this->entry('2026-11-05 08:00', '12:00');
+        $form  = $this->form($entry);
+
+        $form->submit(['startTime' => '2026-11-05T13:00', 'endTime' => '']);
+
+        self::assertFalse($form->isValid());
+        $errors = $form->get('endTime')->getErrors();
+        self::assertCount(1, $errors);
+        self::assertSame('time_entry.end_time_required', $errors[0]->getMessageTemplate());
+    }
+
+    public function testAnEmptyStartIsTheOnlyErrorWithAnEnteredEnd(): void
+    {
+        // Nothing is applied to the entry then, so its times are not the user's input
+        $timer = new TimeEntry();
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:00'));
+
+        foreach (['new entry' => [new TimeEntry(), false], 'running timer' => [$timer, true]] as $case => [$entry, $running]) {
+            $form = $this->form($entry, $running);
+            $form->submit(['startTime' => '', 'endTime' => '2026-11-05T17:00']);
+
+            self::assertFalse($form->isValid(), $case);
+            self::assertCount(1, $form->get('startTime')->getErrors(), $case);
+            self::assertCount(0, $form->get('endTime')->getErrors(), $case);
+        }
     }
 
     public function testStartIsRequired(): void

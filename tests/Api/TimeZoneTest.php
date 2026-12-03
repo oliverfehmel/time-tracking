@@ -36,4 +36,18 @@ final class TimeZoneTest extends ApiTestCase
         self::assertSame('2026-11-03T09:00:00+01:00', $created['data']['startedAt']);
         self::assertSame('2026-11-03 08:00:00', $this->em->getConnection()->fetchOne('SELECT started_at FROM time_entry WHERE id = ?', [$created['data']['id']]));
     }
+
+    public function testDayFiltersEndAtMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
+        $user = $this->factory->user();
+        $user->setTimeZone('America/Santiago');
+        $this->factory->save($user);
+        $me = $this->actAs($user);
+        $this->factory->timeEntry($me, '2030-09-08 13:00-03:00', '2030-09-08 14:00-03:00');
+        $this->factory->timeEntry($me, '2030-09-09 00:00-03:00', '2030-09-09 00:30-03:00');
+
+        $entries = $this->api('GET', '/api/v1/time-entries?from=2030-09-08&to=2030-09-08')['data'];
+        self::assertSame(['2030-09-08T13:00:00-03:00'], array_column($entries, 'startedAt'));
+    }
 }

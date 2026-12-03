@@ -128,6 +128,19 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame(5400, $live['monthBaseSeconds']);
     }
 
+    public function testTheMonthEndsAtMidnightAlsoWhenItsFirstDayBeginsAtOneOClock(): void
+    {
+        // Asunción skipped 00:00–01:00 on Sunday, 1 October 2023: October began at 01:00, November at 00:00 again
+        self::useAppTimeZone('America/Asuncion');
+        self::mockTime(new DateTimeImmutable('2023-10-01 15:00', new DateTimeZone('America/Asuncion')));
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2023-10-01 13:00', '2023-10-01 14:00');
+        // Entered in advance for the first half hour of November: not October's
+        $this->factory->timeEntry($user, '2023-11-01 00:00', '2023-11-01 00:30');
+
+        self::assertSame('1:00', $this->builder()->build($user)['monthIst']);
+    }
+
     public function testTodayCountsTowardsTheLiveBalanceOnlyFromTheBalanceStart(): void
     {
         $startsToday = $this->factory->user();

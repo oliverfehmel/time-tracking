@@ -40,7 +40,7 @@ final class DashboardDataBuilder
     {
         $settings = $this->settingsRepo->getOrCreate();
         $now      = DateTimeImmutable::createFromInterface($this->clock->now());
-        $today    = $now->setTime(0, 0);
+        $today    = LocalDay::start($now);
 
         $timeData    = $this->buildTimeData($user, $now, $today, $settings);
         $absenceData = $this->buildAbsenceData($user, $now, $today);
@@ -71,20 +71,19 @@ final class DashboardDataBuilder
     /** Today's worked seconds up to $now, before the auto-pause */
     private function todayRawSeconds(User $user, DateTimeImmutable $now): int
     {
-        $today    = $now->setTime(0, 0);
-        // setTime(): where summer time starts at midnight, today begins at 01:00, tomorrow at 00:00 again
-        $tomorrow = $today->modify('+1 day')->setTime(0, 0);
+        $today    = LocalDay::start($now);
+        $tomorrow = LocalDay::next($today);
 
         return $this->calc->workedSecondsInRange($this->timeEntryRepo->findForUserBetween($user, $today, $tomorrow), $today, $tomorrow, $now);
     }
 
     private function buildTimeData(User $user, DateTimeImmutable $now, DateTimeImmutable $today, Settings $settings): array
     {
-        $tomorrowStart = $today->modify('+1 day')->setTime(0, 0);
-        $weekStart     = $today->modify('monday this week');
-        $weekEnd       = $weekStart->modify('+7 days');
-        $monthStart    = $today->modify('first day of this month')->setTime(0, 0);
-        $monthEnd      = $monthStart->modify('+1 month');
+        $tomorrowStart = LocalDay::next($today);
+        $weekStart     = LocalDay::shift($today, 'monday this week');
+        $weekEnd       = LocalDay::shift($weekStart, '+7 days');
+        $monthStart    = LocalDay::shift($today, 'first day of this month');
+        $monthEnd      = LocalDay::shift($monthStart, '+1 month');
 
         $todayRaw = $this->todayRawSeconds($user, $now);
         $todayNet = $this->calc->applyDailyBreakRuleSeconds($todayRaw, $settings);
@@ -109,7 +108,7 @@ final class DashboardDataBuilder
             // The running timer's start can be corrected in the entry form ("edit" next to "since 08:50")
             'runningEditable'     => $running !== null
                 && $this->editPolicy->isEditingAllowed()
-                && $this->editPolicy->isMonthEditable($running->getStartedAt()->setTime(0, 0)),
+                && $this->editPolicy->isMonthEditable(LocalDay::start($running->getStartedAt())),
             'live'                => $running === null ? null : [
                 'entryId'               => $running->getId(),
                 // An entry can be given a start ahead of now: it only counts from then on
@@ -152,8 +151,8 @@ final class DashboardDataBuilder
     private function buildAbsenceData(User $user, DateTimeImmutable $now, DateTimeImmutable $today): array
     {
         $year          = (int) $now->format('Y');
-        $yearStart     = new DateTimeImmutable("$year-01-01")->setTime(0, 0);
-        $nextYearStart = new DateTimeImmutable(($year + 1) . "-01-01")->setTime(0, 0);
+        $yearStart     = LocalDay::shift($today, 'first day of january this year');
+        $nextYearStart = LocalDay::shift($yearStart, '+1 year');
 
         $holidayDates = $this->buildHolidayDates($user, $yearStart, $nextYearStart);
         $summaries    = $this->buildAbsenceSummaries($user, $year, $yearStart, $nextYearStart, $holidayDates);

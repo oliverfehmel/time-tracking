@@ -111,9 +111,8 @@ final class TimeTrackingCalculator
             $start = max($startedAt, $from);
             $end   = min($stoppedAt ?? $now, $to);
 
-            for ($day = $start->setTimezone($zone)->setTime(0, 0); $day < $end; $day = $next) {
-                // setTime(): where summer time starts at midnight, the day begins at 01:00, the next one at 00:00 again
-                $next    = $day->modify('+1 day')->setTime(0, 0);
+            for ($day = LocalDay::start($start->setTimezone($zone)); $day < $end; $day = $next) {
+                $next    = LocalDay::next($day);
                 $seconds = min($end, $next)->getTimestamp() - max($start, $day)->getTimestamp();
                 if ($seconds > 0) {
                     $key          = $day->format('Y-m-d');

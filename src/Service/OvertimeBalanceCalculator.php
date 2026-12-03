@@ -93,7 +93,7 @@ final readonly class OvertimeBalanceCalculator
     /** Local midnight of today */
     private function today(): DateTimeImmutable
     {
-        return DateTimeImmutable::createFromInterface($this->clock->now())->setTime(0, 0);
+        return LocalDay::start($this->clock->now());
     }
 
     /**
@@ -106,7 +106,7 @@ final readonly class OvertimeBalanceCalculator
         }
 
         $now    ??= DateTimeImmutable::createFromInterface($this->clock->now());
-        $tomorrow = $now->setTime(0, 0)->modify('+1 day');
+        $tomorrow = LocalDay::next($now);
         // Only start and end, not entities: the range can span the user's whole history
         $entries  = $this->timeEntryRepo->findIntervalsForUserBetween($user, $from, $to);
         $ist      = $this->calc->sumNetSecondsPerDay($entries, $from, $to, $now, $settings);

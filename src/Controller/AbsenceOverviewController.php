@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Service\AbsenceOverviewBuilder;
+use App\Service\LocalDay;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -37,6 +38,6 @@ final class AbsenceOverviewController extends AbstractController
             return new DateTimeImmutable($param . '-01');
         }
 
-        return DateTimeImmutable::createFromInterface($this->clock->now())->modify('first day of this month')->setTime(0, 0);
+        return LocalDay::shift($this->clock->now(), 'first day of this month');
     }
 }

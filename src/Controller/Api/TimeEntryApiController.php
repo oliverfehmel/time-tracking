@@ -12,6 +12,7 @@ use App\Api\OpenApi\ProblemResponse;
 use App\Api\View\TimeEntryView;
 use App\Entity\TimeEntry;
 use App\Repository\TimeEntryRepository;
+use App\Service\LocalDay;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeEntryService;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -56,7 +57,7 @@ final class TimeEntryApiController extends AbstractApiController
             $qb->andWhere('(t.stoppedAt IS NULL OR t.stoppedAt > :from)')->setParameter('from', ApiDates::parseDate($query->from));
         }
         if ($query->to !== null) {
-            $qb->andWhere('t.startedAt < :to')->setParameter('to', ApiDates::parseDate($query->to)->modify('+1 day'));
+            $qb->andWhere('t.startedAt < :to')->setParameter('to', LocalDay::next(ApiDates::parseDate($query->to)));
         }
 
         return $this->paginate($qb, $query, TimeEntryView::from(...));

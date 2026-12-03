@@ -113,7 +113,7 @@ final class UserYearReportBuilder
     {
         $now       = DateTimeImmutable::createFromInterface($this->clock->now());
         $yearStart = new DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $year));
-        $yearEnd   = $yearStart->modify('+1 year');
+        $yearEnd   = LocalDay::shift($yearStart, '+1 year');
 
         $entries            = $this->timeEntryRepo->findForUserBetween($user, $yearStart, $yearEnd);
         $holidaySet         = $this->buildHolidaySet($user, $yearStart, $yearEnd);
@@ -192,13 +192,13 @@ final class UserYearReportBuilder
         DateTimeImmutable $now,
     ): array {
         $monthStart = new DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $m));
-        $monthEnd   = $monthStart->modify('+1 month');
+        $monthEnd   = LocalDay::shift($monthStart, '+1 month');
         $monthKey   = $monthStart->format('Y-m');
 
         $daysWithEntries  = $byMonthDay[$monthKey] ?? [];
         ksort($daysWithEntries);
 
-        $tomorrow         = $now->setTime(0, 0)->modify('+1 day');
+        $tomorrow         = LocalDay::next($now);
         $sollEnd          = $monthEnd <= $tomorrow ? $monthEnd : $tomorrow;
         $monthSollSeconds = $monthStart < $tomorrow
             ? $this->sollCalc->sollSecondsForRange($user, $monthStart, $sollEnd)
@@ -206,7 +206,7 @@ final class UserYearReportBuilder
         $monthIstSeconds  = 0;
         $dayRows          = [];
 
-        for ($day = $monthStart; $day < $monthEnd; $day = $day->modify('+1 day')) {
+        for ($day = $monthStart; $day < $monthEnd; $day = LocalDay::next($day)) {
             $row              = $this->buildDayRow($user, $day, $allEntries, $daysWithEntries, $holidaySet, $absenceSets, $workLocationMap, $defaultLocationType, $settings, $now);
             $monthIstSeconds += $row['netSeconds'];
             $dayRows[]        = $row;
@@ -242,9 +242,8 @@ final class UserYearReportBuilder
         Settings $settings,
         DateTimeImmutable $now,
     ): array {
-        $dayStart  = $day->setTime(0, 0);
-        // setTime(): where summer time starts at midnight, that day begins at 01:00, the next one at 00:00 again
-        $dayEnd    = $dayStart->modify('+1 day')->setTime(0, 0);
+        $dayStart  = LocalDay::start($day);
+        $dayEnd    = LocalDay::next($dayStart);
         $dayKey    = $dayStart->format('Y-m-d');
         $dow       = (int) $dayStart->format('N');
 
@@ -255,7 +254,7 @@ final class UserYearReportBuilder
         $isAbsence       = $absenceFraction > 0;
         $workFraction    = $isWorkday ? DayPortion::workFraction($holidayFraction, $absenceFraction) : 0.0;
 
-        $isFuture       = $dayStart > $now->setTime(0, 0);
+        $isFuture       = $dayStart > LocalDay::start($now);
         // Like WorktimeSollCalculator: no Soll in the future or before the user's balance start
         $daySollSeconds = !$isFuture && !WorktimeSollCalculator::isBeforeBalanceStart($user, $dayStart)
             ? (int) round($workFraction * $user->getDailyWorkMinutes() * 60)

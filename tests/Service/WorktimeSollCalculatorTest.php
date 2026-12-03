@@ -46,6 +46,25 @@ final class WorktimeSollCalculatorTest extends TestCase
         $this->assertSame(5 * 8 * 3600, $this->calc->sollSecondsForRange($user, $from, $to));
     }
 
+    public function testSoll_countsEveryDayAcrossTheSwitchToSummerTimeAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: the days after it start at 01:00 when counted on
+        // with "+1 day", but they are still counted once each — Mon 2 – Fri 13 Sep, exclusive bounds on midnights
+        $zone = new \DateTimeZone('America/Santiago');
+        $user = $this->makeUser(480);
+
+        $this->holidayRepo->method('findForUserBetween')->willReturn([]);
+        $this->absenceRepo->method('findApprovedForUserBetween')->willReturn([]);
+
+        $twoWeeks = $this->calc->sollSecondsForRange($user, new DateTimeImmutable('2030-09-02', $zone), new DateTimeImmutable('2030-09-14', $zone));
+        $untilSwitch = $this->calc->sollSecondsForRange($user, new DateTimeImmutable('2030-09-02', $zone), new DateTimeImmutable('2030-09-08', $zone));
+        $fromSwitch  = $this->calc->sollSecondsForRange($user, new DateTimeImmutable('2030-09-08', $zone), new DateTimeImmutable('2030-09-10', $zone));
+
+        $this->assertSame(10 * 8 * 3600, $twoWeeks);
+        $this->assertSame(5 * 8 * 3600, $untilSwitch);
+        $this->assertSame(1 * 8 * 3600, $fromSwitch);
+    }
+
     public function testSoll_startsOnTheUsersBalanceStart(): void
     {
         // Mon 15 – Fri 19 Jan 2024, first working day Wed 17 Jan
