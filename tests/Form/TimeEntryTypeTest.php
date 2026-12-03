@@ -129,6 +129,22 @@ final class TimeEntryTypeTest extends DatabaseTestCase
         self::assertSame('time_entry.end_time_required', $errors[0]->getMessageTemplate());
     }
 
+    public function testAnEmptyStartIsTheOnlyErrorWithAnEnteredEnd(): void
+    {
+        // Nothing is applied to the entry then, so its times are not the user's input
+        $timer = new TimeEntry();
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:00'));
+
+        foreach (['new entry' => [new TimeEntry(), false], 'running timer' => [$timer, true]] as $case => [$entry, $running]) {
+            $form = $this->form($entry, $running);
+            $form->submit(['startTime' => '', 'endTime' => '2026-11-05T17:00']);
+
+            self::assertFalse($form->isValid(), $case);
+            self::assertCount(1, $form->get('startTime')->getErrors(), $case);
+            self::assertCount(0, $form->get('endTime')->getErrors(), $case);
+        }
+    }
+
     public function testStartIsRequired(): void
     {
         $entry = $this->entry('2026-11-05 08:00', '12:00');
