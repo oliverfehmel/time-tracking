@@ -15,7 +15,8 @@ use Twig\Extension\CoreExtension;
  * and the database stores UTC. {@see apply()} switches that default — at the start of every request to the
  * authenticated user, and to another user whose data an admin works on (API userId, MCP userId, admin year report), so
  * a user's days are always their own local days. Switch before loading the user's time entries: hydrated values keep
- * the zone they were read in.
+ * the zone they were read in. To work on several users in a row (e.g. a list), use {@see runAs()}, which switches back
+ * to the zone that was in effect before.
  */
 final readonly class UserTimeZone
 {
