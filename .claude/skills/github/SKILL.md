@@ -80,7 +80,7 @@ Before opening the PR, make sure:
 - Local PHP is 8.5 and production runs 8.5 — code and `composer.lock` must still work on 8.4.
 - Status: `gh pr checks <n>`. Failures: `gh run view <run-id> --log-failed`.
   - Test failure: reproduce locally with the failing test before fixing (`php bin/phpunit --filter <name>`). A failure only on CI usually means PHP 8.4, MariaDB, UTC vs. local zone, or test order.
-  - Coverage below the minimum: the summary with the uncovered lines is only in the run's step summary in the browser (`gh run view <run-id> --web`), not in the logs. From the CLI, run the coverage locally (`testing` skill) or download the HTML report, the `coverage-html` artifact (`gh run download <run-id> -n coverage-html -D <scratch dir>`). Add tests for the new code instead of lowering the threshold.
+  - Coverage below the minimum: the per-class summary is only in the run's step summary in the browser (`gh run view <run-id> --web`), not in the logs. The uncovered lines are in the HTML report: run the coverage locally (`testing` skill) or download the `coverage-html` artifact (`gh run download <run-id> -n coverage-html -D <scratch dir>`). Add tests for the new code instead of lowering the threshold.
   - Never re-run a failed job just hoping it passes; find out why it failed first.
 
 ## Ready to merge

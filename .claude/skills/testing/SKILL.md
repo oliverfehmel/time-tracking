@@ -60,7 +60,8 @@ CI fails below **97 % line coverage**. Check locally (needs pcov or Xdebug with 
 
 ```bash
 php bin/phpunit --coverage-clover var/coverage/clover.xml && php .github/check-coverage.php var/coverage/clover.xml 97
-php bin/phpunit --coverage-text --show-uncovered-for-coverage-text   # which lines are missing
+php bin/phpunit --coverage-text --show-uncovered-for-coverage-text   # per class, incl. classes without any coverage
+php bin/phpunit --coverage-html var/coverage/html                     # the uncovered lines themselves (open index.html)
 ```
 
 New code should be covered by its own tests, not lifted over the line by unrelated ones. If the DB or a coverage driver is not available, say so instead of claiming the suite passed.
