@@ -345,6 +345,12 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         $timer->setStartedAt(new DateTimeImmutable('2026-11-05 09:00'));
         self::assertSame('timer_start_overlaps', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
 
+        // Also when it is stopped at the same time: the start the user entered is not silently trimmed
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 09:30'));
+        $timer->setStoppedAt(new DateTimeImmutable('2026-11-05 09:55'));
+        self::assertSame('timer_start_overlaps', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+        self::assertTrue($timer->isRunning(), 'the rejected change is reverted');
+
         // Right after the meeting is free
         $timer->setStartedAt(new DateTimeImmutable('2026-11-05 09:45'));
         self::assertFalse($this->service->update($timer, $original));
