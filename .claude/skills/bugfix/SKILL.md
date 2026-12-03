@@ -17,7 +17,8 @@ argument-hint: "<issue number or short description of the bug>"
 - Write the test **before** the fix, at the lowest level that shows the bug (service test over functional test, unless the bug is in the controller, form, template or routing). The `testing` skill tells you which base class and fixtures to use.
 - Run it and see it fail **for the reason in the report** — an error from a broken fixture does not count. Mention the failing output in the PR.
 - If the bug can be reached through several entry points (UI, API, MCP), add a test for each entry point that has its own code (e.g. its own parsing or access check).
-- If a reproduction is impossible (environment, data you cannot see), say so and describe what you verified instead.
+- **Flaky test**: the "failing test" already exists — find the condition that makes it fail. Note when the failing run happened (file times of `var/coverage/`, position in the run), what ran in parallel against the test database, and whether the test depends on the real clock (no `mockTime()`, "today" in fixtures). Then try to force the condition: pin the clock to the failing time, run the class in a loop, rerun the suite in the same order (with coverage if the failure happened there). Do not change code or tests until the failure can be reproduced or the cause is clear from the code.
+- If a reproduction is impossible (environment, data you cannot see, a flake that never recurs), say so and describe what you verified instead — that is a valid result; do not open a fix PR without a cause.
 
 ## 3. Fix the root cause
 
