@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Entity\ExternalAccess;
+use App\Entity\OAuthClient;
 use App\Entity\OAuthGrant;
 use App\Entity\User;
 use App\Tests\Support\FunctionalTestCase;
@@ -59,6 +60,61 @@ final class OAuthFlowTest extends FunctionalTestCase
         } finally {
             $limiter->reset();
         }
+    }
+
+    public function testRegistrationLimitIsPerAddressAndCreatesNoClient(): void
+    {
+        $limited = '198.51.100.' . random_int(1, 254);
+        $other   = '203.0.113.' . random_int(1, 254);
+        /** @var RateLimiterFactoryInterface $factory */
+        $factory = self::getContainer()->get('limiter.oauth_register');
+        $limiter = $factory->create($limited);
+        $limiter->reset();
+        $factory->create($other)->reset();
+        $limiter->consume($limiter->consume(0)->getRemainingTokens());
+        $clients = $this->em->getRepository(OAuthClient::class)->count([]);
+
+        try {
+            $this->registerFrom($limited);
+            self::assertResponseStatusCodeSame(429);
+            self::assertSame($clients, $this->em->getRepository(OAuthClient::class)->count([]));
+
+            $this->registerFrom($other);
+            self::assertResponseStatusCodeSame(201);
+        } finally {
+            $limiter->reset();
+            $factory->create($other)->reset();
+        }
+    }
+
+    public function testParallelRefreshWithinTheGracePeriodAndReuseAfterIt(): void
+    {
+        self::mockTime('2026-11-05 10:00:00');
+        $user = $this->factory->user();
+        $this->loginAs($user);
+        $client = $this->register();
+        $tokens = $this->token(['grant_type' => 'authorization_code', 'code' => $this->consent($client['client_id']), 'client_id' => $client['client_id'], 'code_verifier' => $this->verifier]);
+
+        $first = $this->token(['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token'], 'client_id' => $client['client_id']]);
+        self::assertResponseIsSuccessful();
+
+        // A second request of the same client with the old token, a few seconds later: the same current refresh token
+        self::mockTime('2026-11-05 10:00:09');
+        $parallel = $this->token(['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token'], 'client_id' => $client['client_id']]);
+        self::assertResponseIsSuccessful();
+        self::assertSame($first['refresh_token'], $parallel['refresh_token']);
+        self::assertSame(200, $this->mcpInitialize($parallel['access_token']));
+
+        // After the grace period the old token can only be a copy: the connection and all its tokens are revoked
+        self::mockTime('2026-11-05 10:00:30');
+        $reuse = $this->token(['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token'], 'client_id' => $client['client_id']]);
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('invalid_grant', $reuse['error']);
+        self::assertNull($this->em->getRepository(OAuthGrant::class)->findOneBy(['user' => $user]));
+        self::assertSame(401, $this->mcpInitialize($first['access_token']));
+
+        $this->token(['grant_type' => 'refresh_token', 'refresh_token' => $first['refresh_token'], 'client_id' => $client['client_id']]);
+        self::assertSame('invalid_grant', $this->json()['error']);
     }
 
     public function testDiscoveryDocuments(): void
@@ -358,6 +414,13 @@ final class OAuthFlowTest extends FunctionalTestCase
         ], JSON_THROW_ON_ERROR));
 
         return $this->client->getResponse()->getStatusCode() === 404 ? [] : $this->json();
+    }
+
+    private function registerFrom(string $ip): void
+    {
+        $this->client->request('POST', '/oauth/register', [], [], ['CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => $ip], json_encode([
+            'redirect_uris' => [self::REDIRECT], 'token_endpoint_auth_method' => 'none',
+        ], JSON_THROW_ON_ERROR));
     }
 
     /**

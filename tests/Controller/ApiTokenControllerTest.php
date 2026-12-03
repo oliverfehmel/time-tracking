@@ -109,9 +109,12 @@ final class ApiTokenControllerTest extends FunctionalTestCase
         self::assertCount(0, $crawler->filter('form[name="api_token_create"]'));
         self::assertSelectorExists('.alert-warning');
 
-        $this->client->request('POST', '/profile/api-tokens', ['api_token_create' => ['name' => 'sneaky', 'scope' => 'read', 'validity' => 'never']]);
+        // A valid form (stateless CSRF value), so only the impersonation guard can keep the token from being created
+        $this->client->request('POST', '/profile/api-tokens', ['api_token_create' => ['name' => 'sneaky', 'scope' => 'read', 'validity' => 'never', '_token' => 'csrf-token']]);
         self::assertResponseRedirects('/profile/api-tokens');
+        $this->assertFlash('error', 'api_token.impersonation_forbidden');
         self::assertNull($this->em->getRepository(ApiToken::class)->findOneBy(['user' => $user]));
+        self::assertSame(0, $this->em->getRepository(ApiToken::class)->count([]), 'not for the impersonating admin either');
     }
 
     public function testAdminSeesAndRevokesTokensOfUser(): void

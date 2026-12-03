@@ -11,6 +11,7 @@ use App\Repository\OAuthAuthorizationCodeRepository;
 use App\Security\OAuth\OAuthError;
 use App\Security\OAuth\OAuthServer;
 use App\Tests\Support\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Lifetimes and rotation of the OAuth server (the HTTP flow is covered by OAuthFlowTest).
@@ -83,6 +84,143 @@ final class OAuthServerTest extends DatabaseTestCase
         self::assertNull($this->server->findValidAccessToken($second['access_token']));
     }
 
+    public function testGracePeriodEndsExactlyTenSecondsAfterTheRotation(): void
+    {
+        [$client, $code] = $this->authorize();
+        $first = $this->exchange($client, $code);
+        $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]);
+
+        self::mockTime('2026-11-05 10:00:10');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $first['refresh_token']]))->error);
+        self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]), 'the connection is revoked');
+    }
+
+    public function testRefreshesWithinTheGracePeriodDoNotRotateAgain(): void
+    {
+        [$client, $code] = $this->authorize();
+        $first   = $this->exchange($client, $code);
+        $current = $this->server->refresh($client, ['refresh_token' => $first['refresh_token']])['refresh_token'];
+
+        self::mockTime('2026-11-05 10:00:05');
+        self::assertSame($current, $this->server->refresh($client, ['refresh_token' => $first['refresh_token']])['refresh_token']);
+        self::assertSame($current, $this->server->refresh($client, ['refresh_token' => $first['refresh_token']])['refresh_token']);
+        self::assertSame(2, $this->em->getRepository(OAuthGrant::class)->findOneBy([])->getRefreshTokenGeneration());
+
+        // After the grace period, the current token keeps working and rotates normally
+        self::mockTime('2026-11-05 10:01:00');
+        self::assertNotSame($current, $this->server->refresh($client, ['refresh_token' => $current])['refresh_token']);
+    }
+
+    public function testRefreshTokenOfAnotherClientIsRejectedWithoutRevokingTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($this->client(), ['refresh_token' => $tokens['refresh_token']]))->error);
+        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token']]));
+    }
+
+    public function testValidlySignedFutureGenerationIsRejectedWithoutRevokingTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+        $family = $this->em->getRepository(OAuthGrant::class)->findOneBy([])->getRefreshTokenFamily();
+        $secret = (string) static::getContainer()->getParameter('kernel.secret');
+        $sign   = static fn(int $generation): string => sprintf('ttr_%s.%d.%s', $family, $generation, hash_hmac('sha256', 'oauth-refresh:' . $family . ':' . $generation, $secret));
+        // Signed exactly like the real tokens, so the rejection below comes from the generation, not the signature
+        self::assertSame($tokens['refresh_token'], $sign(1));
+        $future = $sign(5);
+
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $future]))->error);
+        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token']]));
+    }
+
+    public function testRefreshRequiresAToken(): void
+    {
+        [$client] = $this->authorize();
+
+        self::assertSame('invalid_request', $this->catchError(fn() => $this->server->refresh($client, []))->error);
+        self::assertSame('invalid_request', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => '']))->error);
+    }
+
+    public function testReadOnlyConnectionCannotBeRefreshedIntoWriteAccess(): void
+    {
+        $client  = $this->client();
+        $request = $this->server->validateAuthorizationRequest($this->params($client), ['http://localhost/mcp']);
+        $tokens  = $this->exchange($client, $this->server->issueCode($request, $this->user, false));
+        self::assertSame('read', $tokens['scope']);
+
+        self::assertSame('invalid_scope', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token'], 'scope' => 'read write']))->error);
+
+        $refreshed = $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token'], 'scope' => 'read']);
+        self::assertSame('read', $refreshed['scope']);
+        self::assertFalse($this->server->findValidAccessToken($refreshed['access_token'])->allowsWrite());
+    }
+
+    public function testRevokingAnAccessTokenKeepsTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+
+        // Another client cannot revoke it
+        $this->server->revoke($this->client(), $tokens['access_token']);
+        self::assertNotNull($this->server->findValidAccessToken($tokens['access_token']));
+
+        $this->server->revoke($client, $tokens['access_token']);
+        self::assertNull($this->server->findValidAccessToken($tokens['access_token']));
+        self::assertArrayHasKey('access_token', $this->server->refresh($client, ['refresh_token' => $tokens['refresh_token']]));
+    }
+
+    public function testRefreshTokenCanOnlyBeRevokedByItsClient(): void
+    {
+        [$client, $code] = $this->authorize();
+        $tokens = $this->exchange($client, $code);
+
+        $this->server->revoke($this->client(), $tokens['refresh_token']);
+        self::assertSame(1, $this->em->getRepository(OAuthGrant::class)->count([]));
+
+        $this->server->revoke($client, $tokens['refresh_token']);
+        self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]));
+        self::assertNull($this->server->findValidAccessToken($tokens['access_token']));
+    }
+
+    /**
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function invalidRegistrations(): iterable
+    {
+        $uris = ['redirect_uris' => ['https://example.org/cb']];
+
+        yield 'list instead of object'   => [[['https://example.org/cb']], 'invalid_client_metadata'];
+        yield 'scalar body'              => ['client', 'invalid_client_metadata'];
+        yield 'no redirect uris'         => [['client_name' => 'x'], 'invalid_redirect_uri'];
+        yield 'empty redirect uris'      => [['redirect_uris' => []], 'invalid_redirect_uri'];
+        yield 'redirect uris as object'  => [['redirect_uris' => ['a' => 'https://example.org/cb']], 'invalid_redirect_uri'];
+        yield 'too many redirect uris'   => [['redirect_uris' => array_map(static fn(int $i) => 'https://example.org/cb' . $i, range(1, 11))], 'invalid_redirect_uri'];
+        yield 'non-string redirect uri'  => [['redirect_uris' => [42]], 'invalid_redirect_uri'];
+        yield 'plain http redirect uri'  => [['redirect_uris' => ['http://example.org/cb']], 'invalid_redirect_uri'];
+        yield 'unknown auth method'      => [$uris + ['token_endpoint_auth_method' => 'private_key_jwt'], 'invalid_client_metadata'];
+        yield 'implicit response type'   => [$uris + ['response_types' => ['token']], 'invalid_client_metadata'];
+        yield 'without authorization code grant' => [$uris + ['grant_types' => ['refresh_token']], 'invalid_client_metadata'];
+        yield 'unknown scope'            => [$uris + ['scope' => 'read admin'], 'invalid_client_metadata'];
+    }
+
+    #[DataProvider('invalidRegistrations')]
+    public function testInvalidRegistrationsAreRejected(mixed $metadata, string $error): void
+    {
+        self::assertSame($error, $this->catchError(fn() => $this->server->register($metadata))->error);
+        self::assertSame(0, $this->em->getRepository(OAuthClient::class)->count([]));
+    }
+
+    public function testRegistrationCleansTheClientName(): void
+    {
+        $response = $this->server->register(['redirect_uris' => ['https://example.org/cb', 'https://example.org/cb'], 'client_name' => "  Claude\u{0007}\nDesktop " . str_repeat('x', 200), 'scope' => 'read']);
+
+        self::assertSame(100, mb_strlen($response['client_name']));
+        self::assertStringStartsWith('Claude Desktop x', $response['client_name']);
+        self::assertSame(['https://example.org/cb'], $response['redirect_uris'], 'duplicates are removed');
+    }
+
     public function testReuseOfARefreshTokenSeveralGenerationsOldRevokesTheConnection(): void
     {
         [$client, $code] = $this->authorize();
@@ -97,6 +235,21 @@ final class OAuthServerTest extends DatabaseTestCase
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]))->error);
         self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $third['refresh_token']]))->error, 'the thief lost access, too');
         self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]));
+    }
+
+    public function testReuseOfAnOlderGenerationWithinTheGracePeriodRevokesTheConnection(): void
+    {
+        [$client, $code] = $this->authorize();
+        $stolen = $this->exchange($client, $code);
+        $second = $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]);
+        self::mockTime('2026-11-05 10:00:10');
+        $third = $this->server->refresh($client, ['refresh_token' => $second['refresh_token']]);
+
+        // Within the grace period of the newest rotation only the previous generation is accepted, not generation 1
+        self::mockTime('2026-11-05 10:00:15');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $stolen['refresh_token']]))->error);
+        self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]), 'the connection is revoked');
+        self::assertSame('invalid_grant', $this->catchError(fn() => $this->server->refresh($client, ['refresh_token' => $third['refresh_token']]))->error);
     }
 
     public function testRefreshTokensAreSignedAndCarryNoSecretInTheDatabase(): void
