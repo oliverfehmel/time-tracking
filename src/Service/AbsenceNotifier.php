@@ -6,12 +6,18 @@ use App\Entity\AbsenceRequest;
 use DateTimeInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Mails about absence requests, in the organisation's language (the default locale): the language of the request that
+ * triggers them (e.g. Accept-Language of the REST API or MCP) is the caller's, not the recipients'. Twig renders the body
+ * in the locale set on the mail.
+ */
 final readonly class AbsenceNotifier
 {
     public function __construct(
@@ -21,6 +27,8 @@ final readonly class AbsenceNotifier
         private UrlGeneratorInterface $urlGenerator,
         private TranslatorInterface   $translator,
         private string                $mailFrom,
+        #[Autowire('%kernel.default_locale%')]
+        private string                $locale,
     ) {}
 
     public function sendDecision(AbsenceRequest $absence, bool $approved): bool
@@ -41,6 +49,7 @@ final readonly class AbsenceNotifier
         $email = new TemplatedEmail()
             ->from(new Address($this->mailFrom, 'TimeTracker'))
             ->to(new Address($recipient->getEmail(), $recipient->getName() ?: $recipient->getEmail()))
+            ->locale($this->locale)
             ->subject($this->buildSubject($approved, $start, $end))
             ->htmlTemplate($approved
                 ? 'emails/absence_request_approved.html.twig'
@@ -77,7 +86,7 @@ final readonly class AbsenceNotifier
 
         return $this->translator->trans($approved ? 'email.absence_approved.subject' : 'email.absence_rejected.subject', [
             'range' => $range,
-        ]);
+        ], locale: $this->locale);
     }
 
     public function sendCreatedNotification(AbsenceRequest $absence, array $adminEmails, int $year): bool
@@ -96,11 +105,12 @@ final readonly class AbsenceNotifier
         $email = (new TemplatedEmail())
             ->from(new Address($this->mailFrom, 'TimeTracker'))
             ->to(...array_map(fn(string $addr) => new Address($addr), $adminEmails))
+            ->locale($this->locale)
             ->subject($this->translator->trans('email.absence_created.subject', [
                 'user' => $user->getName() ?: $user->getEmail(),
                 'start' => $start->format('d.m.Y'),
                 'end' => $end->format('d.m.Y'),
-            ]))
+            ], locale: $this->locale))
             ->htmlTemplate('emails/absence_request_created.html.twig')
             ->context([
                 'absence'     => $absence,

@@ -28,7 +28,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * parsing of the loose date/time input language models send, and turning business rule violations into tool errors
  * the model can read and react to.
  *
- * Tool errors are {@see ToolCallException}s with a translated message (default locale of the app); everything else
+ * Tool errors are {@see ToolCallException}s with a translated message (in the request's language, see
+ * {@see \App\EventListener\AcceptLanguageListener}); everything else
  * would become an opaque JSON-RPC internal error.
  */
 final readonly class McpContext
