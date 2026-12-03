@@ -12,7 +12,7 @@ The point of this skill is **objectivity**: the review is done by the `reviewer`
 
 From `$ARGUMENTS`:
 
-- A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the head SHA — the review covers exactly that commit. If the PR already has review comments (`gh pr view 12 --comments`, inline ones via `gh api repos/oliverfehmel/time-tracking/pulls/12/comments --paginate`), collect them **for yourself** (step 3) — they are not passed to the reviewer.
+- A number (`12`, `#12`) → PR. Check it exists: `gh pr view 12 --json number,title,headRefName,baseRefName,state,headRefOid`. Note the full head SHA — the review covers exactly that commit — and make it available locally: `git fetch origin` (or `git fetch origin <sha>` if `git rev-parse --verify --quiet '<sha>^{commit}'` still fails). If the PR already has review comments (`gh pr view 12 --comments`, inline ones via `gh api repos/oliverfehmel/time-tracking/pulls/12/comments --paginate`), collect them **for yourself** (step 3) — they are not passed to the reviewer.
 - A branch name → `git fetch origin`, then diff `origin/main...origin/<branch>` (or the local branch if it was never pushed). Note `git rev-parse <the ref you diffed>` as the reviewed head SHA. If the branch exists both locally and on `origin` (`git show-ref --verify --quiet refs/heads/<branch>` and `… refs/remotes/origin/<branch>`), say so when the local branch has commits that are not pushed (`git rev-list --count origin/<branch>..<branch>`): they are not part of the review. If it exists only locally, the review covers the local branch.
 - Empty → current branch vs. `main` plus uncommitted changes (`git status`, `git diff main...HEAD`, `git diff`). If there is nothing to review, say so and stop. Uncommitted changes have no SHA: say in the report that the review covers an uncommitted state; a later re-review then covers the whole current diff again (commit only if the user asks).
 
@@ -20,7 +20,8 @@ From `$ARGUMENTS`:
 
 Use the Agent tool with `subagent_type: "reviewer"`. The prompt contains **only**:
 
-- how to get the diff (e.g. "Review PR #12: run `gh pr diff 12` and `gh pr view 12`" or "Review the diff `git diff main...HEAD` plus uncommitted changes from `git diff`"),
+- how to get the diff, always pinned to the reviewed commit: for a PR or branch "Review PR #12 at head `<full sha>`: `gh pr view 12` for the description, `git diff origin/main...<sha>` for the changes" (not `gh pr diff`, which shows whatever the head is when the reviewer runs it); for the working tree "Review `git diff main...HEAD` plus uncommitted changes from `git diff`",
+- if the working tree is not at that commit (`git rev-parse HEAD`, uncommitted changes): "read files with `git show <sha>:<path>`; lints and tests only reflect the working tree",
 - the instruction to follow its checklist and output format,
 - only where this skill says so: a focus (below) or, in the re-check loop, the earlier findings (step 5).
 
