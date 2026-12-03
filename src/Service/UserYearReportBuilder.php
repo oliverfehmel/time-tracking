@@ -50,7 +50,7 @@ final class UserYearReportBuilder
                 'istSeconds'     => $ist,
                 'sollSeconds'    => $soll,
                 'deltaSeconds'   => $ist - $soll,
-                'carryOver'     => $settings->isOvertimeCarryOver(),
+                'carryOver'      => $settings->isOvertimeCarryOver(),
                 // Where the running balance starts: 1 January, or the user's balance start inside the year
                 'balanceStart'   => $start?->day,
                 // The balance starts on the user's own balance start (opening balance), not with the previous years
