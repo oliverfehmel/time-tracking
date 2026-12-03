@@ -76,8 +76,9 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
         self::assertSame('—', $this->kpis($crawler, '#tt-month-2030-1 summary')[3]);
 
         $crawler = $this->client->request('GET', '/time-tracking/2029');
-        // No target time before the balance start
-        self::assertSame(['0:00', '0:00', '+0:00', '—', '—'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2029"]'));
+        // The balance has not started yet: no figures, only the balance "—"
+        self::assertSame(['—'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2029"]'));
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2029"]', 'erst nach diesem Jahr');
     }
 
     public function testYearSummaryOfABalanceStartingInTheYearAddsUp(): void
