@@ -20,6 +20,8 @@ php bin/console nelmio:apidoc:dump
 
 # Coverage report (needs pcov, or Xdebug with XDEBUG_MODE=coverage; CI shows the summary on the run page and uploads the HTML report)
 php bin/phpunit --coverage-text --show-uncovered-for-coverage-text
+# CI fails below 97 % line coverage; check locally with
+php bin/phpunit --coverage-clover var/coverage/clover.xml && php .github/check-coverage.php var/coverage/clover.xml 97
 
 # Run a single test file
 php bin/phpunit tests/Service/TimeTrackingCalculatorTest.php
