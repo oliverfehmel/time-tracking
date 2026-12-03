@@ -15,18 +15,25 @@ final class WorktimeSollCalculator
     ) {}
 
     /**
-     * Soll-Sekunden für Zeitraum [from, to) (to exklusiv) berechnen:
-     * - nur Mo–Fr
-     * - persönliche Feiertage raus (halbe Feiertage zur Hälfte)
-     * - genehmigte Abwesenheiten raus (halbe Abwesenheiten zur Hälfte)
+     * Soll seconds of [from, to) (to exclusive):
+     * - Monday to Friday only
+     * - without the user's holidays (half-day holidays count half)
+     * - without approved absences (half-day absences count half)
+     * - nothing before the user's balance start date (e.g. their first working day), see isBeforeBalanceStart()
      */
     public function sollSecondsForRange(User $user, DateTimeImmutable $from, DateTimeImmutable $to): int
     {
         $from = $from->setTime(0, 0, 0);
         $to = $to->setTime(0, 0, 0);
 
+        $start = $user->getBalanceStartDate();
+        if ($start !== null) {
+            // The calendar day of the stored DATE, as a local midnight
+            $from = max($from, new DateTimeImmutable($start->format('Y-m-d')));
+        }
+
         $dailySollSeconds = $user->getDailyWorkMinutes() * 60;
-        if ($dailySollSeconds <= 0) {
+        if ($dailySollSeconds <= 0 || $from >= $to) {
             return 0;
         }
 
@@ -36,6 +43,16 @@ final class WorktimeSollCalculator
         $workdays = $this->countWorkdays($from, $to, $holidays, $absences);
 
         return (int) round($workdays * $dailySollSeconds);
+    }
+
+    /**
+     * A day before the user's balance start date (e.g. before their first working day) has no Soll.
+     */
+    public static function isBeforeBalanceStart(User $user, DateTimeImmutable $day): bool
+    {
+        $start = $user->getBalanceStartDate();
+
+        return $start !== null && $day->format('Y-m-d') < $start->format('Y-m-d');
     }
 
     /** @return array<string,float> keyed by 'Y-m-d' */
@@ -50,7 +67,7 @@ final class WorktimeSollCalculator
     }
 
     /**
-     * Summiert die Arbeitsanteile der Tage Mo–Fr in [from, to).
+     * Sums up the work fractions of the days Monday to Friday in [from, to).
      *
      * @param array<string,float> $holidays
      * @param array<string,float> $absences

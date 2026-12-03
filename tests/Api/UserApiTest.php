@@ -169,6 +169,70 @@ final class UserApiTest extends ApiTestCase
         self::assertFalse($body['data']['admin']);
     }
 
+    public function testAdminSetsAndClearsTheBalanceStartAndOpeningBalance(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $body = $this->api('POST', '/api/v1/users', [
+            'email' => 'carla@example.test', 'name' => 'Carla', 'password' => 'secret123',
+            'balanceStartDate' => '2030-04-01', 'openingBalanceMinutes' => -750,
+        ]);
+
+        $this->assertStatus(201);
+        self::assertSame('2030-04-01', $body['data']['balanceStartDate']);
+        self::assertSame(-750, $body['data']['openingBalanceMinutes']);
+        $id = $body['data']['id'];
+
+        // Merge patch: other fields keep both values
+        $body = $this->api('PATCH', '/api/v1/users/' . $id, ['name' => 'Carla C.']);
+        self::assertSame('2030-04-01', $body['data']['balanceStartDate']);
+        self::assertSame(-750, $body['data']['openingBalanceMinutes']);
+
+        $body = $this->api('PATCH', '/api/v1/users/' . $id, ['balanceStartDate' => null, 'openingBalanceMinutes' => 0]);
+        $this->assertStatus(200);
+        self::assertNull($body['data']['balanceStartDate']);
+        self::assertSame(0, $body['data']['openingBalanceMinutes']);
+        $user = $this->em->getRepository(User::class)->find($id);
+        self::assertNull($this->reload($user)->getBalanceStartDate());
+    }
+
+    public function testBalanceFieldsAreValidated(): void
+    {
+        $this->actAs($this->factory->admin());
+        $user = $this->factory->user();
+
+        // Not a date, or a typo far outside any plausible balance (it would make every balance walk through centuries)
+        foreach (['2030-02-30', '', '01.04.2030', 'abc', '0202-04-01', '1969-12-31', '3000-01-01'] as $date) {
+            $body = $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['balanceStartDate' => $date]);
+            $this->assertProblem(422, 'validation_failed');
+            $this->assertViolation($body, 'balanceStartDate');
+            self::assertCount(1, $body['violations'], 'one violation for ' . var_export($date, true));
+        }
+        $body = $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['balanceStartDate' => '0202-04-01']);
+        self::assertStringContainsString('2999-12-31', $body['violations'][0]['message']);
+
+        $body = $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['openingBalanceMinutes' => 600_001]);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'openingBalanceMinutes');
+        self::assertSame(0, $this->reload($user)->getOpeningBalanceMinutes());
+    }
+
+    public function testBalanceFieldBoundsAreAccepted(): void
+    {
+        $this->actAs($this->factory->admin());
+        $user = $this->factory->user();
+
+        $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['balanceStartDate' => '1970-01-01', 'openingBalanceMinutes' => -600_000]);
+        $this->assertStatus(200);
+        self::assertSame('1970-01-01', $this->reload($user)->getBalanceStartDate()?->format('Y-m-d'));
+        self::assertSame(-600_000, $this->reload($user)->getOpeningBalanceMinutes());
+
+        $this->api('PATCH', '/api/v1/users/' . $user->getId(), ['balanceStartDate' => '2999-12-31', 'openingBalanceMinutes' => 600_000]);
+        $this->assertStatus(200);
+        self::assertSame('2999-12-31', $this->reload($user)->getBalanceStartDate()?->format('Y-m-d'));
+        self::assertSame(600_000, $this->reload($user)->getOpeningBalanceMinutes());
+    }
+
     public function testPatchTypeErrorsAreViolations(): void
     {
         $this->actAs($this->factory->admin());

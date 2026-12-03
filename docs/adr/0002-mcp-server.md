@@ -54,9 +54,9 @@ v1 timer endpoints do not offer the earlier time yet; adding an optional field t
 
 | Area | Tools |
 |---|---|
-| Status, timer | `get_status`, `start_timer` (optionally earlier start and work location), `stop_timer` (optionally earlier end) |
+| Status, timer | `get_status` (also the overtime balance so far), `start_timer` (optionally earlier start and work location), `stop_timer` (optionally earlier end) |
 | Time entries | `list_time_entries`, `create_time_entry`, `update_time_entry`, `delete_time_entry` |
-| Report | `get_time_report` (months, optionally the days of one month) |
+| Report | `get_time_report` (months with the running overtime balance, optionally the days of one month) |
 | Work locations | `list_work_location_types`, `set_work_location`, `clear_work_location` |
 | Absences | `list_absence_types`, `get_absence_quotas`, `list_absence_requests`, `request_absence`, `cancel_absence_request`, `list_holidays` |
 | Admin | `admin_list_users`, `admin_list_pending_absence_requests`, `admin_approve_absence_request`, `admin_reject_absence_request` |

@@ -159,6 +159,10 @@ dashboard:
   absences_meta: Kontingent / Genehmigt / Ausstehend
   last_absence: Letzte Abwesenheit
   next_absence: Nächste Abwesenheit
+  month_balance: "Saldo Monat:"
+  balance_year: Saldo dieses Jahr
+  balance_total: Überstundensaldo
+  balance_details: Zur Jahresübersicht
 
 time_tracking:
   title: Time Tracking
@@ -178,6 +182,19 @@ time_tracking:
   day: Tag
   action: Aktion
   no_entries_month: Keine Einträge in diesem Monat.
+  running_balance: Saldo laufend
+  running_balance_hint: Überstundensaldo bis einschließlich dieses Monats
+  year_summary:
+    title: "Jahr %year%"
+    hint: Saldo dieses Jahres, Soll bis heute.
+    carried_over_hint: Saldo inklusive Übertrag aus den Vorjahren, Soll bis heute.
+    starts_on: "Der Saldo beginnt am %date%; die Werte zählen ab dann, Soll bis heute."
+    not_started: Der Saldo beginnt erst nach diesem Jahr.
+    year_delta: Δ Jahr
+    delta_since_start: Δ seit Beginn
+    carried_over: Übertrag
+    opening: Anfangssaldo
+    balance: Saldo
   holiday: Feiertag
   absence: Abwesenheit
   edit: Bearbeiten
@@ -337,6 +354,8 @@ admin_time:
   title: Mitarbeiter-Arbeitszeiten
   subtitle: Wähle einen User aus, um die Jahresübersicht zu sehen.
   no_users: Keine User gefunden.
+  balance_year: Saldo dieses Jahr
+  balance_total: Überstundensaldo
   user_year_title: "Admin · Time Tracking · user · year"
   user_year_heading: Admin · Time Tracking
   user_year_subtitle: "Übersicht für user (email) - nur Ansicht."
@@ -365,6 +384,12 @@ user:
     hint: Uhrzeiten werden in dieser Zeitzone angezeigt und eingegeben, und die Tage beginnen um ihre Mitternacht – in der App, der API und beim KI-Assistenten.
     default: "Standard (%zone%)"
   daily_target: Soll / Tag
+  balance_start_date:
+    title: Saldo-Beginn
+    hint: Erster Tag mit Soll-Zeit und des Überstundensaldos, z. B. der erste Arbeitstag. Davor gibt es kein Soll, auch in früheren Jahren; davor erfasste Zeiten erscheinen in den Monatswerten ohne Soll, aber nicht im Überstundensaldo. Ohne Übertrag beginnt der Saldo seines Jahres hier bei 0; mit Übertrag (Einstellungen) läuft er ab hier mit dem Anfangssaldo über die Jahre weiter. Wenn leer, gilt Soll ohne Einschränkung, und der Saldo beginnt am 1. Januar, mit Übertrag am Tag der ersten Zeiterfassung (spätestens heute).
+  opening_balance:
+    title: Anfangssaldo (Stunden)
+    hint: Überstunden zu Beginn des Saldos, z. B. aus einem früheren System; negativ = Minusstunden. Nur wirksam, wenn der Saldo übertragen wird.
   roles:
     title: Rollen
     hint: Mindestens ROLE_USER wird immer automatisch ergänzt.
@@ -454,6 +479,9 @@ settings:
   half_days_enabled:
     title: Halbe Tage erlauben
     help: Ermöglicht halbe Feiertage, halbe Abwesenheitstage und Kontingente in halben Tagen. Beim Abschalten bleiben bereits erfasste halbe Tage erhalten und werden weiterhin als halbe Tage berechnet.
+  overtime_carry_over:
+    title: Überstundensaldo ins nächste Jahr übertragen
+    help: Ohne Übertrag beginnt jedes Jahr bei 0 (am 1. Januar oder am Saldo-Beginn des Benutzers). Mit Übertrag läuft der Saldo jedes Benutzers ab seinem Saldo-Beginn (Benutzerverwaltung, sonst ab der ersten Zeiterfassung, spätestens heute) mit seinem Anfangssaldo über die Jahre weiter.
   external_access:
     section_title: Zugriff außerhalb der App
     section_help: Legt fest, wer die Zeiterfassung ohne die Weboberfläche nutzen darf. Bestehende Tokens und Verbindungen bleiben erhalten, funktionieren aber nur, solange der Zugriff erlaubt ist.

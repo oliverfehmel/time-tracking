@@ -77,7 +77,7 @@
         </div>
 
         <div class="row g-3">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-6 col-xl-3">
                 <div class="card shadow-sm h-100">
                     <div class="card-body">
                         <div class="text-muted small">{{ 'dashboard.week'|trans }}</div>
@@ -87,17 +87,37 @@
                 </div>
             </div>
 
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-6 col-xl-3">
                 <div class="card shadow-sm h-100">
                     <div class="card-body">
                         <div class="text-muted small">{{ 'dashboard.month'|trans }}</div>
                         <div class="h4 fw-bold mt-2 mb-1">{{ monthIst }}</div>
                         <div class="text-muted small">{{ 'dashboard.target'|trans({'value': monthSoll}) }}</div>
+                        <div class="small" id="tt-dashboard-month-balance">
+                            <span class="text-muted">{{ 'dashboard.month_balance'|trans }}</span>
+                            <span class="fw-semibold {{ monthDeltaSeconds < 0 ? 'tt-delta-neg' : (monthDeltaSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">{{ monthDelta }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-6 col-xl-3">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small">{{ (overtimeCarryOver ? 'dashboard.balance_total' : 'dashboard.balance_year')|trans }}</div>
+                        {% if balanceSeconds is null %}
+                            <div class="h4 fw-bold mt-2 mb-1 tt-delta-zero" id="tt-dashboard-balance">{{ 'general.none'|trans }}</div>
+                        {% else %}
+                            <div class="h4 fw-bold mt-2 mb-1 {{ balanceSeconds < 0 ? 'tt-delta-neg' : (balanceSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}" id="tt-dashboard-balance">{{ balance }}</div>
+                        {% endif %}
+                        <div class="text-muted small">
+                            <a href="{{ path('_time_index', {year: currentYear}) }}">{{ 'dashboard.balance_details'|trans }}</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-6 col-xl-3">
                 <div class="card shadow-sm h-100">
                     <div class="card-body">
                         <div class="text-muted small">{{ 'dashboard.status'|trans }}</div>

@@ -1,0 +1,60 @@
+{# Year total and running overtime balance; expects `total` (UserYearReportBuilder::report()) and `year` #}
+{% set startsInYear = total.userStart %}
+{# From the balance start on, so that opening + delta = balance; no figures while it has not started #}
+{% set sums = total.sinceStart %}
+
+<section class="card shadow-sm mb-3" aria-labelledby="tt-year-summary-{{ year }}">
+    <div class="card-body tt-month-summary">
+        <div class="tt-month-left">
+            <h2 class="tt-month-title mb-0" id="tt-year-summary-{{ year }}">{{ 'time_tracking.year_summary.title'|trans({'%year%': year}) }}</h2>
+            <div class="tt-month-meta">
+                {% if total.balanceStart is null %}
+                    {{ 'time_tracking.year_summary.not_started'|trans }}
+                {% elseif startsInYear %}
+                    {{ 'time_tracking.year_summary.starts_on'|trans({'%date%': total.balanceStart|date('d.m.Y', false)}) }}
+                {% elseif total.carryOver %}
+                    {{ 'time_tracking.year_summary.carried_over_hint'|trans }}
+                {% else %}
+                    {{ 'time_tracking.year_summary.hint'|trans }}
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="tt-month-right">
+            {% if sums is not null %}
+                <div class="tt-kpi">
+                    <div class="tt-kpi-label">{{ 'time_tracking.actual'|trans }}</div>
+                    <div class="tt-kpi-value">{{ sums.ist }}</div>
+                </div>
+                <div class="tt-kpi">
+                    <div class="tt-kpi-label">{{ 'time_tracking.target'|trans }}</div>
+                    <div class="tt-kpi-value">{{ sums.soll }}</div>
+                </div>
+                {% if total.carryOver %}
+                    <div class="tt-kpi">
+                        <div class="tt-kpi-label">{{ (startsInYear ? 'time_tracking.year_summary.delta_since_start' : 'time_tracking.year_summary.year_delta')|trans }}</div>
+                        <div class="tt-kpi-value {{ sums.deltaSeconds < 0 ? 'tt-delta-neg' : (sums.deltaSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">
+                            {{ sums.delta }}
+                        </div>
+                    </div>
+                    <div class="tt-kpi">
+                        <div class="tt-kpi-label">{{ (startsInYear ? 'time_tracking.year_summary.opening' : 'time_tracking.year_summary.carried_over')|trans }}</div>
+                        <div class="tt-kpi-value {{ total.openingSeconds < 0 ? 'tt-delta-neg' : (total.openingSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">
+                            {{ total.opening }}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endif %}
+            <div class="tt-kpi">
+                <div class="tt-kpi-label">{{ 'time_tracking.year_summary.balance'|trans }}</div>
+                {% if total.balanceSeconds is null %}
+                    <div class="tt-kpi-value tt-delta-zero">{{ 'general.none'|trans }}</div>
+                {% else %}
+                    <div class="tt-kpi-value {{ total.balanceSeconds < 0 ? 'tt-delta-neg' : (total.balanceSeconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">
+                        {{ total.balance }}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

@@ -25,9 +25,90 @@ final class UserYearReportBuilder
         private readonly WorkLocationTypeRepository $workLocationTypeRepo,
         private readonly TimeTrackingCalculator $calc,
         private readonly WorktimeSollCalculator $sollCalc,
+        private readonly OvertimeBalanceCalculator $balanceCalc,
         private readonly ClockInterface $clock = new Clock(),
     ) {}
 
+    /**
+     * The months of the year plus its total. Each month carries balanceSeconds/balance: the running overtime balance
+     * at its end (null before the balance starts, see OvertimeBalanceCalculator::startOfYear()).
+     *
+     * @return array{months: list<array<string,mixed>>, total: array<string,mixed>}
+     */
+    public function report(User $user, int $year, Settings $settings): array
+    {
+        $months  = $this->build($user, $year, $settings);
+        $start   = $this->balanceCalc->startOfYear($user, $year, $settings);
+        $sums    = $this->addRunningBalance($months, $start);
+        $running = $sums['balance'] ?? null;
+        $ist     = array_sum(array_column($months, 'istSeconds'));
+        $soll    = array_sum(array_column($months, 'sollSeconds'));
+
+        return [
+            'months' => $months,
+            'total'  => [
+                'istSeconds'     => $ist,
+                'sollSeconds'    => $soll,
+                'deltaSeconds'   => $ist - $soll,
+                'carryOver'      => $settings->isOvertimeCarryOver(),
+                // Where the running balance starts: 1 January, or the user's balance start inside the year
+                'balanceStart'   => $start?->day,
+                // The balance starts on the user's own balance start (opening balance), not with the previous years
+                'userStart'      => $start !== null && $start->isUserStart,
+                'openingSeconds' => $start?->seconds,
+                'opening'        => $start === null ? null : $this->calc->formatSignedSeconds($start->seconds),
+                // Balance at the end of the year — up to today, since Soll is capped to today
+                'balanceSeconds' => $running,
+                'balance'        => $running === null ? null : $this->calc->formatSignedSeconds($running),
+                // Ist/Soll/Δ from the balance start on (the year summary: opening + delta = balance); null before it
+                'sinceStart'     => $sums === null ? null : [
+                    'istSeconds'   => $sums['ist'],
+                    'sollSeconds'  => $sums['soll'],
+                    'deltaSeconds' => $sums['ist'] - $sums['soll'],
+                    'ist'          => $this->calc->formatSeconds($sums['ist']),
+                    'soll'         => $this->calc->formatSeconds($sums['soll']),
+                    'delta'        => $this->calc->formatSignedSeconds($sums['ist'] - $sums['soll']),
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Adds the running balance at the end of each month, starting at $start; returns the balance at the end of the year
+     * and Ist/Soll from the start on — null if the balance does not start in this year.
+     *
+     * @param list<array<string,mixed>> $months
+     * @return array{balance: int, ist: int, soll: int}|null
+     */
+    private function addRunningBalance(array &$months, ?BalanceStart $start): ?array
+    {
+        $startKey = $start?->day->format('Y-m-d');
+        $sums     = null;
+
+        foreach ($months as &$month) {
+            foreach ($month['days'] as $day) {
+                if ($day['date']->format('Y-m-d') === $startKey) {
+                    $sums = ['balance' => $start->seconds, 'ist' => 0, 'soll' => 0];
+                }
+                if ($sums !== null) {
+                    $sums['balance'] += $day['deltaSeconds'];
+                    $sums['ist']     += $day['netSeconds'];
+                    $sums['soll']    += $day['sollSeconds'];
+                }
+            }
+            $month['balanceSeconds'] = $sums['balance'] ?? null;
+            $month['balance']        = $sums === null ? null : $this->calc->formatSignedSeconds($sums['balance']);
+        }
+        unset($month);
+
+        return $sums;
+    }
+
+    /**
+     * The months of the year without the running balance — see report().
+     *
+     * @return list<array<string,mixed>>
+     */
     public function build(User $user, int $year, Settings $settings): array
     {
         $now       = DateTimeImmutable::createFromInterface($this->clock->now());
@@ -162,7 +243,8 @@ final class UserYearReportBuilder
         DateTimeImmutable $now,
     ): array {
         $dayStart  = $day->setTime(0, 0);
-        $dayEnd    = $dayStart->modify('+1 day');
+        // setTime(): where summer time starts at midnight, that day begins at 01:00, the next one at 00:00 again
+        $dayEnd    = $dayStart->modify('+1 day')->setTime(0, 0);
         $dayKey    = $dayStart->format('Y-m-d');
         $dow       = (int) $dayStart->format('N');
 
@@ -174,7 +256,8 @@ final class UserYearReportBuilder
         $workFraction    = $isWorkday ? DayPortion::workFraction($holidayFraction, $absenceFraction) : 0.0;
 
         $isFuture       = $dayStart > $now->setTime(0, 0);
-        $daySollSeconds = !$isFuture
+        // Like WorktimeSollCalculator: no Soll in the future or before the user's balance start
+        $daySollSeconds = !$isFuture && !WorktimeSollCalculator::isBeforeBalanceStart($user, $dayStart)
             ? (int) round($workFraction * $user->getDailyWorkMinutes() * 60)
             : 0;
 

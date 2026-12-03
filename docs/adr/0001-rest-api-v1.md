@@ -134,15 +134,15 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
 
 | Method & path | Purpose |
 |---|---|
-| `GET /me` | own user, token scope/expiry, feature flags (`halfDaysEnabled`, `timeEntryEditingAllowed`) |
+| `GET /me` | own user, token scope/expiry, feature flags (`halfDaysEnabled`, `timeEntryEditingAllowed`, `overtimeCarryOver`) |
 | `GET /users`, `GET /users/{id}` | users (regular users: only themselves) |
-| `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}` | admin: manage users (`password` write-only; an admin cannot delete or demote themselves) |
+| `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}` | admin: manage users (`password` write-only; an admin cannot delete or demote themselves; `balanceStartDate`/`openingBalanceMinutes` for the overtime balance) |
 | `GET /time-entries?userId&from&to` | time entries touching the days `from`…`to` (all date filters are inclusive) |
 | `GET /time-entries/{id}` | one entry |
 | `POST /time-entries` | create a finished entry (`startedAt`, `stoppedAt`, admin: `userId`) |
 | `PATCH /time-entries/{id}`, `DELETE /time-entries/{id}` | change/delete an entry |
 | `GET /timer`, `POST /timer/start`, `POST /timer/stop` | own running timer |
-| `GET /users/{id}/time-report/{year}` | per month and day: worked (Ist), target (Soll), balance, holiday/absence fractions, work location; Soll capped to today |
+| `GET /users/{id}/time-report/{year}` | per month and day: worked (Ist), target (Soll), balance, holiday/absence fractions, work location; running overtime balance per month and for the year (carried over between years if the setting is on); Soll capped to today and starting on the user's balance start date |
 | `GET /work-location-types` | location types |
 | `GET /users/{id}/work-locations?from&to` | explicit work locations |
 | `PUT /users/{id}/work-locations/{date}`, `DELETE …` | set/clear the work location of a day |

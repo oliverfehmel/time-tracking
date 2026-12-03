@@ -18,6 +18,13 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueEntity(fields: ['email'], message: 'user.email_taken')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    /** Limit of the opening overtime balance: 10,000 hours either way */
+    public const int MAX_OPENING_BALANCE_MINUTES = 600_000;
+
+    /** Plausible balance start dates (a typo like 0202 would make every balance walk through centuries) */
+    public const string MIN_BALANCE_START_DATE = '1970-01-01';
+    public const string MAX_BALANCE_START_DATE = '2999-12-31';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -48,6 +55,22 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 64, nullable: true)]
     #[TimeZoneIdentifier]
     private ?string $timeZone = null;
+
+    /**
+     * First day with target time and of the overtime balance, e.g. the first working day. No target time before it,
+     * also in earlier years. Without carry-over (setting) the balance of its year starts there with 0; with carry-over
+     * it runs on from there with the opening balance. Null: target time without a limit; the balance starts on
+     * 1 January, with carry-over on the day of the first time entry, at the latest today (target time still counts
+     * before that day — only a set date cuts it).
+     */
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    #[Assert\Range(min: self::MIN_BALANCE_START_DATE, max: self::MAX_BALANCE_START_DATE, notInRangeMessage: 'user.balance_start_date.range')]
+    private ?\DateTimeImmutable $balanceStartDate = null;
+
+    /** Overtime balance at the start of the balance start day, e.g. taken over from a previous system (negative = deficit) */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    #[Assert\Range(min: -self::MAX_OPENING_BALANCE_MINUTES, max: self::MAX_OPENING_BALANCE_MINUTES, notInRangeMessage: 'user.opening_balance.range')]
+    private int $openingBalanceMinutes = 0;
 
     /**
      * @var string The hashed password
@@ -147,6 +170,26 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setTimeZone(?string $timeZone): void
     {
         $this->timeZone = $timeZone === '' ? null : $timeZone;
+    }
+
+    public function getBalanceStartDate(): ?\DateTimeImmutable
+    {
+        return $this->balanceStartDate;
+    }
+
+    public function setBalanceStartDate(?\DateTimeImmutable $balanceStartDate): void
+    {
+        $this->balanceStartDate = $balanceStartDate;
+    }
+
+    public function getOpeningBalanceMinutes(): int
+    {
+        return $this->openingBalanceMinutes;
+    }
+
+    public function setOpeningBalanceMinutes(int $openingBalanceMinutes): void
+    {
+        $this->openingBalanceMinutes = $openingBalanceMinutes;
     }
 
     /**

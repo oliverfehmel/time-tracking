@@ -20,7 +20,8 @@ final class TimeReportApiController extends AbstractApiController
     #[OA\Get(
         summary: 'Year report of a user',
         description: 'Per month and day: net worked time (after break deductions), target time and balance, holiday and absence '
-            . 'fractions (half days = 0.5) and the work location. Target time is capped to today.',
+            . 'fractions (half days = 0.5) and the work location, plus the running overtime balance (carried over from earlier '
+            . 'years if the setting is on). Target time is capped to today.',
     )]
     #[DataResponse(TimeReportView::class)]
     #[ProblemResponse(404)]
@@ -28,6 +29,6 @@ final class TimeReportApiController extends AbstractApiController
     {
         $user = $this->findUser($id);
 
-        return $this->item(TimeReportView::from((int) $user->getId(), $year, $builder->build($user, $year, $settingsRepo->getOrCreate())));
+        return $this->item(TimeReportView::from((int) $user->getId(), $year, $builder->report($user, $year, $settingsRepo->getOrCreate())));
     }
 }

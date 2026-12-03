@@ -9,6 +9,7 @@ use App\Repository\HolidayRepository;
 use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
+use App\Service\OvertimeBalanceCalculator;
 use App\Service\TimeTrackingCalculator;
 use App\Service\UserYearReportBuilder;
 use App\Service\WorktimeSollCalculator;
@@ -74,6 +75,7 @@ final class UserYearReportBuilderDeltaCapTest extends TestCase
             $locationTypeRepo,
             new TimeTrackingCalculator(),
             $sollCalc,
+            new OvertimeBalanceCalculator($timeEntryRepo, new TimeTrackingCalculator(), $sollCalc),
         );
     }
 

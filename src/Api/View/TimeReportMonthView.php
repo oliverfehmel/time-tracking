@@ -15,6 +15,8 @@ final readonly class TimeReportMonthView
         public int $istSeconds,
         public int $sollSeconds,
         public int $deltaSeconds,
+        #[OA\Property(description: 'Running balance at the end of the month (see TimeReport.balanceSeconds); null before the balance starts')]
+        public ?int $balanceSeconds,
         #[OA\Property(description: 'Regular users may still change entries of this month')]
         public bool $editable,
         public array $days,
@@ -30,6 +32,7 @@ final readonly class TimeReportMonthView
             istSeconds: $month['istSeconds'],
             sollSeconds: $month['sollSeconds'],
             deltaSeconds: $month['deltaSeconds'],
+            balanceSeconds: $month['balanceSeconds'],
             editable: $month['editable'],
             days: array_values(array_map(TimeReportDayView::from(...), $month['days'])),
         );

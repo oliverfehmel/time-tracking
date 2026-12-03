@@ -66,6 +66,11 @@ final class TimeTrackingCalculator
         return $sign . $this->formatSeconds($abs);
     }
 
+    /**
+     * Net worked seconds of [from, to): the break rule applied per day, see workedSecondsPerDay().
+     *
+     * @param list<TimeEntry|array{startedAt: DateTimeImmutable, stoppedAt: ?DateTimeImmutable}> $entries
+     */
     public function sumNetSecondsPerDay(
         array $entries,
         DateTimeImmutable $from,
@@ -74,13 +79,42 @@ final class TimeTrackingCalculator
         Settings $settings,
     ): int {
         $sum = 0;
-        for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
-            $dayStart = $day->setTime(0, 0);
-            $dayEnd   = $dayStart->modify('+1 day');
-            $raw      = $this->workedSecondsInRange($entries, $dayStart, $dayEnd, $now);
-            $sum     += $this->applyDailyBreakRuleSeconds($raw, $settings);
+        foreach ($this->workedSecondsPerDay($entries, $from, $to, $now) as $raw) {
+            $sum += $this->applyDailyBreakRuleSeconds($raw, $settings);
         }
         return $sum;
+    }
+
+    /**
+     * Raw worked seconds per day of [from, to) — from at midnight, days in its time zone —, keyed by 'Y-m-d';
+     * days without work are missing. Linear in the entries, so it also suits ranges of several years. Takes entities or
+     * the plain intervals of TimeEntryRepository::findIntervalsForUserBetween().
+     *
+     * @param list<TimeEntry|array{startedAt: DateTimeImmutable, stoppedAt: ?DateTimeImmutable}> $entries
+     * @return array<string,int>
+     */
+    public function workedSecondsPerDay(array $entries, DateTimeImmutable $from, DateTimeImmutable $to, DateTimeImmutable $now): array
+    {
+        $zone   = $from->getTimezone();
+        $perDay = [];
+
+        foreach ($entries as $e) {
+            [$startedAt, $stoppedAt] = $e instanceof TimeEntry ? [$e->getStartedAt(), $e->getStoppedAt()] : [$e['startedAt'], $e['stoppedAt']];
+            $start = max($startedAt, $from);
+            $end   = min($stoppedAt ?? $now, $to);
+
+            for ($day = $start->setTimezone($zone)->setTime(0, 0); $day < $end; $day = $next) {
+                // setTime(): where summer time starts at midnight, the day begins at 01:00, the next one at 00:00 again
+                $next    = $day->modify('+1 day')->setTime(0, 0);
+                $seconds = min($end, $next)->getTimestamp() - max($start, $day)->getTimestamp();
+                if ($seconds > 0) {
+                    $key          = $day->format('Y-m-d');
+                    $perDay[$key] = ($perDay[$key] ?? 0) + $seconds;
+                }
+            }
+        }
+
+        return $perDay;
     }
 
     public function isEditableMonth(DateTimeImmutable $date, DateTimeImmutable $now): bool

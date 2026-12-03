@@ -33,11 +33,13 @@ final class TimeTrackingController extends AbstractController
         Request $request,
     ): Response {
         $currentYear = (int) $this->clock->now()->format('Y');
+        $report      = $this->yearBuilder->report($user, $year, $this->settingsRepo->getOrCreate());
 
         return $this->render('time_tracking/index.html.twig', [
             'year'       => $year,
             'years'      => range($currentYear - 2, $currentYear + 1),
-            'months'     => $this->yearBuilder->build($user, $year, $this->settingsRepo->getOrCreate()),
+            'months'     => $report['months'],
+            'total'      => $report['total'],
             'open_month' => $request->query->getInt('month', 0) ?: false,
         ]);
     }

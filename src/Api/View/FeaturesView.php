@@ -11,5 +11,7 @@ final readonly class FeaturesView
         public bool $halfDaysEnabled,
         #[OA\Property(description: 'Regular users may change time entries and work locations (current and previous month)')]
         public bool $timeEntryEditingAllowed,
+        #[OA\Property(description: 'The overtime balance is carried over from year to year (see the time report)')]
+        public bool $overtimeCarryOver,
     ) {}
 }

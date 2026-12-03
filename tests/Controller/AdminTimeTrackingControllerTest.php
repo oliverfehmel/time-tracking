@@ -19,6 +19,81 @@ final class AdminTimeTrackingControllerTest extends FunctionalTestCase
         self::assertCount(1, $crawler->filter(sprintf('a[href^="/admin/time-tracking/%d/"]', $user->getId())));
     }
 
+    public function testUsersPageShowsEachUsersBalanceOverTheirOwnDays(): void
+    {
+        // Tue 1 Jan 2030 12:00 UTC is already Wed 2 Jan 02:00 in Kiritimati (UTC+14): two workdays of Soll there
+        self::mockTime('2030-01-01 12:00:00');
+        $utc = $this->factory->user(name: 'Anna Utc');
+        $this->factory->timeEntry($utc, '2030-01-01 08:00', '2030-01-01 11:00');
+        $east = $this->factory->user(name: 'Bert East');
+        $east->setTimeZone('Pacific/Kiritimati');
+        $this->factory->save($east);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/time-tracking');
+
+        self::assertResponseIsSuccessful();
+        $balance = static fn(string $name) => trim($crawler->filter('tbody tr')->reduce(static fn($tr) => str_contains($tr->text(), $name))->filter('td')->eq(2)->text());
+        self::assertSame('-5:00', $balance('Anna Utc'));
+        self::assertSame('-16:00', $balance('Bert East'));
+        self::assertSelectorTextContains('thead', 'Saldo dieses Jahr');
+    }
+
+    public function testUsersPageIsRenderedInTheAdminsZoneAfterTheBalances(): void
+    {
+        // 31 Dec 2030 12:00 UTC is already 1 Jan 2031 in Kiritimati — the zone of the last user in the list
+        self::mockTime('2030-12-31 12:00:00');
+        $east = $this->factory->user(name: 'Zora East');
+        $east->setTimeZone('Pacific/Kiritimati');
+        $this->factory->save($east);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/time-tracking');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter(sprintf('a[href="/admin/time-tracking/%d/2030"]', $east->getId())));
+    }
+
+    public function testUsersPageWithCarryOver(): void
+    {
+        self::mockTime('2030-01-01 12:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user(name: 'Carla Carry');
+        $user->setBalanceStartDate(new \DateTimeImmutable('2029-12-31'));
+        $user->setOpeningBalanceMinutes(600);
+        $this->factory->save($user);
+        $later = $this->factory->user(name: 'Dora Later');
+        $later->setBalanceStartDate(new \DateTimeImmutable('2031-01-01'));
+        $this->factory->save($later);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/time-tracking');
+
+        $balance = static fn(string $name) => trim($crawler->filter('tbody tr')->reduce(static fn($tr) => str_contains($tr->text(), $name))->filter('td')->eq(2)->text());
+        // +10 h opening, Soll 31 Dec + 1 Jan = 16 h
+        self::assertSame('-6:00', $balance('Carla Carry'));
+        self::assertSame('—', $balance('Dora Later'));
+        self::assertSelectorTextContains('thead', 'Überstundensaldo');
+    }
+
+    public function testYearViewShowsTheUsersYearSummaryInTheirZone(): void
+    {
+        self::mockTime('2030-01-01 12:00:00');
+        $user = $this->factory->user();
+        $user->setTimeZone('Pacific/Kiritimati');
+        $this->factory->save($user);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/time-tracking/' . $user->getId() . '/2030');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            ['0:00', '16:00', '-16:00'],
+            $crawler->filter('section[aria-labelledby="tt-year-summary-2030"] .tt-kpi-value')->each(static fn($v) => trim($v->text())),
+        );
+        self::assertSame('-16:00', trim($crawler->filter('details.tt-month summary .tt-kpi-value')->eq(3)->text()));
+    }
+
     public function testYearViewShowsTheUsersTimes(): void
     {
         self::mockTime('2030-06-15 12:00:00');

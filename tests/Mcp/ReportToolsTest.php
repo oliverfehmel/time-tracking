@@ -62,8 +62,8 @@ final class ReportToolsTest extends McpTestCase
         self::assertSame('0:00', $days['2026-11-07']['target']);
         self::assertArrayNotHasKey('firstStart', $days['2026-11-05'], 'empty values are left out');
 
-        self::assertSame(['month' => '2026-11', 'worked' => '8:00', 'target' => '24:00', 'balance' => '-16:00'], $report['months'][10]);
-        self::assertSame(['month' => '2026-12', 'worked' => '0:00', 'target' => '0:00', 'balance' => '+0:00'], $report['months'][11]);
+        self::assertSame(['month' => '2026-11', 'worked' => '8:00', 'target' => '24:00', 'balance' => '-16:00', 'runningBalance' => '-1752:00'], $report['months'][10]);
+        self::assertSame(['month' => '2026-12', 'worked' => '0:00', 'target' => '0:00', 'balance' => '+0:00', 'runningBalance' => '-1752:00'], $report['months'][11]);
     }
 
     public function testYearTotalsAddUpTheMonthsAndDaysOnlyComeWithAMonth(): void
@@ -84,6 +84,44 @@ final class ReportToolsTest extends McpTestCase
         // 2025 has 261 weekdays of 4 hours each
         self::assertSame('1044:00', $past['total']['target']);
         self::assertSame('-1039:00', $past['total']['balance']);
+    }
+
+    public function testRunningBalanceStartsOnTheBalanceStartWithCarryOver(): void
+    {
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $me = $this->factory->user(dailyWorkMinutes: 480);
+        $me->setBalanceStartDate(new \DateTimeImmutable('2026-11-02'));
+        $me->setOpeningBalanceMinutes(90);
+        $this->factory->save($me);
+        $this->factory->timeEntry($me, '2026-11-02 08:00', '2026-11-02 16:00');
+        $this->actAs($me);
+
+        $report = $this->callTool('get_time_report');
+
+        // Mon 2 – Thu 5 Nov: +1:30 opening, 8 h worked, Soll 32 h
+        self::assertTrue($report['total']['carryOver']);
+        self::assertSame('2026-11-02', $report['total']['balanceStart']);
+        self::assertSame('+1:30', $report['total']['openingBalance']);
+        self::assertTrue($report['total']['balanceStartIsUserStart']);
+        self::assertSame('-22:30', $report['total']['runningBalance']);
+        self::assertNull($report['months'][9]['runningBalance']);
+        self::assertSame('-22:30', $report['months'][10]['runningBalance']);
+    }
+
+    public function testNoRunningBalanceBeforeTheBalanceStarts(): void
+    {
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $me = $this->factory->user();
+        $me->setBalanceStartDate(new \DateTimeImmutable('2027-01-04'));
+        $this->factory->save($me);
+        $this->actAs($me);
+
+        $report = $this->callTool('get_time_report');
+
+        self::assertNull($report['months'][10]['runningBalance']);
+        self::assertNull($report['total']['balanceStart']);
+        self::assertNull($report['total']['openingBalance']);
+        self::assertNull($report['total']['runningBalance']);
     }
 
     /**

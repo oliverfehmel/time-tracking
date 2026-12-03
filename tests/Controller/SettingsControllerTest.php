@@ -33,6 +33,7 @@ final class SettingsControllerTest extends FunctionalTestCase
             'autoPauseAfterNineHours'            => 45,
             'usersAreAllowedToChangeTimeEntries' => false,
             'halfDaysEnabled'                    => false,
+            'overtimeCarryOver'                  => false,
             'apiAccess'                          => ExternalAccess::Everyone,
             'mcpAccess'                          => ExternalAccess::Disabled,
         ]);
@@ -47,6 +48,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         ]);
         $form['settings[usersAreAllowedToChangeTimeEntries]']->tick();
         $form['settings[halfDaysEnabled]']->tick();
+        $form['settings[overtimeCarryOver]']->tick();
         $this->client->submit($form);
 
         self::assertResponseRedirects('/settings');
@@ -55,6 +57,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertSame(50, $settings->getAutoPauseAfterNineHours());
         self::assertTrue($settings->isUsersAreAllowedToChangeTimeEntries());
         self::assertTrue($settings->isHalfDaysEnabled());
+        self::assertTrue($settings->isOvertimeCarryOver());
         self::assertSame(ExternalAccess::Admins, $settings->getApiAccess());
         self::assertSame(ExternalAccess::Everyone, $settings->getMcpAccess());
         self::assertNull($settings->getLogoFilename());

@@ -5,6 +5,8 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Repository\SettingsRepository;
 use App\Repository\UserRepository;
+use App\Service\OvertimeBalanceCalculator;
+use App\Service\TimeTrackingCalculator;
 use App\Service\UserTimeZone;
 use App\Service\UserYearReportBuilder;
 use Psr\Clock\ClockInterface;
@@ -24,10 +26,31 @@ final class AdminTimeTrackingController extends AbstractController
     ) {}
 
     #[Route('', name: 'users', methods: ['GET'])]
-    public function users(UserRepository $userRepository): Response
-    {
+    public function users(
+        UserRepository $userRepository,
+        SettingsRepository $settingsRepo,
+        OvertimeBalanceCalculator $balanceCalc,
+        TimeTrackingCalculator $calc,
+    ): Response {
+        $users    = $userRepository->findBy([], ['name' => 'ASC', 'email' => 'ASC']);
+        $settings = $settingsRepo->getOrCreate();
+        $balances = [];
+
+        foreach ($users as $user) {
+            // Each balance over the user's own local days, up to their today
+            $this->userTimeZone->apply($user);
+            $seconds                  = $balanceCalc->currentBalance($user, $settings);
+            $balances[$user->getId()] = $seconds === null ? null : ['seconds' => $seconds, 'formatted' => $calc->formatSignedSeconds($seconds)];
+        }
+        $admin = $this->getUser();
+        $this->userTimeZone->apply($admin instanceof User ? $admin : null);
+
         return $this->render('admin/time_tracking/users.html.twig', [
-            'users' => $userRepository->findBy([], ['name' => 'ASC', 'email' => 'ASC']),
+            'users'             => $users,
+            'balances'          => $balances,
+            'overtimeCarryOver' => $settings->isOvertimeCarryOver(),
+            // In the admin's zone again (and from the clock, not Twig's "now")
+            'currentYear'       => (int) $this->clock->now()->format('Y'),
         ]);
     }
 
@@ -37,13 +60,14 @@ final class AdminTimeTrackingController extends AbstractController
         // The user's days are their local days, and the page shows their local times
         $this->userTimeZone->apply($user);
         $currentYear = (int) $this->clock->now()->format('Y');
-        $months      = $this->reportBuilder->build($user, $year, $settingsRepo->getOrCreate());
+        $report      = $this->reportBuilder->report($user, $year, $settingsRepo->getOrCreate());
 
         return $this->render('admin/time_tracking/user_year.html.twig', [
             'userEntity' => $user,
             'year'       => $year,
             'years'      => range($currentYear - 2, $currentYear + 1),
-            'months'     => $months,
+            'months'     => $report['months'],
+            'total'      => $report['total'],
             'timeZone'   => $this->userTimeZone->zoneOf($user),
         ]);
     }

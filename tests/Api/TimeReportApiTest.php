@@ -89,6 +89,70 @@ final class TimeReportApiTest extends ApiTestCase
         self::assertSame(0, $future['data']['sollSeconds']);
     }
 
+    public function testRunningBalanceWithoutCarryOver(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $me = $this->actAs($this->factory->user());
+        $this->factory->timeEntry($me, '2029-12-31 08:00', '2029-12-31 17:00');
+        $this->factory->timeEntry($me, '2030-01-02 08:00', '2030-01-02 18:00');
+
+        $data = $this->api('GET', '/api/v1/users/' . $me->getId() . '/time-report/2030')['data'];
+
+        $this->assertStatus(200);
+        self::assertFalse($data['carryOver']);
+        self::assertSame('2030-01-01', $data['balanceStartDate']);
+        self::assertSame(0, $data['openingBalanceSeconds']);
+        self::assertFalse($data['balanceStartIsUserStart']);
+        self::assertSame(-22 * 3600, $data['deltaSeconds']);
+        self::assertSame(-22 * 3600, $data['balanceSeconds']);
+        self::assertSame(-22 * 3600, $data['months'][0]['balanceSeconds']);
+        self::assertSame(-22 * 3600, $data['months'][11]['balanceSeconds']);
+    }
+
+    public function testRunningBalanceWithCarryOverAndALaterStart(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $me = $this->actAs($this->factory->user());
+        $this->factory->timeEntry($me, '2029-12-31 08:00', '2029-12-31 17:00'); // +1 h carried over
+        $this->factory->timeEntry($me, '2030-01-02 08:00', '2030-01-02 18:00');
+
+        $data = $this->api('GET', '/api/v1/users/' . $me->getId() . '/time-report/2030')['data'];
+        self::assertTrue($data['carryOver']);
+        self::assertSame(3600, $data['openingBalanceSeconds']);
+        self::assertFalse($data['balanceStartIsUserStart'], 'carried over from 2029');
+        self::assertSame(-21 * 3600, $data['balanceSeconds']);
+
+        $me->setBalanceStartDate(new \DateTimeImmutable('2031-03-01'));
+        $this->factory->save($me);
+        $data = $this->api('GET', '/api/v1/users/' . $me->getId() . '/time-report/2030')['data'];
+        self::assertNull($data['balanceStartDate']);
+        self::assertNull($data['openingBalanceSeconds']);
+        self::assertNull($data['balanceSeconds']);
+        self::assertNull($data['months'][0]['balanceSeconds']);
+        // No target time before the balance start: only the 10 h worked
+        self::assertSame(0, $data['sollSeconds']);
+        self::assertSame(10 * 3600, $data['deltaSeconds']);
+    }
+
+    public function testTheYearOfTheUsersOwnBalanceStartStartsWithTheOpeningBalance(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $me = $this->factory->user();
+        $me->setBalanceStartDate(new \DateTimeImmutable('2030-01-01'));
+        $me->setOpeningBalanceMinutes(600);
+        $this->factory->save($me);
+        $this->actAs($me);
+
+        $data = $this->api('GET', '/api/v1/users/' . $me->getId() . '/time-report/2030')['data'];
+
+        self::assertSame('2030-01-01', $data['balanceStartDate']);
+        self::assertSame(36000, $data['openingBalanceSeconds']);
+        self::assertTrue($data['balanceStartIsUserStart']);
+        self::assertSame(-22 * 3600, $data['balanceSeconds']);
+    }
+
     public function testForeignReportIsNotFoundButAdminCanReadIt(): void
     {
         $user = $this->factory->user();
