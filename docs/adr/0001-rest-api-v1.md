@@ -142,7 +142,7 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
 | `POST /time-entries` | create a finished entry (`startedAt`, `stoppedAt`, admin: `userId`) |
 | `PATCH /time-entries/{id}`, `DELETE /time-entries/{id}` | change/delete an entry |
 | `GET /timer`, `POST /timer/start`, `POST /timer/stop` | own running timer |
-| `GET /users/{id}/time-report/{year}` | per month and day: worked (Ist), target (Soll), balance, holiday/absence fractions, work location; running overtime balance per month and for the year (carried over between years if the setting is on); Soll capped to today |
+| `GET /users/{id}/time-report/{year}` | per month and day: worked (Ist), target (Soll), balance, holiday/absence fractions, work location; running overtime balance per month and for the year (carried over between years if the setting is on); Soll capped to today and starting on the user's balance start date |
 | `GET /work-location-types` | location types |
 | `GET /users/{id}/work-locations?from&to` | explicit work locations |
 | `PUT /users/{id}/work-locations/{date}`, `DELETE …` | set/clear the work location of a day |

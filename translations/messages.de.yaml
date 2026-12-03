@@ -386,7 +386,7 @@ user:
   daily_target: Soll / Tag
   balance_start_date:
     title: Saldo-Beginn
-    hint: Ab diesem Tag zählen Soll-Zeit und Überstundensaldo, z. B. der erste Arbeitstag. Ohne Übertrag beginnt sein Jahr hier bei 0; mit Übertrag (Einstellungen) läuft der Saldo ab hier mit dem Anfangssaldo über die Jahre weiter. Leer = 1. Januar, mit Übertrag Tag der ersten Zeiterfassung, spätestens heute.
+    hint: Ab diesem Tag zählen Soll-Zeit und Überstundensaldo, z. B. der erste Arbeitstag; davor erfasste Zeiten erscheinen in den Monatswerten ohne Soll, aber nicht im Saldo. Ohne Übertrag beginnt sein Jahr hier bei 0; mit Übertrag (Einstellungen) läuft der Saldo ab hier mit dem Anfangssaldo über die Jahre weiter. Leer = 1. Januar, mit Übertrag Tag der ersten Zeiterfassung, spätestens heute.
   opening_balance:
     title: Anfangssaldo (Stunden)
     hint: Überstunden zu Beginn des Saldos, z. B. aus einem früheren System; negativ = Minusstunden. Nur wirksam, wenn der Saldo übertragen wird.

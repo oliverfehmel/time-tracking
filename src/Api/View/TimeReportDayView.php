@@ -26,7 +26,7 @@ final readonly class TimeReportDayView
         public float $absenceFraction,
         #[OA\Property(description: 'Chargeable absence days of this day as counted against quotas: 0 on weekends, reduced by holidays (sum it up to count days)')]
         public float $absenceDays,
-        #[OA\Property(description: 'Remaining share of a workday that counts towards Soll')]
+        #[OA\Property(description: 'Remaining share of a workday after holidays and absences (sollSeconds is still 0 in the future and before the user\'s balance start date)')]
         public float $workFraction,
         #[OA\Property(description: 'Approved absence on this day (two half days of different types are joined with " / ")')]
         public ?ReportAbsenceView $absence,

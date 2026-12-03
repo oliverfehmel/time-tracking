@@ -5,7 +5,7 @@ namespace App\Api\View;
 use App\Api\ApiDates;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'Worked time (Ist), target time (Soll) and balance of one user and year. Soll is capped to today, so future days do not create a deficit.')]
+#[OA\Schema(description: 'Worked time (Ist), target time (Soll) and balance of one user and year. Soll is capped to today, so future days do not create a deficit, and starts on the user\'s balance start date (no Soll before it; time worked before it still counts as Ist).')]
 final readonly class TimeReportView
 {
     /**
