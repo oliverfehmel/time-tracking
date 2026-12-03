@@ -8,6 +8,7 @@ use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\FunctionalTestCase;
 use DateTimeImmutable;
 use DateTimeZone;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Characterisation tests for the day view: creating, editing and deleting time entries, setting the work location.
@@ -236,7 +237,9 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('00:25', $body);
     }
 
-    public function testNightShiftOnTheDayWhereSummerTimeStartsAtMidnightEndsTheNextMorning(): void
+    #[TestWith(['T'])]
+    #[TestWith([' '])]
+    public function testNightShiftOnTheDayWhereSummerTimeStartsAtMidnightEndsTheNextMorning(string $separator): void
     {
         // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: 00:30 exists on the 9th, not on the 8th
         $zone = new DateTimeZone('America/Santiago');
@@ -249,8 +252,8 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         $crawler = $this->client->request('GET', '/time-tracking/entry/new/2030-09-08');
         self::assertResponseIsSuccessful();
         $form = $crawler->filter('form[name="time_entry"]')->form();
-        $form['time_entry[startTime]'] = '2030-09-08T22:00';
-        $form['time_entry[endTime]']   = '2030-09-08T00:30';
+        $form['time_entry[startTime]'] = '2030-09-08' . $separator . '22:00';
+        $form['time_entry[endTime]']   = '2030-09-08' . $separator . '00:30';
         $this->client->submit($form);
 
         self::assertResponseRedirects('/time-tracking/day/2030-09-08');

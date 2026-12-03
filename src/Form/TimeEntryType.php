@@ -92,13 +92,14 @@ class TimeEntryType extends AbstractType
     }
 
     /**
-     * Hour and minute of the submitted value "YYYY-MM-DDTHH:MM", else of the parsed time.
+     * Hour and minute of the submitted value "YYYY-MM-DDTHH:MM" (or with a space, which the transformer also
+     * accepts), else of the parsed time.
      *
      * @return array{int, int}
      */
     private static function wallClock(mixed $submitted, DateTimeImmutable $parsed): array
     {
-        if (is_string($submitted) && preg_match('/T(\d{2}):(\d{2})/', $submitted, $m) === 1) {
+        if (is_string($submitted) && preg_match('/^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/', $submitted, $m) === 1) {
             return [(int) $m[1], (int) $m[2]];
         }
 
