@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Api\ApiDates;
 use App\Api\ApiPayload;
 use App\Api\ApiProblem;
 use App\Api\Dto\PageQuery;
@@ -136,6 +137,8 @@ final class UserApiController extends AbstractApiController
         $user->setDailyWorkMinutes($input->dailyWorkMinutes);
         $user->setRoles($input->admin ? ['ROLE_ADMIN'] : []);
         $user->setTimeZone($input->timeZone);
+        $user->setBalanceStartDate($input->balanceStartDate === null ? null : ApiDates::parseDate($input->balanceStartDate));
+        $user->setOpeningBalanceMinutes($input->openingBalanceMinutes);
 
         if ($input->password !== null && $input->password !== '') {
             $user->setPassword($this->hasher->hashPassword($user, $input->password));

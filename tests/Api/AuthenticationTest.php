@@ -38,6 +38,9 @@ final class AuthenticationTest extends ApiTestCase
         self::assertSame('read_write', $body['data']['token']['scope']);
         self::assertFalse($body['data']['features']['halfDaysEnabled']);
         self::assertTrue($body['data']['features']['timeEntryEditingAllowed']);
+        self::assertFalse($body['data']['features']['overtimeCarryOver']);
+        self::assertNull($body['data']['user']['balanceStartDate']);
+        self::assertSame(0, $body['data']['user']['openingBalanceMinutes']);
     }
 
     public function testExpiredTokenIsUnauthorized(): void

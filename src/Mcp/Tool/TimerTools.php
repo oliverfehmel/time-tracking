@@ -8,6 +8,7 @@ use App\Repository\SettingsRepository;
 use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
+use App\Service\OvertimeBalanceCalculator;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeEntryService;
 use App\Service\TimeTrackingCalculator;
@@ -33,6 +34,7 @@ final readonly class TimerTools
         private WorkLocationRepository $locationRepo,
         private WorkLocationTypeRepository $locationTypeRepo,
         private WorkLocationTools $locationTools,
+        private OvertimeBalanceCalculator $balanceCalc,
     ) {}
 
     /**
@@ -42,7 +44,9 @@ final readonly class TimerTools
         name: 'get_status',
         title: 'Current status',
         description: 'Current date and time (in the time zone of the user, see timeZone — use it to resolve "today", "yesterday" or bare times), '
-            . 'the caller and their permissions, the running timer and the worked/target time of today, this week and this month. '
+            . 'the caller and their permissions, the running timer, the worked/target time of today, this week and this month, '
+            . 'and the overtime balance so far like the dashboard (overtimeBalance: this year, or with carryOver across the years; '
+            . 'null while it only starts after this year). '
             . 'Call this first when you need the current date or whether a timer is running.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
@@ -72,6 +76,7 @@ final readonly class TimerTools
         $monthStart = $today->modify('first day of this month');
         $running    = $this->entryRepo->findRunningForUser($user);
         $location   = $this->locationRepo->findForUserOnDate($user, $today);
+        $balance    = $this->balanceCalc->currentBalance($user, $settings);
 
         return [
             'now'      => $now->format(McpContext::DATE_TIME),
@@ -94,6 +99,8 @@ final readonly class TimerTools
             ],
             'week'     => $period($weekStart, $weekStart->modify('+7 days')),
             'month'    => $period($monthStart, $monthStart->modify('+1 month')),
+            'overtimeBalance' => $balance === null ? null : $this->context->signedDuration($balance),
+            'carryOver'       => $settings->isOvertimeCarryOver(),
             'halfDaysEnabled' => $settings->isHalfDaysEnabled(),
         ];
     }

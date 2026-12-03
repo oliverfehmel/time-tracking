@@ -37,6 +37,36 @@ final class TimeToolsTest extends McpTestCase
         self::assertSame('5:00', $status['timer']['runningFor']);
         // 9 h gross, 30 min default break deduction depends on the settings (0 in tests)
         self::assertSame('9:00', $status['today']['worked']);
+        // Like the dashboard, the balance of this year: Soll of the 221 weekdays up to today at 8 h, worked 9 h
+        self::assertSame('-1759:00', $status['overtimeBalance']);
+        self::assertFalse($status['carryOver']);
+    }
+
+    public function testStatusTellsTheOvertimeBalanceAcrossTheYearsWithCarryOver(): void
+    {
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $me = $this->factory->user();
+        $me->setBalanceStartDate(new \DateTimeImmutable('2026-11-05'));
+        $me->setOpeningBalanceMinutes(-90);
+        $this->factory->save($me);
+        $this->factory->timeEntry($me, '2026-11-05 08:00', '2026-11-05 17:00');
+        $this->actAs($me);
+
+        $status = $this->callTool('get_status');
+
+        self::assertSame('-0:30', $status['overtimeBalance']);
+        self::assertTrue($status['carryOver']);
+    }
+
+    public function testStatusHasNoOvertimeBalanceBeforeItStarts(): void
+    {
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $me = $this->factory->user();
+        $me->setBalanceStartDate(new \DateTimeImmutable('2027-02-01'));
+        $this->factory->save($me);
+        $this->actAs($me);
+
+        self::assertNull($this->callTool('get_status')['overtimeBalance']);
     }
 
     public function testForgottenStopIsFixedWithTheRealEndTime(): void

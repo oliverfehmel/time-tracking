@@ -28,7 +28,10 @@ final readonly class ReportTools
         name: 'get_time_report',
         title: 'Time report',
         description: 'Net worked time (after break deductions), target time and balance ("Überstunden") per month of a year; '
-            . 'with month also per day, including holidays, absences and work location. Target time only counts up to today.',
+            . 'with month also per day, including holidays, absences and work location. Target time only counts up to today. '
+            . 'runningBalance is the overtime balance so far (total: at the end of the year, months: at the end of the month): '
+            . 'it starts on balanceStart with openingBalance — 0 on 1 January, or with carryOver the balance of the previous years '
+            . 'or (balanceStartIsUserStart) the user\'s own opening balance — and is null before that.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function report(
@@ -45,16 +48,24 @@ final readonly class ReportTools
             throw new ToolCallException($this->context->trans('mcp.error.invalid_month'));
         }
 
-        $months = $this->builder->build($user, $year, $this->settingsRepo->getOrCreate());
-        $ist    = array_sum(array_column($months, 'istSeconds'));
-        $soll   = array_sum(array_column($months, 'sollSeconds'));
+        $report = $this->builder->report($user, $year, $this->settingsRepo->getOrCreate());
+        $months = $report['months'];
+        $total  = $report['total'];
 
         $result = [
             'userId'   => $user->getId(),
             'timeZone' => McpContext::timeZoneName(),
             'year'     => $year,
-            'total'  => $this->totals($ist, $soll),
-            'months' => array_map(fn(array $m) => ['month' => $m['key']] + $this->totals($m['istSeconds'], $m['sollSeconds']), $months),
+            'total'    => $this->totals($total['istSeconds'], $total['sollSeconds']) + [
+                'carryOver'      => $total['carryOver'],
+                'balanceStart'   => $total['balanceStart']?->format('Y-m-d'),
+                'openingBalance' => $this->signedOrNull($total['openingSeconds']),
+                'balanceStartIsUserStart' => $total['userStart'],
+                'runningBalance' => $this->signedOrNull($total['balanceSeconds']),
+            ],
+            'months'   => array_map(fn(array $m) => ['month' => $m['key']]
+                + $this->totals($m['istSeconds'], $m['sollSeconds'])
+                + ['runningBalance' => $this->signedOrNull($m['balanceSeconds'])], $months),
         ];
 
         if ($month !== null) {
@@ -75,6 +86,11 @@ final readonly class ReportTools
     private function totals(int $ist, int $soll): array
     {
         return ['worked' => $this->context->duration($ist), 'target' => $this->context->duration($soll), 'balance' => $this->context->signedDuration($ist - $soll)];
+    }
+
+    private function signedOrNull(?int $seconds): ?string
+    {
+        return $seconds === null ? null : $this->context->signedDuration($seconds);
     }
 
     /**

@@ -31,6 +31,7 @@ final readonly class MeView
             features: new FeaturesView(
                 halfDaysEnabled: $settings->isHalfDaysEnabled(),
                 timeEntryEditingAllowed: $settings->isUsersAreAllowedToChangeTimeEntries(),
+                overtimeCarryOver: $settings->isOvertimeCarryOver(),
             ),
             timeZone: date_default_timezone_get(),
         );

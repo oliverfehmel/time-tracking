@@ -68,6 +68,20 @@ final class AbsenceToolsTest extends McpTestCase
         self::assertSame([['date' => '2026-12-24', 'name' => 'Heiligabend', 'halfDay' => true]], $holidays);
     }
 
+    public function testAdminListsUsersWithTheirOvertimeBalanceStart(): void
+    {
+        $employee = $this->factory->user(name: 'Erika Muster');
+        $employee->setBalanceStartDate(new \DateTimeImmutable('2026-04-01'));
+        $employee->setOpeningBalanceMinutes(-150);
+        $this->factory->save($employee);
+        $this->actAs($this->factory->admin());
+
+        $users = array_column($this->callTool('admin_list_users')['users'], null, 'name');
+
+        self::assertSame('2026-04-01', $users['Erika Muster']['balanceStartDate']);
+        self::assertSame('-2:30', $users['Erika Muster']['openingBalance']);
+    }
+
     public function testAdminDecidesPendingRequests(): void
     {
         $employee = $this->factory->user(name: 'Erika Muster');
