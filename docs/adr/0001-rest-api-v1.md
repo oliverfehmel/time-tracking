@@ -136,7 +136,7 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
 |---|---|
 | `GET /me` | own user, token scope/expiry, feature flags (`halfDaysEnabled`, `timeEntryEditingAllowed`, `overtimeCarryOver`) |
 | `GET /users`, `GET /users/{id}` | users (regular users: only themselves) |
-| `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}` | admin: manage users (`password` write-only; an admin cannot delete or demote themselves; `balanceStartDate`/`openingBalanceMinutes` for the overtime carry-over) |
+| `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}` | admin: manage users (`password` write-only; an admin cannot delete or demote themselves; `balanceStartDate`/`openingBalanceMinutes` for the overtime balance) |
 | `GET /time-entries?userId&from&to` | time entries touching the days `from`…`to` (all date filters are inclusive) |
 | `GET /time-entries/{id}` | one entry |
 | `POST /time-entries` | create a finished entry (`startedAt`, `stoppedAt`, admin: `userId`) |
