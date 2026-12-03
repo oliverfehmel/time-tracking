@@ -13,6 +13,9 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockFileSessionStorage;
  * file written by the previous request — and the failure is only a warning from vendor code, which PHPUnit
  * ignores: the session keeps its old content (e.g. without a CSRF token created on the last page), and a later
  * request of the test fails for no visible reason. This storage retries the rename and throws if it still fails.
+ *
+ * save() is a copy of MockFileSessionStorage::save() (symfony/http-foundation 8.1) apart from the retry: compare it
+ * when updating that package.
  */
 class RetryingMockFileSessionStorage extends MockFileSessionStorage
 {

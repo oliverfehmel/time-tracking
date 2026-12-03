@@ -318,9 +318,8 @@ final class OAuthFlowTest extends FunctionalTestCase
 
         // An admin sees the connection on the user page and disconnects it there
         $this->loginAs($admin);
-        $crawler = $this->client->request('GET', '/admin/users/' . $owner->getId() . '/edit');
+        $token = $this->csrfTokenFor('/admin/users/' . $owner->getId() . '/edit', '/admin/users/oauth-grants/' . $grantId . '/revoke');
         self::assertSelectorTextContains('[data-testid="oauth-grants"]', 'Claude Test');
-        $token = (string) $crawler->filter(sprintf('form[action="/admin/users/oauth-grants/%d/revoke"] input[name="_token"]', $grantId))->attr('value');
 
         $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => 'wrong']);
         self::assertResponseRedirects('/admin/users/' . $owner->getId() . '/edit');
