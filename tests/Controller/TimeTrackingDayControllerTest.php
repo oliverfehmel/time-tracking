@@ -261,6 +261,26 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertSame('2030-09-09 00:30 -03:00', $entry?->getStoppedAt()?->setTimezone($zone)->format('Y-m-d H:i P'));
     }
 
+    public function testAStartInTheSkippedHourCannotEndBeforeItStarts(): void
+    {
+        // Santiago skips 00:00–01:00 on 8 September 2030: a typed 00:30 becomes 01:30, after the end at 01:15
+        self::mockTime(new DateTimeImmutable('2030-09-10 12:00', new DateTimeZone('America/Santiago')));
+        $user = $this->factory->user();
+        $user->setTimeZone('America/Santiago');
+        $this->factory->save($user);
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/new/2030-09-08');
+        $form = $crawler->filter('form[name="time_entry"]')->form();
+        $form['time_entry[startTime]'] = '2030-09-08T00:30';
+        $form['time_entry[endTime]']   = '2030-09-08T01:15';
+        $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('form[name="time_entry"]', 'Das Ende muss nach dem Beginn liegen.');
+        self::assertCount(0, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $user]));
+    }
+
     public function testNewEntryIsBlockedWhenEditingIsDisabled(): void
     {
         $user = $this->factory->user();

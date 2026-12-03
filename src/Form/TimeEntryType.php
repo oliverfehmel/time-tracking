@@ -13,6 +13,7 @@ use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 class TimeEntryType extends AbstractType
 {
@@ -47,6 +48,14 @@ class TimeEntryType extends AbstractType
                 'with_seconds' => false,
                 'required' => false,
                 'data' => $stoppedAt,
+                // A start typed into the gap of the switch to summer time moves an hour later and can pass the end
+                // (00:30–01:15 where the day starts at 01:00)
+                'constraints' => [new Assert\Callback(static function (mixed $value, ExecutionContextInterface $context): void {
+                    $entry = $context->getRoot()->getData();
+                    if ($entry instanceof TimeEntry && $entry->getStoppedAt() !== null && $entry->getStoppedAt() <= $entry->getStartedAt()) {
+                        $context->buildViolation('time_entry.end_before_start')->addViolation();
+                    }
+                })],
             ]);
 
         // The times as typed: the transformer moves a time in the gap of the switch to summer time by an hour (00:30
