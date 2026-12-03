@@ -1,6 +1,6 @@
 ---
 name: github
-description: GitHub conventions for this repo (oliverfehmel/time-tracking) — branches, commits, pull requests, review comments, updating a branch against main, CI failures, merging and issues via the gh CLI. Use whenever creating a branch (also for refactorings and chores), committing, opening or updating a PR, answering PR review comments and making the requested changes, reading CI results and finding out why a run failed (then: app bug → bugfix skill, test or coverage problem → testing skill), merging, or creating/reading issues. For reviewing a PR use the pr-review skill.
+description: GitHub conventions for this repo (oliverfehmel/time-tracking) — branches, commits, pull requests, review comments, updating a branch against main, CI failures, merging and issues via the gh CLI. Use whenever creating a branch (also for refactorings and chores), committing, opening or updating a PR, answering PR review comments and making the requested changes, reading CI results and finding out why a run failed (then: app bug or flaky test → bugfix skill, deterministic test or coverage problem → testing skill), merging, or creating/reading issues. For reviewing a PR use the pr-review skill.
 ---
 
 # GitHub workflow
