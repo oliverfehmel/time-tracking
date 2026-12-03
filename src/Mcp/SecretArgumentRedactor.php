@@ -9,9 +9,9 @@ use Monolog\Processor\ProcessorInterface;
 
 /**
  * The MCP SDK logs tool calls on channel "mcp" (debug level): the raw JSON-RPC payload, the arguments, and on a tool
- * error the request object. In production the fingers_crossed handler writes those records to the log when anything
- * in the same request fails, so passwords (admin_create_user, admin_update_user) and uploaded logos
- * (admin_upload_logo) are removed first — at any depth, also inside JSON strings and serialisable objects.
+ * error the request object. Those records end up in dev.log, test.log and any production setup that logs at debug
+ * level, so passwords (admin_create_user, admin_update_user) and uploaded logos (admin_upload_logo) are removed first —
+ * at any depth, also inside JSON strings and serialisable objects.
  */
 #[AsMonologProcessor(channel: 'mcp')]
 final class SecretArgumentRedactor implements ProcessorInterface
@@ -34,7 +34,7 @@ final class SecretArgumentRedactor implements ProcessorInterface
         }
 
         // The raw JSON-RPC payload
-        if (is_string($value) && in_array($value[0] ?? '', ['{', '['], true)) {
+        if (is_string($value) && in_array(ltrim($value)[0] ?? '', ['{', '['], true)) {
             $decoded = json_decode($value, true);
             if (is_array($decoded)) {
                 $redacted = self::redact($decoded);
@@ -50,7 +50,7 @@ final class SecretArgumentRedactor implements ProcessorInterface
         }
 
         foreach ($value as $key => $item) {
-            $value[$key] = in_array($key, self::SECRET_ARGUMENTS, true) && $item !== self::REDACTED ? self::REDACTED : self::redact($item);
+            $value[$key] = in_array($key, self::SECRET_ARGUMENTS, true) ? self::REDACTED : self::redact($item);
         }
 
         return $value;

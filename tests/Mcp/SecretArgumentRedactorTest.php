@@ -38,6 +38,10 @@ final class SecretArgumentRedactorTest extends KernelTestCase
 
         self::assertStringNotContainsString('secret123', $message);
         self::assertSame(['userId' => 7, 'password' => '[redacted]'], json_decode($message, true)['params']['arguments']);
+
+        // JSON may start with whitespace, and a batch is an array
+        self::assertStringNotContainsString('secret123', self::redact(['message' => "\n " . $payload])->context['message']);
+        self::assertStringNotContainsString('secret123', self::redact(['message' => ' [' . $payload . ']'])->context['message']);
     }
 
     public function testTheRequestObjectOfAFailedCallIsRedacted(): void
