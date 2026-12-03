@@ -118,7 +118,7 @@ PHP versions: CI runs PHP **8.4**, local development and production (`deploy.sh`
 ## Conventions
 
 - **Language**: code, comments, commits, PRs and `CHANGELOG.md` are in English. All user-facing text is a translation key present in both `translations/messages.de.yaml` and `messages.en.yaml` (validators in `validators.*.yaml`) — no hard-coded strings in templates, controllers, flash messages or mails.
-- **Thin controllers**: business logic goes into `src/Service`; controllers carry `#[IsGranted(...)]` at class level (only the public `SecurityController`, `ResetPasswordController` and the client-facing `OAuthController`/`OAuthMetadataController` do not). State-changing actions are POST with a CSRF token (`csrf_token('<action>_' ~ id)` / `isCsrfTokenValid`).
+- **Thin controllers**: business logic goes into `src/Service`; controllers carry `#[IsGranted(...)]` at class level (only the public `SecurityController`, `ResetPasswordController` and the client-facing `OAuthController`/`OAuthMetadataController` do not, nor the API controllers, which rely on `access_control` for `^/api/v1` plus method-level `#[IsGranted('ROLE_ADMIN')]`). State-changing actions are POST with a CSRF token (`csrf_token('<action>_' ~ id)` / `isCsrfTokenValid`).
 - **Day maths** always via `DayPortion`; day counts are `float` and rendered with `|days`.
 - **Doctrine**: `orderBy()`/`addOrderBy()` take the `SortDirection` enum; every migration declares `isTransactional(): false` and a working `down()`.
 - **Symfony versions** are pinned centrally via `extra.symfony.require`; individual `symfony/*` constraints stay `*`. `bump-after-update` is off on purpose.

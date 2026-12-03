@@ -34,7 +34,7 @@ Check each point that the diff touches:
    - DQL parameters compared with DATE columns pass `Types::DATE_IMMUTABLE`; otherwise the bound shifts by a day on one side of UTC.
    - Mails print calendar days with `|date('d.m.Y', false)`.
 3. **Security & access**
-   - New routes under `/admin/*` require `ROLE_ADMIN`; controllers carry `#[IsGranted]` at class level. User routes must not expose other users' data (check every repository query for a user filter, and `DataAccessVoter` for objects by id).
+   - New routes under `/admin/*` require `ROLE_ADMIN`; UI controllers carry `#[IsGranted]` at class level (API controllers rely on `access_control` for `^/api/v1` plus method-level `#[IsGranted('ROLE_ADMIN')]`; `SecurityController`, `ResetPasswordController` and the client-facing OAuth controllers are public). User routes must not expose other users' data (check every repository query for a user filter, and `DataAccessVoter` for objects by id).
    - State-changing actions are POST with CSRF protection. No user input in raw SQL.
    - Links that log out / switch user / download must opt out of Turbo prefetch (`data-turbo-prefetch="false"` or equivalent).
 4. **REST API** (`src/Controller/Api`, `src/Api`)
@@ -51,7 +51,7 @@ Check each point that the diff touches:
 6. **OAuth & tokens** (`src/Security`, `src/Controller/OAuth`)
    - Secrets, codes and tokens are stored only as SHA-256 hashes (refresh tokens: family + generation only); plain tokens are shown once.
    - Authorization errors are never redirected (open registration → open redirect); redirect URIs are validated on registration *and* every authorization; consent page shows non-https schemes.
-   - No token or connection is created while impersonating; codes are single-use; refresh token reuse revokes the grant.
+   - No token or connection is created while impersonating; codes are single-use; reuse of an older refresh token generation revokes the grant (the previous generation within the grace period gets the current token).
 7. **Database**
    - Every entity mapping change has a migration in `migrations/`; the migration has `isTransactional(): false`, a meaningful `getDescription()` and a working `down()`.
    - Migrations target MariaDB/MySQL (CI runs MariaDB 11.8).
