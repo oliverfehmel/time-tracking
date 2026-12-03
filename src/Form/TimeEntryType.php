@@ -29,7 +29,7 @@ class TimeEntryType extends AbstractType
 
         $builder
             ->add('startTime', DateTimeType::class, [
-                'label' => 'time_entry.start_time',
+                'label' => 'general.start',
                 'mapped' => false,
                 'widget' => 'single_text',
                 'input' => 'datetime_immutable',
@@ -39,7 +39,7 @@ class TimeEntryType extends AbstractType
                 'data' => $startedAt ?: $dayStart->setTime(9, 0),
             ])
             ->add('endTime', DateTimeType::class, [
-                'label' => 'time_entry.end_time',
+                'label' => 'general.end',
                 'mapped' => false,
                 'widget' => 'single_text',
                 'input' => 'datetime_immutable',
@@ -51,7 +51,7 @@ class TimeEntryType extends AbstractType
         $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart) {
             /**
              * @var TimeEntry $entry
-             * @var DateTimeImmutable $startTime
+             * @var DateTimeImmutable|null $startTime
              * @var DateTimeImmutable|null $endTime
              */
             $entry = $event->getData();
@@ -59,6 +59,11 @@ class TimeEntryType extends AbstractType
 
             $startTime = $form->get('startTime')->getData();
             $endTime = $form->get('endTime')->getData();
+
+            // Empty or unparsable: NotNull / the transformer report it on the field, the entry stays as it was
+            if (!$startTime instanceof DateTimeImmutable) {
+                return;
+            }
 
             $start = $dayStart->setTime((int)$startTime->format('H'), (int)$startTime->format('i'));
             $entry->setStartedAt($start);

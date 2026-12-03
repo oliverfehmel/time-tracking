@@ -19,6 +19,20 @@ final class AbsenceQuotaAdminControllerTest extends FunctionalTestCase
         self::assertSelectorTextContains('table', 'Quota Holder');
     }
 
+    public function testFormPagesShowTheTranslatedTitle(): void
+    {
+        $quota = $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2030, 28);
+        $this->loginAs($this->factory->admin());
+
+        $this->client->request('GET', '/admin/absence-quotas/new');
+        self::assertSelectorTextSame('h1', 'Kontingent anlegen');
+        self::assertPageTitleContains('Kontingent anlegen');
+
+        $this->client->request('GET', '/admin/absence-quotas/' . $quota->getId() . '/edit');
+        self::assertSelectorTextSame('h1', 'Kontingent bearbeiten');
+        self::assertPageTitleContains('Kontingent bearbeiten');
+    }
+
     public function testSetQuota(): void
     {
         $user = $this->factory->user();
@@ -73,6 +87,32 @@ final class AbsenceQuotaAdminControllerTest extends FunctionalTestCase
         $this->submitQuotaDays($quota, '27.5');
         self::assertResponseRedirects('/admin/absence-quotas');
         self::assertSame(27.5, $this->reload($quota)->getQuotaDays());
+    }
+
+    public function testEmptyYearIsAFieldError(): void
+    {
+        $quota = $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2030, 28);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/absence-quotas/' . $quota->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="absence_quota"]')->form(['absence_quota[year]' => '']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#absence_quota_year.is-invalid');
+        self::assertSame(2030, $this->reload($quota)->getYear());
+    }
+
+    public function testYearBeyondTheRangeIsAFieldError(): void
+    {
+        $quota = $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2030, 28);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/absence-quotas/' . $quota->getId() . '/edit');
+        $this->client->submit($crawler->filter('form[name="absence_quota"]')->form(['absence_quota[year]' => '3000000000']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#absence_quota_year.is-invalid');
+        self::assertSame(2030, $this->reload($quota)->getYear());
     }
 
     public function testQuotaMustBeWithinOneYear(): void

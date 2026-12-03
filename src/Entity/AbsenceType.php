@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Repository\AbsenceTypeRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: AbsenceTypeRepository::class)]
 #[ORM\Table(name: 'absence_type')]
@@ -18,9 +19,11 @@ class AbsenceType
     private ?int $id = null;
 
     #[ORM\Column(length: 80, unique: true)]
+    #[Assert\Length(max: 80)]
     private string $name;
 
     #[ORM\Column(length: 30, unique: true)]
+    #[Assert\Length(max: 30)]
     private string $keyName; // e.g. "vacation", "sick"
 
     #[ORM\Column(options: ['default' => true])]

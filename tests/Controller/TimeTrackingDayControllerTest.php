@@ -44,6 +44,22 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         );
     }
 
+    public function testEmptyStartIsAFieldErrorWithTranslatedLabels(): void
+    {
+        $user  = $this->factory->user();
+        $entry = $this->factory->timeEntry($user, $this->todayAt('08:00'), $this->todayAt('10:00'));
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/' . $entry->getId() . '/edit');
+        $form    = $crawler->filter('form[name="time_entry"]')->form();
+        $form['time_entry[startTime]'] = '';
+        $crawler = $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['Start', 'Ende'], $crawler->filter('form[name="time_entry"] label')->each(static fn($label) => trim($label->text())));
+        self::assertSame($this->todayAt('08:00'), $this->reload($entry)->getStartedAt()->format('Y-m-d H:i'));
+    }
+
     public function testFullyOverlappingEntryIsRejected(): void
     {
         $user = $this->factory->user();

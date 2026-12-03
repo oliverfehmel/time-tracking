@@ -73,6 +73,46 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertSame(30, $this->storedSettings()->getAutoPauseAfterSixHours());
     }
 
+    public function testPauseMinutesAboveADayAreAFieldError(): void
+    {
+        $this->factory->settings(['autoPauseAfterSixHours' => 30]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $this->client->submit($crawler->filter('form[name="settings"]')->form(['settings[autoPauseAfterSixHours]' => '3000000000']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#settings_autoPauseAfterSixHours.is-invalid');
+        self::assertSame(30, $this->storedSettings()->getAutoPauseAfterSixHours());
+    }
+
+    public function testEmptyPauseMinutesAreAFieldError(): void
+    {
+        $this->factory->settings(['autoPauseAfterNineHours' => 45]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $this->client->submit($crawler->filter('form[name="settings"]')->form(['settings[autoPauseAfterNineHours]' => '']));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#settings_autoPauseAfterNineHours.is-invalid');
+        self::assertSame(45, $this->storedSettings()->getAutoPauseAfterNineHours());
+    }
+
+    public function testEmptyAccessLevelIsAFieldError(): void
+    {
+        $this->factory->settings(['mcpAccess' => ExternalAccess::Admins]);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/settings');
+        $form    = $crawler->filter('form[name="settings"]')->form()->disableValidation();
+        $this->client->submit($form, ['settings[mcpAccess]' => '']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#settings_mcpAccess.is-invalid');
+        self::assertSame(ExternalAccess::Admins, $this->storedSettings()->getMcpAccess());
+    }
+
     public function testUploadSvgLogo(): void
     {
         $this->useTemporaryBrandingDirectory();

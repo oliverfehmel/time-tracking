@@ -18,6 +18,20 @@ final class WorkLocationTypeAdminControllerTest extends FunctionalTestCase
         self::assertSelectorTextContains('table', $type->getName());
     }
 
+    public function testFormPagesShowTheTranslatedTitle(): void
+    {
+        $type = $this->factory->workLocationType();
+        $this->loginAs($this->factory->admin());
+
+        $this->client->request('GET', '/admin/work-location-types/new');
+        self::assertSelectorTextSame('h1', 'Arbeitsort-Typ anlegen');
+        self::assertPageTitleContains('Arbeitsort-Typ anlegen');
+
+        $this->client->request('GET', '/admin/work-location-types/' . $type->getId() . '/edit');
+        self::assertSelectorTextSame('h1', 'Arbeitsort-Typ bearbeiten');
+        self::assertPageTitleContains('Arbeitsort-Typ bearbeiten');
+    }
+
     public function testCreateTypeWithIcon(): void
     {
         $this->loginAs($this->factory->admin());

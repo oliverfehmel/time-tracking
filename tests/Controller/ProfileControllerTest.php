@@ -171,6 +171,7 @@ final class ProfileControllerTest extends FunctionalTestCase
         ]));
 
         self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('form[name="profile"]', 'Die Passwörter stimmen nicht überein');
         self::assertSame($hash, $this->reload($user)->getPassword());
     }
 

@@ -18,6 +18,20 @@ final class AbsenceTypeAdminControllerTest extends FunctionalTestCase
         self::assertSelectorTextContains('table', 'Parental leave');
     }
 
+    public function testFormPagesShowTheTranslatedTitle(): void
+    {
+        $type = $this->factory->absenceType();
+        $this->loginAs($this->factory->admin());
+
+        $this->client->request('GET', '/admin/absence-types/new');
+        self::assertSelectorTextSame('h1', 'Abwesenheitstyp anlegen');
+        self::assertPageTitleContains('Abwesenheitstyp anlegen');
+
+        $this->client->request('GET', '/admin/absence-types/' . $type->getId() . '/edit');
+        self::assertSelectorTextSame('h1', 'Abwesenheitstyp bearbeiten');
+        self::assertPageTitleContains('Abwesenheitstyp bearbeiten');
+    }
+
     public function testCreateType(): void
     {
         $this->loginAs($this->factory->admin());
