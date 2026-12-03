@@ -163,6 +163,77 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertCount(1, $crawler->filter('form[action="/time/stop"]'));
     }
 
+    public function testDashboardCountsLiveOnlyWhileTheTimerRuns(): void
+    {
+        self::mockTime('2030-01-04 18:00:00');
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('[data-controller="live-timer"]'));
+        self::assertCount(0, $crawler->filter('[data-live-timer-target]'));
+        self::assertCount(1, $crawler->filter('meta[name="turbo-cache-control"][content="no-cache"]'));
+
+        // 2 h today so far; Soll 1–4 Jan = 32 h
+        $entry   = $this->factory->timeEntry($user, '2030-01-04 16:00', null);
+        $crawler = $this->client->request('GET', '/');
+
+        $live = $crawler->filter('[data-controller="live-timer"]');
+        self::assertCount(1, $live);
+        self::assertSame((string) $entry->getId(), $live->attr('data-live-timer-entry-id-value'));
+        self::assertSame('7200', $live->attr('data-live-timer-today-raw-value'));
+        self::assertSame('/time/running', $live->attr('data-live-timer-status-url-value'));
+        self::assertSame('1893801600000', $live->attr('data-live-timer-day-ends-at-value')); // 2030-01-05 00:00 UTC
+
+        $bases = [];
+        foreach ($crawler->filter('[data-live-timer-target="figure"]') as $figure) {
+            $bases[] = [$figure->getAttribute('data-live-base'), $figure->hasAttribute('data-live-signed')];
+        }
+        // Today, week, month, month balance and overtime balance, each without today's 2 h
+        self::assertSame([['0', false], ['0', false], ['0', false], ['-115200', true], ['-115200', true]], $bases);
+    }
+
+    public function testTheLiveDayEndsAtTheUsersLocalMidnight(): void
+    {
+        // 15:00 UTC is 03:00 on 13 June in Auckland (UTC+12): the day ends at 12:00 UTC on 13 June
+        self::mockTime('2030-06-12 15:00:00');
+        $user = $this->factory->user();
+        $user->setTimeZone('Pacific/Auckland');
+        $this->factory->save($user);
+        $this->factory->timeEntry($user, '2030-06-12 14:00', null);
+        $this->loginAs($user);
+
+        $live = $this->client->request('GET', '/')->filter('[data-controller="live-timer"]');
+
+        self::assertSame((string) (new DateTimeImmutable('2030-06-13 12:00')->getTimestamp() * 1000), $live->attr('data-live-timer-day-ends-at-value'));
+        self::assertSame('3600', $live->attr('data-live-timer-today-raw-value'));
+    }
+
+    public function testRunningTimerStatus(): void
+    {
+        $user  = $this->factory->user();
+        $other = $this->factory->user();
+        $this->factory->timeEntry($other, '-1 hour', null);
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/time/running');
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Content-Type', 'application/json');
+        self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
+        self::assertSame(['entryId' => null], json_decode((string) $this->client->getResponse()->getContent(), true));
+
+        $entry = $this->factory->timeEntry($user, '-1 hour', null);
+        $this->client->request('GET', '/time/running');
+        self::assertSame(['entryId' => $entry->getId()], json_decode((string) $this->client->getResponse()->getContent(), true));
+    }
+
+    public function testRunningTimerStatusRequiresLogin(): void
+    {
+        $this->client->request('GET', '/time/running');
+
+        self::assertResponseRedirects('/login');
+    }
+
     public function testTimerActionsRequirePost(): void
     {
         $this->loginAs($this->factory->user());

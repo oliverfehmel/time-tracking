@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationTypeRepository;
 use App\Service\DashboardDataBuilder;
 use App\Service\DomainRuleViolation;
@@ -12,6 +13,7 @@ use App\Service\WorkLocationService;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -31,6 +33,18 @@ final class DashboardController extends AbstractController
     public function index(#[CurrentUser] User $user): Response
     {
         return $this->render('dashboard/index.html.twig', $this->dashboardBuilder->build($user));
+    }
+
+    /**
+     * The running timer, for the live dashboard: it reloads once the timer was stopped or replaced elsewhere.
+     */
+    #[Route('/time/running', name: '_time_running', methods: ['GET'])]
+    public function running(#[CurrentUser] User $user, TimeEntryRepository $timeEntryRepo): JsonResponse
+    {
+        $response = $this->json(['entryId' => $timeEntryRepo->findRunningForUser($user)?->getId()]);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 
     #[Route('/time/start', name: '_time_start', methods: ['POST'])]
