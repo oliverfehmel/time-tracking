@@ -72,9 +72,25 @@ final class DashboardDataBuilder
         $balance      = $this->balanceCalc->currentBalance($user, $settings);
 
         $locationTypes = $this->workLocationTypeRepo->findActive();
+        $running       = $this->timeEntryRepo->findRunningForUser($user);
 
         return [
-            'running'             => $this->timeEntryRepo->findRunningForUser($user),
+            'running'             => $running,
+            'live'                => $running === null ? null : [
+                'entryId'               => $running->getId(),
+                'renderedAt'            => self::unixMillis($now),
+                // The page reloads at the user's local midnight: then "today" starts again at 0
+                'dayEndsAt'             => self::unixMillis($tomorrowStart),
+                'todayRawSeconds'       => $todayRaw,
+                'pauseAfterSixMinutes'  => $settings->getAutoPauseAfterSixHours(),
+                'pauseAfterNineMinutes' => $settings->getAutoPauseAfterNineHours(),
+                // Each figure minus today's net time; the client adds today's live net time back
+                'weekBaseSeconds'       => $weekNet - $todayNet,
+                'monthBaseSeconds'      => $monthNet - $todayNet,
+                'monthDeltaBaseSeconds' => $monthNet - $monthSoll - $todayNet,
+                // Today only counts towards the balance from the balance start on
+                'balanceBaseSeconds'    => $balance === null || WorktimeSollCalculator::isBeforeBalanceStart($user, $today) ? null : $balance - $todayNet,
+            ],
             'todayWorked'         => $this->calc->formatSeconds($todayNet),
             'weekIst'             => $this->calc->formatSeconds($weekNet),
             'weekSoll'            => $this->calc->formatSeconds($this->sollCalc->sollSecondsForRange($user, $weekStart, $weekSollEnd)),
@@ -91,6 +107,11 @@ final class DashboardDataBuilder
             'todayWorkLocation'   => !empty($locationTypes) ? $this->workLocationRepo->findForUserOnDate($user, $today) : null,
             'defaultLocationType' => !empty($locationTypes) ? $this->workLocationTypeRepo->findDefault() : null,
         ];
+    }
+
+    private static function unixMillis(DateTimeImmutable $time): int
+    {
+        return (int) $time->format('Uv');
     }
 
     private function buildAbsenceData(User $user, DateTimeImmutable $now, DateTimeImmutable $today): array
