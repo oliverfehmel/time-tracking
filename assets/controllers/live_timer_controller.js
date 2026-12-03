@@ -36,6 +36,13 @@ export default class extends Controller {
         this.offset = this.renderedAtValue - Date.now()
         this.onVisibilityChange = () => this.visibilityChanged()
         document.addEventListener('visibilitychange', this.onVisibilityChange)
+        // While a form is being sent (e.g. Stop) and its redirect loads, that visit replaces the page: a reload now
+        // would cancel it and lose its flash message. A failed submission leaves the page as it is: check again
+        this.submitting = false
+        this.onSubmitStart = () => { this.submitting = true }
+        this.onSubmitEnd = (event) => { this.submitting = event.detail.success }
+        document.addEventListener('turbo:submit-start', this.onSubmitStart)
+        document.addEventListener('turbo:submit-end', this.onSubmitEnd)
         this.resume()
         this.checkStatus()
     }
@@ -44,6 +51,8 @@ export default class extends Controller {
         this.connected = false
         this.pause()
         document.removeEventListener('visibilitychange', this.onVisibilityChange)
+        document.removeEventListener('turbo:submit-start', this.onSubmitStart)
+        document.removeEventListener('turbo:submit-end', this.onSubmitEnd)
     }
 
     visibilityChanged() {
@@ -61,9 +70,6 @@ export default class extends Controller {
             return
         }
         this.render()
-        if (this.reloading) {
-            return
-        }
         this.tick = setInterval(() => this.render(), 1000)
         this.poll = setInterval(() => this.checkStatus(), STATUS_INTERVAL_MS)
     }
@@ -126,7 +132,7 @@ export default class extends Controller {
             // Offline or logged out: keep counting, check again later
             return
         }
-        if (!this.connected || this.reloading) {
+        if (!this.connected || this.reloading || this.submitting) {
             return
         }
 

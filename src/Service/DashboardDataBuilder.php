@@ -97,7 +97,8 @@ final class DashboardDataBuilder
         $weekSollEnd  = $weekEnd <= $tomorrowStart ? $weekEnd : $tomorrowStart;
         $monthSollEnd = $monthEnd <= $tomorrowStart ? $monthEnd : $tomorrowStart;
         $monthSoll    = $this->sollCalc->sollSecondsForRange($user, $monthStart, $monthSollEnd);
-        $balance      = $this->balanceCalc->currentBalance($user, $settings);
+        // The same "now" as today's figures: otherwise the break could start between the two and skew the live balance
+        $balance      = $this->balanceCalc->currentBalance($user, $settings, $now);
 
         $locationTypes = $this->workLocationTypeRepo->findActive();
         $running       = $this->timeEntryRepo->findRunningForUser($user);
