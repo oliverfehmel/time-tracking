@@ -11,28 +11,33 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Http\Authentication\AuthenticationFailureHandlerInterface;
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 use Symfony\Component\Security\Http\Authorization\AccessDeniedHandlerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * 401/403 of the MCP firewall. A 401 points to the protected resource metadata (RFC 9728), from which MCP clients
- * discover the authorization server and start the OAuth flow.
+ * discover the authorization server and start the OAuth flow. Messages are in the request's language
+ * ({@see \App\EventListener\AcceptLanguageListener}).
  */
 final readonly class McpSecurityResponder implements AuthenticationEntryPointInterface, AuthenticationFailureHandlerInterface, AccessDeniedHandlerInterface
 {
-    public function __construct(private OAuthMetadata $metadata) {}
+    public function __construct(
+        private OAuthMetadata $metadata,
+        private TranslatorInterface $translator,
+    ) {}
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        return $this->unauthorized(null);
+        return $this->unauthorized($request, null);
     }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
-        return $this->unauthorized('invalid_token');
+        return $this->unauthorized($request, 'invalid_token');
     }
 
     public function handle(Request $request, AccessDeniedException $accessDeniedException): Response
     {
-        return self::jsonRpcError(Response::HTTP_FORBIDDEN, 'Access denied.');
+        return self::jsonRpcError(Response::HTTP_FORBIDDEN, $this->translator->trans('mcp.error.access_denied', locale: $request->getLocale()));
     }
 
     /**
@@ -47,13 +52,13 @@ final readonly class McpSecurityResponder implements AuthenticationEntryPointInt
         );
     }
 
-    private function unauthorized(?string $error): Response
+    private function unauthorized(Request $request, ?string $error): Response
     {
         $challenge = sprintf('Bearer resource_metadata="%s"', $this->metadata->protectedResourceMetadataUrl());
         if ($error !== null) {
             $challenge .= sprintf(', error="%s"', $error);
         }
 
-        return self::jsonRpcError(Response::HTTP_UNAUTHORIZED, 'Authentication required.', ['WWW-Authenticate' => $challenge]);
+        return self::jsonRpcError(Response::HTTP_UNAUTHORIZED, $this->translator->trans('mcp.error.authentication_required', locale: $request->getLocale()), ['WWW-Authenticate' => $challenge]);
     }
 }

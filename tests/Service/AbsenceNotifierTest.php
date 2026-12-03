@@ -113,6 +113,7 @@ final class AbsenceNotifierTest extends DatabaseTestCase
             static::getContainer()->get(UrlGeneratorInterface::class),
             static::getContainer()->get(TranslatorInterface::class),
             'noreply@example.test',
+            'de',
         );
 
         self::assertFalse($notifier->sendDecision($request, approved: true));

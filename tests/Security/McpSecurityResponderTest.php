@@ -17,6 +17,7 @@ final class McpSecurityResponderTest extends McpTestCase
 
     public function testMissingTokenPointsToTheMetadata(): void
     {
+        $this->withLanguage('en');
         $this->send(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => []]);
 
         $response = $this->client->getResponse();
@@ -55,7 +56,10 @@ final class McpSecurityResponderTest extends McpTestCase
     {
         $responder = static::getContainer()->get(McpSecurityResponder::class);
 
-        $response = $responder->handle(Request::create('/mcp', 'POST'), new AccessDeniedException());
+        $request   = Request::create('/mcp', 'POST');
+        $request->setLocale('en');
+
+        $response = $responder->handle($request, new AccessDeniedException());
 
         self::assertSame(403, $response->getStatusCode());
         self::assertFalse($response->headers->has('WWW-Authenticate'));
@@ -63,5 +67,8 @@ final class McpSecurityResponderTest extends McpTestCase
             ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Access denied.']],
             json_decode((string) $response->getContent(), true),
         );
+
+        $request->setLocale('de');
+        self::assertSame('Zugriff verweigert.', json_decode((string) $responder->handle($request, new AccessDeniedException())->getContent(), true)['error']['message']);
     }
 }
