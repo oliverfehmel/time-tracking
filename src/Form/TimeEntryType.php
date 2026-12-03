@@ -26,6 +26,8 @@ class TimeEntryType extends AbstractType
         // Initialwerte aus Entity (DateTime -> Time)
         $startedAt = $builder->getData()?->getStartedAt();
         $stoppedAt = $builder->getData()?->getStoppedAt();
+        // A running timer keeps running without an end; every other entry needs one (the form starts no timers)
+        $running   = $options['running'];
 
         $builder
             ->add('startTime', DateTimeType::class, [
@@ -44,7 +46,9 @@ class TimeEntryType extends AbstractType
                 'widget' => 'single_text',
                 'input' => 'datetime_immutable',
                 'with_seconds' => false,
-                'required' => false,
+                'required' => !$running,
+                'constraints' => $running ? [] : [new Assert\NotNull(message: 'time_entry.end_time_required')],
+                'help' => $running ? 'time_tracking.end_time_help' : null,
                 'data' => $stoppedAt,
             ]);
 
@@ -85,6 +89,8 @@ class TimeEntryType extends AbstractType
         $resolver->setDefaults([
             'data_class' => TimeEntry::class,
             'day_start' => null,
+            'running' => false,
         ]);
+        $resolver->setAllowedTypes('running', 'bool');
     }
 }
