@@ -246,10 +246,7 @@ final readonly class TimeEntryService
             }
         }
         if ($enforceLocks) {
-            $this->policy->assertCanEdit(...array_map(
-                static fn(DateTimeImmutable $at) => $at->setTime(0, 0),
-                array_values(array_filter([$originalStart, $start, $end])),
-            ));
+            $this->policy->assertCanEdit($originalStart->setTime(0, 0), $start->setTime(0, 0), ...($end !== null ? [$end->setTime(0, 0)] : []));
         }
         // Entries recorded inside the timer's period meanwhile are split around on stop — only time added in front of
         // it must still be free
