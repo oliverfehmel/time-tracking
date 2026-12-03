@@ -54,10 +54,11 @@ class TimeEntryType extends AbstractType
                 'constraints' => [
                     ...($running ? [] : [new Assert\NotNull(message: 'time_entry.end_time_required')]),
                     // A start typed into the gap of the switch to summer time moves an hour later and can pass the end
-                    // (00:30–01:15 where the day starts at 01:00)
+                    // (00:30–01:15 where the day starts at 01:00). Only for an end that was entered: an empty one is
+                    // reported above, the stored end it leaves on the entry is not the user's input
                     new Assert\Callback(static function (mixed $value, ExecutionContextInterface $context): void {
                         $entry = $context->getRoot()->getData();
-                        if ($entry instanceof TimeEntry && $entry->getStoppedAt() !== null && $entry->getStoppedAt() <= $entry->getStartedAt()) {
+                        if ($value instanceof DateTimeImmutable && $entry instanceof TimeEntry && $entry->getStoppedAt() <= $entry->getStartedAt()) {
                             $context->buildViolation('time_entry.end_before_start')->addViolation();
                         }
                     }),

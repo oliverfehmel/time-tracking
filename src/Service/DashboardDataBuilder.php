@@ -108,7 +108,7 @@ final class DashboardDataBuilder
             // The running timer's start can be corrected in the entry form ("edit" next to "since 08:50")
             'runningEditable'     => $running !== null
                 && $this->editPolicy->isEditingAllowed()
-                && $this->editPolicy->isMonthEditable($running->getStartedAt()->setTime(0, 0)),
+                && $this->editPolicy->isMonthEditable(LocalDay::start($running->getStartedAt())),
             'live'                => $running === null ? null : [
                 'entryId'               => $running->getId(),
                 // An entry can be given a start ahead of now: it only counts from then on

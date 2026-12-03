@@ -115,6 +115,20 @@ final class TimeEntryTypeTest extends DatabaseTestCase
         self::assertSame('2026-11-05 12:00', $entry->getStoppedAt()->format('Y-m-d H:i'), 'the end is left untouched');
     }
 
+    public function testAClearedEndIsTheOnlyErrorAlsoWhenTheStartPassesTheOldEnd(): void
+    {
+        // The stored end (12:00) stays on the entry, but the user cleared it: only the missing end is reported
+        $entry = $this->entry('2026-11-05 08:00', '12:00');
+        $form  = $this->form($entry);
+
+        $form->submit(['startTime' => '2026-11-05T13:00', 'endTime' => '']);
+
+        self::assertFalse($form->isValid());
+        $errors = $form->get('endTime')->getErrors();
+        self::assertCount(1, $errors);
+        self::assertSame('time_entry.end_time_required', $errors[0]->getMessageTemplate());
+    }
+
     public function testStartIsRequired(): void
     {
         $entry = $this->entry('2026-11-05 08:00', '12:00');
