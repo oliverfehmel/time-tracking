@@ -17,7 +17,7 @@ final class AbsenceTypeInput
 
     #[Assert\NotBlank]
     #[Assert\Length(max: 30)]
-    #[Assert\Regex('/^[a-z0-9_-]+$/')]
+    #[Assert\Regex('/^[a-z0-9_-]+$/D', htmlPattern: '[a-z0-9_-]+')]
     #[OA\Property(description: 'Unique slug, e.g. vacation, sick', example: 'vacation')]
     public string $key = '';
 

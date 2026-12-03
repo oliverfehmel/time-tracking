@@ -127,7 +127,7 @@ decides per object; admin-only operations use `#[IsGranted('ROLE_ADMIN')]`:
   | 401 | missing, unknown or expired token (`WWW-Authenticate: Bearer`) |
   | 403 | admin-only, read-only token, edit lock, own request approval |
   | 404 | unknown or foreign resource |
-  | 409 | state conflict (timer already running, request not pending, duplicate email/key, user still referenced) |
+  | 409 | state conflict (timer already running, request not pending, duplicate email/key, user still referenced, disabling the REST API through itself) |
   | 415 | wrong content type |
   | 422 | validation or domain rule violation |
 

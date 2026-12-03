@@ -8,6 +8,7 @@ use App\Api\OpenApi\DataResponse;
 use App\Api\OpenApi\ProblemResponse;
 use App\Api\View\SettingsView;
 use App\Entity\Settings;
+use App\Form\SettingsType;
 use App\Service\AccessChannel;
 use App\Service\SettingsAdminService;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -67,7 +68,10 @@ final class SettingsApiController extends AbstractApiController
     #[ProblemResponse(422, 'Not an image of these types, too large, unreadable, or an SVG that cannot be stored safely')]
     public function logo(Request $request): JsonResponse
     {
-        return $this->view($this->service->replaceLogo($request->getContent(), 'logo'));
+        // One byte more than allowed is enough for the size check, however large the body is
+        $content = (string) stream_get_contents($request->getContent(true), SettingsType::MAX_LOGO_BYTES + 1);
+
+        return $this->view($this->service->replaceLogo($content, 'logo'));
     }
 
     private function view(Settings $settings): JsonResponse

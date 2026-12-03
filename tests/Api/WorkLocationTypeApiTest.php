@@ -69,6 +69,11 @@ final class WorkLocationTypeApiTest extends ApiTestCase
         $this->assertViolation($body, 'key');
         $this->assertViolation($body, 'icon');
 
+        $body = $this->api('POST', '/api/v1/work-location-types', ['name' => 'Newline', 'key' => "home\n", 'icon' => "fa-solid fa-house\n"]);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'key');
+        $this->assertViolation($body, 'icon');
+
         $body = $this->api('POST', '/api/v1/work-location-types', ['name' => 'Another', 'key' => 'taken_key']);
         $this->assertProblem(409, 'duplicate');
         $this->assertViolation($body, 'key', 'duplicate');

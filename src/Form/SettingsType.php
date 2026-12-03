@@ -122,10 +122,13 @@ class SettingsType extends AbstractType
     /**
      * Type and size of a logo, also for logos sent through the REST API or the MCP server.
      */
+    /** 4 MB, the largest logo accepted (form, REST API, MCP) */
+    public const int MAX_LOGO_BYTES = 4_000_000;
+
     public static function logoConstraint(): File
     {
         return new File(
-            maxSize: '4M',
+            maxSize: self::MAX_LOGO_BYTES,
             mimeTypes: [
                 'image/png',
                 'image/jpeg',

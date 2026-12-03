@@ -17,7 +17,7 @@ final class WorkLocationTypeInput
 
     #[Assert\NotBlank]
     #[Assert\Length(max: 30)]
-    #[Assert\Regex('/^[a-z0-9_-]+$/')]
+    #[Assert\Regex('/^[a-z0-9_-]+$/D', htmlPattern: '[a-z0-9_-]+')]
     #[OA\Property(description: 'Unique slug, e.g. office, home_office', example: 'home_office')]
     public string $key = '';
 
@@ -27,7 +27,7 @@ final class WorkLocationTypeInput
     public bool $default = false;
 
     #[Assert\Length(max: 100)]
-    #[Assert\Regex('/^[a-z0-9 -]+$/')]
+    #[Assert\Regex('/^[a-z0-9 -]+$/D', htmlPattern: '[a-z0-9 -]+')]
     #[OA\Property(description: 'FontAwesome classes; null = no icon', example: 'fa-solid fa-house')]
     public ?string $icon = null;
 
