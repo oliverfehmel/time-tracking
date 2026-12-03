@@ -3,6 +3,7 @@
 namespace App\Form;
 
 use App\Entity\TimeEntry;
+use App\Service\LocalDay;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Symfony\Component\Form\AbstractType;
@@ -48,7 +49,14 @@ class TimeEntryType extends AbstractType
                 'data' => $stoppedAt,
             ]);
 
-        $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart) {
+        // The times as typed: the transformer moves a time in the gap of the switch to summer time by an hour (00:30
+        // where it starts at midnight), although it can be meant for the next day
+        $typed = [];
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use (&$typed) {
+            $typed = is_array($event->getData()) ? $event->getData() : [];
+        });
+
+        $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart, &$typed) {
             /**
              * @var TimeEntry $entry
              * @var DateTimeImmutable|null $startTime
@@ -65,19 +73,36 @@ class TimeEntryType extends AbstractType
                 return;
             }
 
-            $start = $dayStart->setTime((int)$startTime->format('H'), (int)$startTime->format('i'));
+            [$startHour, $startMinute] = self::wallClock($typed['startTime'] ?? null, $startTime);
+            $start = $dayStart->setTime($startHour, $startMinute);
             $entry->setStartedAt($start);
 
             if ($endTime instanceof DateTimeImmutable) {
-                $end = $dayStart->setTime((int)$endTime->format('H'), (int)$endTime->format('i'));
+                [$endHour, $endMinute] = self::wallClock($typed['endTime'] ?? null, $endTime);
 
-                if ($end < $start) {
-                    $end = $end->modify('+1 day');
-                }
+                // An end before the start is on the next calendar day: a day of its own, as 00:30 does not exist on
+                // the first one where summer time starts at midnight
+                $end = $endHour * 60 + $endMinute < $startHour * 60 + $startMinute
+                    ? LocalDay::next($dayStart)->setTime($endHour, $endMinute)
+                    : $dayStart->setTime($endHour, $endMinute);
 
                 $entry->setStoppedAt($end);
             }
         });
+    }
+
+    /**
+     * Hour and minute of the submitted value "YYYY-MM-DDTHH:MM", else of the parsed time.
+     *
+     * @return array{int, int}
+     */
+    private static function wallClock(mixed $submitted, DateTimeImmutable $parsed): array
+    {
+        if (is_string($submitted) && preg_match('/T(\d{2}):(\d{2})/', $submitted, $m) === 1) {
+            return [(int) $m[1], (int) $m[2]];
+        }
+
+        return [(int) $parsed->format('H'), (int) $parsed->format('i')];
     }
 
     public function configureOptions(OptionsResolver $resolver): void

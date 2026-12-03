@@ -5,6 +5,7 @@ namespace App\Mcp\Tool;
 use App\Entity\TimeEntry;
 use App\Mcp\McpContext;
 use App\Repository\TimeEntryRepository;
+use App\Service\LocalDay;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeEntryService;
 use Mcp\Capability\Attribute\McpTool;
@@ -76,7 +77,7 @@ final readonly class TimeEntryTools
         $entries = $this->repo->createQueryBuilder('t')
             ->andWhere('t.user = :u')->setParameter('u', $user)
             ->andWhere('(t.stoppedAt IS NULL OR t.stoppedAt > :from)')->setParameter('from', $fromDay)
-            ->andWhere('t.startedAt < :to')->setParameter('to', $toDay->modify('+1 day'))
+            ->andWhere('t.startedAt < :to')->setParameter('to', LocalDay::next($toDay))
             ->orderBy('t.startedAt', SortDirection::Ascending)
             ->addOrderBy('t.id', SortDirection::Ascending)
             ->setMaxResults(self::MAX_ENTRIES + 1)

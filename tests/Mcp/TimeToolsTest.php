@@ -61,6 +61,40 @@ final class TimeToolsTest extends McpTestCase
         self::assertSame('2:30', $status['month']['worked']);
     }
 
+    public function testStatusMonthEndsAtMidnightAlsoWhenItsFirstDayBeginsAtOneOClock(): void
+    {
+        // Asunción skipped 00:00–01:00 on Sunday, 1 October 2023: October began at 01:00, November at 00:00 again
+        self::mockTime(new \DateTimeImmutable('2023-10-01 15:00', new \DateTimeZone('America/Asuncion')));
+        $me = $this->factory->user();
+        $me->setTimeZone('America/Asuncion');
+        $this->factory->save($me);
+        $this->factory->timeEntry($me, '2023-10-01 13:00-03:00', '2023-10-01 14:00-03:00');
+        // Entered in advance for the first half hour of November: not October's
+        $this->factory->timeEntry($me, '2023-11-01 00:00-03:00', '2023-11-01 00:30-03:00');
+        $this->actAs($me);
+
+        self::assertSame('1:00', $this->callTool('get_status')['month']['worked']);
+    }
+
+    public function testListedDaysBeginAndEndAtMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
+        self::mockTime(new \DateTimeImmutable('2030-09-08 15:00', new \DateTimeZone('America/Santiago')));
+        $me = $this->factory->user();
+        $me->setTimeZone('America/Santiago');
+        $this->factory->save($me);
+        $this->factory->timeEntry($me, '2030-09-07 00:00-04:00', '2030-09-07 00:20-04:00');
+        $this->factory->timeEntry($me, '2030-09-08 13:00-03:00', '2030-09-08 14:00-03:00');
+        $this->factory->timeEntry($me, '2030-09-09 00:00-03:00', '2030-09-09 00:30-03:00');
+        $this->actAs($me);
+
+        $switchDay = $this->callTool('list_time_entries', ['from' => '2030-09-08']);
+        self::assertSame(['2030-09-08 13:00'], array_column($switchDay['entries'], 'start'));
+        // "yesterday" seen from the switch day is the whole 7 September, from midnight on
+        $yesterday = $this->callTool('list_time_entries', ['from' => 'yesterday']);
+        self::assertSame(['2030-09-07 00:00'], array_column($yesterday['entries'], 'start'));
+    }
+
     public function testStatusTellsTheOvertimeBalanceAcrossTheYearsWithCarryOver(): void
     {
         $this->factory->settings(['overtimeCarryOver' => true]);

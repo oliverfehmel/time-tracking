@@ -236,6 +236,28 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('00:25', $body);
     }
 
+    public function testNightShiftOnTheDayWhereSummerTimeStartsAtMidnightEndsTheNextMorning(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: 00:30 exists on the 9th, not on the 8th
+        $zone = new DateTimeZone('America/Santiago');
+        self::mockTime(new DateTimeImmutable('2030-09-10 12:00', $zone));
+        $user = $this->factory->user();
+        $user->setTimeZone('America/Santiago');
+        $this->factory->save($user);
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/new/2030-09-08');
+        self::assertResponseIsSuccessful();
+        $form = $crawler->filter('form[name="time_entry"]')->form();
+        $form['time_entry[startTime]'] = '2030-09-08T22:00';
+        $form['time_entry[endTime]']   = '2030-09-08T00:30';
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/time-tracking/day/2030-09-08');
+        $entry = $this->em->getRepository(TimeEntry::class)->findOneBy(['user' => $user]);
+        self::assertSame('2030-09-09 00:30 -03:00', $entry?->getStoppedAt()?->setTimezone($zone)->format('Y-m-d H:i P'));
+    }
+
     public function testNewEntryIsBlockedWhenEditingIsDisabled(): void
     {
         $user = $this->factory->user();

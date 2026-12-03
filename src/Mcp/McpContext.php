@@ -10,6 +10,7 @@ use App\Repository\UserRepository;
 use App\Security\BearerCredential;
 use App\Security\Voter\DataAccessVoter;
 use App\Service\DomainRuleViolation;
+use App\Service\LocalDay;
 use App\Service\TimeEditPolicy;
 use App\Service\TimeTrackingCalculator;
 use App\Service\UserTimeZone;
@@ -259,7 +260,7 @@ final readonly class McpContext
 
     public function today(): DateTimeImmutable
     {
-        return $this->now()->setTime(0, 0);
+        return LocalDay::start($this->now());
     }
 
     /**
@@ -271,7 +272,7 @@ final readonly class McpContext
 
         return match (strtolower($value)) {
             '', 'today'  => $this->today(),
-            'yesterday'  => $this->today()->modify('-1 day'),
+            'yesterday'  => LocalDay::shift($this->today(), '-1 day'),
             default      => self::tryDate($value) ?? throw new ToolCallException($this->trans('mcp.error.invalid_date', ['%value%' => $value])),
         };
     }
