@@ -50,7 +50,7 @@ final class TestDataFactory
     }
 
     /**
-     * @param array{halfDaysEnabled?: bool, usersAreAllowedToChangeTimeEntries?: bool, autoPauseAfterSixHours?: int, autoPauseAfterNineHours?: int} $values
+     * @param array{halfDaysEnabled?: bool, usersAreAllowedToChangeTimeEntries?: bool, autoPauseAfterSixHours?: int, autoPauseAfterNineHours?: int, overtimeCarryOver?: bool} $values
      */
     public function settings(array $values = []): Settings
     {
@@ -75,6 +75,9 @@ final class TestDataFactory
         }
         if (array_key_exists('mcpAccess', $values)) {
             $settings->setMcpAccess($values['mcpAccess']);
+        }
+        if (array_key_exists('overtimeCarryOver', $values)) {
+            $settings->setOvertimeCarryOver($values['overtimeCarryOver']);
         }
 
         return $this->save($settings);

@@ -25,6 +25,10 @@ class Settings
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $halfDaysEnabled = false;
 
+    /** Carry each user's overtime balance over into the next year, starting on their balance start (see User) */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $overtimeCarryOver = false;
+
     /** Who may use the REST API (/api/v1) with personal API tokens */
     #[ORM\Column(length: 10, enumType: ExternalAccess::class, options: ['default' => 'all'])]
     private ExternalAccess $apiAccess = ExternalAccess::Everyone;
@@ -82,6 +86,16 @@ class Settings
     public function setHalfDaysEnabled(bool $halfDaysEnabled): void
     {
         $this->halfDaysEnabled = $halfDaysEnabled;
+    }
+
+    public function isOvertimeCarryOver(): bool
+    {
+        return $this->overtimeCarryOver;
+    }
+
+    public function setOvertimeCarryOver(bool $overtimeCarryOver): void
+    {
+        $this->overtimeCarryOver = $overtimeCarryOver;
     }
 
     public function getApiAccess(): ExternalAccess
