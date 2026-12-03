@@ -72,6 +72,16 @@ final class TimeEntryTypeTest extends DatabaseTestCase
         self::assertSame('2026-11-06 02:30', $entry->getStoppedAt()->format('Y-m-d H:i'));
     }
 
+    public function testAnEntryWithoutDurationIsRefused(): void
+    {
+        $form = $this->form(new TimeEntry());
+
+        $form->submit(['startTime' => '2026-11-05T09:00', 'endTime' => '2026-11-05T09:00']);
+
+        self::assertFalse($form->isValid());
+        self::assertSame('time_entry.end_before_start', $form->get('endTime')->getErrors()[0]->getMessageTemplate());
+    }
+
     public function testEmptyEndKeepsARunningEntryRunning(): void
     {
         $entry = new TimeEntry();
