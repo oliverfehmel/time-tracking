@@ -12,6 +12,8 @@
       "Bash(php bin/console doctrine:schema:validate:*)",
       "Bash(php bin/console importmap:outdated:*)",
       "Bash(php bin/console importmap:audit:*)",
+      "Bash(php .github/check-coverage.php:*)",
+      "Bash(php bin/console nelmio:apidoc:dump:*)",
       "Bash(php -l:*)",
       "Bash(composer validate:*)",
       "Bash(composer outdated:*)",
