@@ -34,12 +34,14 @@ final class UserInput
     #[OA\Property(description: 'Personal time zone (IANA identifier); null = the organisation default', example: 'America/New_York')]
     public ?string $timeZone = null;
 
-    #[Assert\NotBlank(allowNull: true)]
-    #[Assert\Date]
-    // Lexical comparison: Assert\Date ensures Y-m-d
-    #[Assert\GreaterThanOrEqual(User::MIN_BALANCE_START_DATE)]
-    #[Assert\LessThanOrEqual(User::MAX_BALANCE_START_DATE)]
-    #[OA\Property(description: 'First day of the overtime balance when it is carried over; null = the day of the first time entry, at the latest today', format: 'date', example: '2026-04-01')]
+    // One violation per value; the comparisons are lexical, which Assert\Date (Y-m-d) makes safe
+    #[Assert\Sequentially([
+        new Assert\NotBlank(allowNull: true),
+        new Assert\Date(),
+        new Assert\GreaterThanOrEqual(User::MIN_BALANCE_START_DATE, message: 'user.balance_start_date.range'),
+        new Assert\LessThanOrEqual(User::MAX_BALANCE_START_DATE, message: 'user.balance_start_date.range'),
+    ])]
+    #[OA\Property(description: 'First day of the overtime balance, e.g. the first working day (without carry-over it starts there with 0 in its year); null = 1 January, with carry-over the day of the first time entry, at the latest today', format: 'date', example: '2026-04-01')]
     public ?string $balanceStartDate = null;
 
     #[Assert\Range(min: -User::MAX_OPENING_BALANCE_MINUTES, max: User::MAX_OPENING_BALANCE_MINUTES)]
