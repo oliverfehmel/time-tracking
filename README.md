@@ -155,7 +155,8 @@ admins or to nobody (default after the update: all users).
 
 The app contains an MCP server at `https://your-host/mcp`, so AI assistants can read and change time tracking with the
 rights of the user — status, timer (also "stop at 17:15" after the fact), time entries, work locations, year report,
-absences, quotas and holidays; admins additionally users and absence approvals.
+absences, quotas and holidays; admins additionally manage users, holidays, absence types and quotas, work location
+types, the settings and the logo, and decide absence requests.
 
 1. An admin switches it on under **Settings → Access outside the app → AI assistants (MCP)** (off by default).
 2. In claude.ai: **Settings → Connectors → Add custom connector** with the address above. Log in to the time tracking
