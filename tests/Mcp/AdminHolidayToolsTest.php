@@ -56,6 +56,12 @@ final class AdminHolidayToolsTest extends McpTestCase
         self::assertStringContainsString('Ungültiges Datum', $this->toolError('admin_create_holiday', ['name' => 'X', 'date' => '31.12.2026']));
         self::assertStringContainsString('name:', $this->toolError('admin_create_holiday', ['name' => ' ', 'date' => '2026-12-31']));
         self::assertStringContainsString('Nicht gefunden', $this->toolError('admin_delete_holiday', ['id' => 999999]));
+        self::assertStringContainsString('nicht beides', $this->toolError('admin_update_holiday', ['id' => $existing->getId(), 'userIds' => [], 'allUsers' => true]));
+        // Items that are not ids are refused before the tool runs (intval would have made them user 1)
+        foreach ([[true], [['id' => 7]], ['7']] as $userIds) {
+            $response = $this->rpc('tools/call', ['name' => 'admin_update_holiday', 'arguments' => ['id' => $existing->getId(), 'userIds' => $userIds]]);
+            self::assertArrayHasKey('error', $response, json_encode($userIds));
+        }
 
         self::assertFalse($this->reload($existing)->isHalfDay());
         self::assertCount(1, $this->em->getRepository(Holiday::class)->findAll());

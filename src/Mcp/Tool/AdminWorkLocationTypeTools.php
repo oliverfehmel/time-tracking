@@ -86,7 +86,7 @@ final readonly class AdminWorkLocationTypeTools
         title: 'Update a work location type (admin)',
         description: 'Changes the given fields of a work location type; omitted ones stay as they are. default = true makes it the default '
             . '(and removes the flag from the previous one). Types cannot be deleted: set active to false instead. Confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function update(
         #[Schema(description: 'Work location type by name, key or id (see admin_list_work_location_types)')]

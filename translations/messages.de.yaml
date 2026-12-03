@@ -761,3 +761,4 @@ mcp:
     invalid_quota_days: "Ungültige Anzahl Tage „%value%“. Erwartet: eine Zahl (0,5 = halber Tag) oder „unlimited“."
     invalid_access: "Ungültiger Zugriff „%value%“. Möglich: %choices%."
     invalid_base64: Der Inhalt ist kein gültiges Base64.
+    users_or_all_users: Gib entweder userIds oder allUsers an, nicht beides.

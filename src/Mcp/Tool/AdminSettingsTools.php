@@ -94,8 +94,9 @@ final readonly class AdminSettingsTools
     #[McpTool(
         name: 'admin_upload_logo',
         title: 'Upload a logo (admin)',
-        description: 'Replaces the logo shown in the app and generates the favicons from it. PNG, JPEG, WebP or SVG, at most 4 MB, sent '
-            . 'base64-encoded; SVGs are cleaned of scripts and external references. Confirm with the user first.',
+        description: 'Replaces the logo shown in the app and generates the favicons from it. PNG, JPEG, WebP or SVG, sent base64-encoded; '
+            . 'at most about 3 MB here (a request may carry 4 MB of base64 text; larger logos up to 4 MB via the settings page). SVGs are cleaned '
+            . 'of scripts and external references. Errors about the file refer to it as "logo". Confirm with the user first.',
         annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: false),
     )]
     public function uploadLogo(

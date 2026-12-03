@@ -40,6 +40,21 @@ final class AdminUserToolsTest extends McpTestCase
         self::assertNull($this->em->find(User::class, $created['id']));
     }
 
+    public function testPasswordIsChangedOnlyWhenGiven(): void
+    {
+        $user = $this->factory->user();
+        $this->actAs($this->factory->admin());
+        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $this->callTool('admin_update_user', ['userId' => $user->getId(), 'password' => 'new-secret-1']);
+        $this->em->clear();
+        self::assertTrue($hasher->isPasswordValid($this->em->find(User::class, $user->getId()), 'new-secret-1'));
+
+        $this->callTool('admin_update_user', ['userId' => $user->getId(), 'name' => 'Renamed']);
+        $this->em->clear();
+        self::assertTrue($hasher->isPasswordValid($this->em->find(User::class, $user->getId()), 'new-secret-1'), 'unchanged');
+    }
+
     public function testBalanceStartAndOpeningBalance(): void
     {
         $this->actAs($this->factory->admin());

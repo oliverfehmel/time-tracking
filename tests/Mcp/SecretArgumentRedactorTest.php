@@ -42,6 +42,13 @@ final class SecretArgumentRedactorTest extends KernelTestCase
         // JSON may start with whitespace, and a batch is an array
         self::assertStringNotContainsString('secret123', self::redact(['message' => "\n " . $payload])->context['message']);
         self::assertStringNotContainsString('secret123', self::redact(['message' => ' [' . $payload . ']'])->context['message']);
+
+        // Not valid JSON (a trailing comma, a truncated body): the values of the secret keys are masked
+        foreach (['{"arguments":{"password":"sec\\"ret123",},}', '{"arguments":{"content": "secret123'] as $broken) {
+            $masked = self::redact(['message' => $broken])->context['message'];
+            self::assertStringNotContainsString('ret123', $masked, $broken);
+            self::assertStringContainsString('[redacted]', $masked);
+        }
     }
 
     public function testTheRequestObjectOfAFailedCallIsRedacted(): void

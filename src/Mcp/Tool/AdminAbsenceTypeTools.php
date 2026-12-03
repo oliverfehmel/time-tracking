@@ -98,7 +98,7 @@ final readonly class AdminAbsenceTypeTools
         title: 'Update an absence type (admin)',
         description: 'Changes the given settings of an absence type; omitted ones stay as they are. Types cannot be deleted: set active '
             . 'to false so users can no longer request it (existing requests stay). Confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function updateType(
         #[Schema(description: 'Absence type by name, key or id (see admin_list_absence_types)')]
@@ -177,7 +177,7 @@ final readonly class AdminAbsenceTypeTools
         title: 'Set an individual absence quota (admin)',
         description: 'Sets a user\'s quota of an absence type for a year, overriding the type default (e.g. "Anna gets 28 vacation days in 2027"). '
             . 'Confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function setQuota(
         int $userId,
@@ -187,7 +187,7 @@ final readonly class AdminAbsenceTypeTools
         float $quotaDays,
         #[Schema(description: 'Year; default current year', minimum: 1970, maximum: 2999)]
         ?int $year = null,
-        #[Schema(description: 'Whether requests may exceed this quota; default: as the absence type says')]
+        #[Schema(description: 'Whether requests may exceed this quota; omitted: unchanged (a new quota: as the absence type says)')]
         ?bool $allowOverLimit = null,
     ): array {
         $this->context->assertAdmin();
@@ -198,7 +198,7 @@ final readonly class AdminAbsenceTypeTools
 
         $input                 = new QuotaInput();
         $input->quotaDays      = $quotaDays;
-        $input->allowOverLimit = $allowOverLimit;
+        $input->allowOverLimit = $allowOverLimit ?? $this->quotaRepo->findOneFor($user, $absenceType, $year)?->isAllowOverLimit();
 
         return ['quota' => $this->quota($this->context->run(fn() => $this->service->setQuota($user, $absenceType, $year, $input)))];
     }

@@ -12,6 +12,7 @@ use App\Service\HolidayAdminService;
 use Doctrine\DBAL\Types\Types;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
+use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
 use SortDirection;
 
@@ -78,7 +79,7 @@ final readonly class AdminHolidayTools
         string $date,
         #[Schema(description: 'Only half the day is off (e.g. December 24th)')]
         bool $halfDay = false,
-        #[Schema(description: 'Ids of the users it applies to (see admin_list_users)')]
+        #[Schema(description: 'Ids of the users it applies to (see admin_list_users)', items: ['type' => 'integer'])]
         ?array $userIds = null,
         #[Schema(description: 'Assign it to all current users instead of userIds')]
         bool $allUsers = false,
@@ -110,7 +111,7 @@ final readonly class AdminHolidayTools
         title: 'Update a holiday (admin)',
         description: 'Changes the given fields of a holiday (ids from admin_list_holidays); omitted fields stay as they are. '
             . 'userIds or allUsers replace the assignment. Confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function update(
         int $id,
@@ -119,7 +120,7 @@ final readonly class AdminHolidayTools
         ?string $date = null,
         #[Schema(description: 'Only half the day is off; switching it on needs half days to be enabled')]
         ?bool $halfDay = null,
-        #[Schema(description: 'Ids of the users it applies to (replaces the assignment; [] = nobody)')]
+        #[Schema(description: 'Ids of the users it applies to (replaces the assignment; [] = nobody)', items: ['type' => 'integer'])]
         ?array $userIds = null,
         #[Schema(description: 'Assign it to all current users (replaces the assignment)')]
         bool $allUsers = false,
@@ -169,6 +170,9 @@ final readonly class AdminHolidayTools
      */
     private function userIds(?array $userIds, bool $allUsers): array
     {
+        if ($allUsers && $userIds !== null) {
+            throw new ToolCallException($this->context->trans('mcp.error.users_or_all_users'));
+        }
         if (!$allUsers) {
             return array_values(array_map('intval', $userIds ?? []));
         }

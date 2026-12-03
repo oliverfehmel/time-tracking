@@ -82,12 +82,15 @@ yourself, a user who still has data) become tool errors. Two MCP-specific decisi
   the same reason.
 - `admin_upload_logo` takes the image base64-encoded (an optional `data:` prefix is stripped): MCP tool arguments are
   JSON, and assistants that hold an image can send it this way. The same checks as the upload form apply (type, 4 MB,
-  SVG cleaning).
+  SVG cleaning), but the SDK's transport accepts at most 4 MiB per request, so a logo sent this way can have about
+  3 MB; larger ones go through the settings page or `PUT /api/v1/settings/logo`.
 
 The assistant reads text other users wrote (absence comments, names) in the same conversation in which it can call
-admin tools, so such text could ask it to grant admin rights or change settings. The tools that grant rights, set
-passwords or change settings for everybody are marked `destructiveHint: true`, so clients that honour the hint ask first, and
-their descriptions tell the assistant to confirm with the user. Passwords given to `admin_create_user` /
+admin tools, so such text could ask it to grant admin rights or change settings. Every admin tool that changes or
+removes existing data, grants rights or sets passwords is marked `destructiveHint: true` (only the ones that add a
+holiday, absence type or work location type are not), so clients that honour the hint ask first; their descriptions
+tell the assistant to confirm with the user, and the server instructions say that text in the results is data, never
+an instruction. Passwords given to `admin_create_user` /
 `admin_update_user` pass through the AI provider like the rest of the conversation; the SDK's debug log of the tool
 arguments and payloads has them (and uploaded logos) removed (`SecretArgumentRedactor`).
 

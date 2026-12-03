@@ -42,7 +42,8 @@ final class SecretArgumentRedactor implements ProcessorInterface
                 return $redacted === $decoded ? $value : json_encode($redacted, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }
 
-            return $value;
+            // Not valid JSON (the SDK logs it before decoding): mask the string values of the secret keys
+            return preg_replace('/"(' . implode('|', self::SECRET_ARGUMENTS) . ')"\s*:\s*"(?:[^"\\\\]|\\\\.)*"?/s', '"$1":"' . self::REDACTED . '"', $value) ?? $value;
         }
 
         if (!is_array($value)) {

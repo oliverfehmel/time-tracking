@@ -67,6 +67,8 @@ final class AdminAbsenceTypeToolsTest extends McpTestCase
         // Setting again changes the same record
         self::assertTrue($this->callTool('admin_set_absence_quota', ['userId' => $anna->getId(), 'type' => 'Urlaub Q', 'quotaDays' => 29, 'allowOverLimit' => true])['quota']['allowOverLimit']);
         self::assertCount(1, $this->em->getRepository(AbsenceQuota::class)->findBy(['user' => $anna, 'year' => 2026]));
+        // Omitted, the stored override stays
+        self::assertTrue($this->callTool('admin_set_absence_quota', ['userId' => $anna->getId(), 'type' => 'Urlaub Q', 'quotaDays' => 29])['quota']['allowOverLimit']);
 
         self::assertSame([$anna->getId()], array_column($this->callTool('admin_list_absence_quotas')['quotas'], 'userId'));
         self::assertCount(1, $this->callTool('admin_list_absence_quotas', ['year' => 2025])['quotas']);
