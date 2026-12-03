@@ -22,12 +22,11 @@
                             <tr>
                                 <th>{{ 'general.name'|trans }}</th>
                                 <th>{{ 'general.email'|trans }}</th>
-                                <th class="text-end">{{ (overtimeCarryOver ? 'dashboard.balance_total' : 'dashboard.balance_year')|trans }}</th>
+                                <th class="text-end">{{ (overtimeCarryOver ? 'admin_time.balance_total' : 'admin_time.balance_year')|trans }}</th>
                                 <th class="text-end">{{ 'general.action'|trans }}</th>
                             </tr>
                             </thead>
                             <tbody>
-                            {% set currentYear = "now"|date("Y") %}
                             {% for u in users %}
                                 <tr>
                                     <td class="fw-semibold">{{ u.name }}</td>

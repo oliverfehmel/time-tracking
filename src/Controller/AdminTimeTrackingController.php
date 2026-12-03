@@ -49,6 +49,8 @@ final class AdminTimeTrackingController extends AbstractController
             'users'             => $users,
             'balances'          => $balances,
             'overtimeCarryOver' => $settings->isOvertimeCarryOver(),
+            // In the admin's zone again (and from the clock, not Twig's "now")
+            'currentYear'       => (int) $this->clock->now()->format('Y'),
         ]);
     }
 

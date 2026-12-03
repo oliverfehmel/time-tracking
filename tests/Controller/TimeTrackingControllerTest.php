@@ -68,13 +68,51 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
 
         $crawler = $this->client->request('GET', '/time-tracking/2030');
 
-        self::assertSame(['0:00', '32:00', '-32:00', '+1:30', '+1:30'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+        // The card counts from the balance start: nothing yet, so the balance is the opening balance
+        self::assertSame(['0:00', '0:00', '+0:00', '+1:30', '+1:30'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
         self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', '02.03.2030');
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', 'Δ seit Beginn');
         self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', 'Anfangssaldo');
         self::assertSame('—', $this->kpis($crawler, '#tt-month-2030-1 summary')[3]);
 
         $crawler = $this->client->request('GET', '/time-tracking/2029');
         self::assertSame(['0:00', '2088:00', '-2088:00', '—', '—'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2029"]'));
+    }
+
+    public function testYearSummaryOfABalanceStartingInTheYearAddsUp(): void
+    {
+        // Fri 14 June 2030: balance from Mon 10 June, Soll 40 h since then
+        self::mockTime('2030-06-14 18:00:00');
+        $this->factory->settings(['overtimeCarryOver' => true]);
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new \DateTimeImmutable('2030-06-10'));
+        $user->setOpeningBalanceMinutes(120);
+        $this->factory->save($user);
+        $this->factory->timeEntry($user, '2030-06-07 08:00', '2030-06-07 18:00'); // before the start: not in the card
+        $this->factory->timeEntry($user, '2030-06-10 08:00', '2030-06-10 18:00');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2030');
+
+        // +2:00 opening + (10:00 − 40:00) = −28:00
+        self::assertSame(['10:00', '40:00', '-30:00', '+2:00', '-28:00'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+    }
+
+    public function testYearViewWithoutCarryOverStartsOnTheBalanceStartOfANewHire(): void
+    {
+        self::mockTime('2030-06-14 18:00:00');
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new \DateTimeImmutable('2030-06-10'));
+        $user->setOpeningBalanceMinutes(120); // only used with carry-over
+        $this->factory->save($user);
+        $this->factory->timeEntry($user, '2030-06-10 08:00', '2030-06-10 18:00');
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/2030');
+
+        self::assertSame(['10:00', '40:00', '-30:00'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
+        self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', '10.06.2030');
+        self::assertSame('—', $this->kpis($crawler, '#tt-month-2030-5 summary')[3]);
     }
 
     public function testYearViewOfABalanceStartingOnTheFirstOfJanuaryShowsTheOpeningBalance(): void

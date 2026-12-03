@@ -39,6 +39,21 @@ final class AdminTimeTrackingControllerTest extends FunctionalTestCase
         self::assertSelectorTextContains('thead', 'Saldo dieses Jahr');
     }
 
+    public function testUsersPageIsRenderedInTheAdminsZoneAfterTheBalances(): void
+    {
+        // 31 Dec 2030 12:00 UTC is already 1 Jan 2031 in Kiritimati — the zone of the last user in the list
+        self::mockTime('2030-12-31 12:00:00');
+        $east = $this->factory->user(name: 'Zora East');
+        $east->setTimeZone('Pacific/Kiritimati');
+        $this->factory->save($east);
+        $this->loginAs($this->factory->admin());
+
+        $crawler = $this->client->request('GET', '/admin/time-tracking');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter(sprintf('a[href="/admin/time-tracking/%d/2030"]', $east->getId())));
+    }
+
     public function testUsersPageWithCarryOver(): void
     {
         self::mockTime('2030-01-01 12:00:00');

@@ -39,7 +39,8 @@ final class UserYearReportBuilder
     {
         $months  = $this->build($user, $year, $settings);
         $start   = $this->balanceCalc->startOfYear($user, $year, $settings);
-        $running = $this->addRunningBalance($months, $start);
+        $sums    = $this->addRunningBalance($months, $start);
+        $running = $sums['balance'] ?? null;
         $ist     = array_sum(array_column($months, 'istSeconds'));
         $soll    = array_sum(array_column($months, 'sollSeconds'));
 
@@ -62,35 +63,48 @@ final class UserYearReportBuilder
                 // Balance at the end of the year — up to today, since Soll is capped to today
                 'balanceSeconds' => $running,
                 'balance'        => $running === null ? null : $this->calc->formatSignedSeconds($running),
+                // Ist/Soll/Δ from the balance start on (the year summary: opening + delta = balance); null before it
+                'sinceStart'     => $sums === null ? null : [
+                    'istSeconds'   => $sums['ist'],
+                    'sollSeconds'  => $sums['soll'],
+                    'deltaSeconds' => $sums['ist'] - $sums['soll'],
+                    'ist'          => $this->calc->formatSeconds($sums['ist']),
+                    'soll'         => $this->calc->formatSeconds($sums['soll']),
+                    'delta'        => $this->calc->formatSignedSeconds($sums['ist'] - $sums['soll']),
+                ],
             ],
         ];
     }
 
     /**
-     * Adds the running balance at the end of each month, starting at $start; returns the balance at the end of the year.
+     * Adds the running balance at the end of each month, starting at $start; returns the balance at the end of the year
+     * and Ist/Soll from the start on — null if the balance does not start in this year.
      *
      * @param list<array<string,mixed>> $months
+     * @return array{balance: int, ist: int, soll: int}|null
      */
-    private function addRunningBalance(array &$months, ?BalanceStart $start): ?int
+    private function addRunningBalance(array &$months, ?BalanceStart $start): ?array
     {
         $startKey = $start?->day->format('Y-m-d');
-        $running  = null;
+        $sums     = null;
 
         foreach ($months as &$month) {
             foreach ($month['days'] as $day) {
                 if ($day['date']->format('Y-m-d') === $startKey) {
-                    $running = $start->seconds;
+                    $sums = ['balance' => $start->seconds, 'ist' => 0, 'soll' => 0];
                 }
-                if ($running !== null) {
-                    $running += $day['deltaSeconds'];
+                if ($sums !== null) {
+                    $sums['balance'] += $day['deltaSeconds'];
+                    $sums['ist']     += $day['netSeconds'];
+                    $sums['soll']    += $day['sollSeconds'];
                 }
             }
-            $month['balanceSeconds'] = $running;
-            $month['balance']        = $running === null ? null : $this->calc->formatSignedSeconds($running);
+            $month['balanceSeconds'] = $sums['balance'] ?? null;
+            $month['balance']        = $sums === null ? null : $this->calc->formatSignedSeconds($sums['balance']);
         }
         unset($month);
 
-        return $running;
+        return $sums;
     }
 
     /**
