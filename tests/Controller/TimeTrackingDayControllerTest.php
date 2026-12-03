@@ -218,6 +218,24 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('14:45', $body);
     }
 
+    public function testDayViewEndsAtMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
+        $user = $this->factory->user();
+        $user->setTimeZone('America/Santiago');
+        $this->factory->save($user);
+        $this->factory->timeEntry($user, '2030-09-08 13:00-03:00', '2030-09-08 14:10-03:00');
+        $this->factory->timeEntry($user, '2030-09-09 00:00-03:00', '2030-09-09 00:25-03:00');
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/time-tracking/day/2030-09-08');
+
+        self::assertResponseIsSuccessful();
+        $body = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('14:10', $body);
+        self::assertStringNotContainsString('00:25', $body);
+    }
+
     public function testNewEntryIsBlockedWhenEditingIsDisabled(): void
     {
         $user = $this->factory->user();

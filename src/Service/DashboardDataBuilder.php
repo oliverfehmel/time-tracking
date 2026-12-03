@@ -82,7 +82,7 @@ final class DashboardDataBuilder
         $tomorrowStart = $today->modify('+1 day')->setTime(0, 0);
         $weekStart     = $today->modify('monday this week');
         $weekEnd       = $weekStart->modify('+7 days');
-        $monthStart    = $today->modify('first day of this month');
+        $monthStart    = $today->modify('first day of this month')->setTime(0, 0);
         $monthEnd      = $monthStart->modify('+1 month');
 
         $todayRaw = $this->todayRawSeconds($user, $now);

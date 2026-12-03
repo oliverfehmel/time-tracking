@@ -43,7 +43,8 @@ final class TimeTrackingDayController extends AbstractController
         }
 
         $dayStart = new DateTimeImmutable($date . ' 00:00:00');
-        $dayEnd   = $dayStart->modify('+1 day');
+        // Where summer time starts at midnight, the day begins at 01:00 and the next one at 00:00 again
+        $dayEnd   = $dayStart->modify('+1 day')->setTime(0, 0);
 
         return $this->render('time_tracking/day.html.twig', [
             'day'             => $dayStart,

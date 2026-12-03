@@ -106,7 +106,7 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame(0, $this->builder()->liveStatus($user)['todayRawSeconds']);
     }
 
-    public function testTheLiveDayEndsAtTheNextMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    public function testTodayAndTheMonthEndAndBeginAtMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
     {
         // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
         self::useAppTimeZone('America/Santiago');
@@ -116,12 +116,16 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         $this->factory->timeEntry($user, '2030-09-08 14:00', null);
         // Entered in advance for the first half hour of the next day: not today's
         $this->factory->timeEntry($user, '2030-09-09 00:00', '2030-09-09 00:30');
+        // The first hour of the month (a normal day): part of the month although today begins at 01:00
+        $this->factory->timeEntry($user, '2030-09-01 00:00', '2030-09-01 01:00');
 
         $live = $this->builder()->build($user)['live'];
 
         self::assertSame(new DateTimeImmutable('2030-09-09 00:00', $zone)->getTimestamp() * 1000, $live['dayEndsAt']);
         self::assertSame(3600, $live['todayRawSeconds']);
         self::assertSame(3600, $this->builder()->liveStatus($user)['todayRawSeconds']);
+        // Month without today: 1 September 1:00 + 9 September 0:30
+        self::assertSame(5400, $live['monthBaseSeconds']);
     }
 
     public function testTodayCountsTowardsTheLiveBalanceOnlyFromTheBalanceStart(): void
