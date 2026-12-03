@@ -2,8 +2,8 @@
 
 {% block title %}{{ 'dashboard.title'|trans }}{% endblock %}
 
-{# Live figures: never show a stale copy from Turbo's cache, e.g. after going back; a live reload keeps the scroll position #}
-{% block head_extra %}<meta name="turbo-cache-control" content="no-cache"><meta name="turbo-refresh-scroll" content="preserve">{% endblock %}
+{# Live figures: never show a stale copy from Turbo's cache, e.g. after going back #}
+{% block head_extra %}<meta name="turbo-cache-control" content="no-cache">{% endblock %}
 
 {% block body %}
     <div class="container-fluid px-0"{% if live %}

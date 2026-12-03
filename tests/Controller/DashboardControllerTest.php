@@ -173,7 +173,6 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertCount(0, $crawler->filter('[data-controller="live-timer"]'));
         self::assertCount(0, $crawler->filter('[data-live-timer-target]'));
         self::assertCount(1, $crawler->filter('meta[name="turbo-cache-control"][content="no-cache"]'));
-        self::assertCount(1, $crawler->filter('meta[name="turbo-refresh-scroll"][content="preserve"]'));
 
         // 2 h today so far; Soll 1–4 Jan = 32 h
         $entry   = $this->factory->timeEntry($user, '2030-01-04 16:00', null);

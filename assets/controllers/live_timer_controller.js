@@ -151,7 +151,8 @@ export default class extends Controller {
     reload() {
         this.reloading = true
         this.pause()
-        visit(window.location.href, { action: 'replace' })
+        // Keep the scroll position for this reload only: after Start/Stop the page still scrolls up to the flash message
+        visit(window.location.href, { action: 'replace', refresh: { scroll: 'preserve' } })
     }
 }
 
