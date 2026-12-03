@@ -324,10 +324,12 @@ final class OAuthFlowTest extends FunctionalTestCase
 
         $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => 'wrong']);
         self::assertResponseRedirects('/admin/users/' . $owner->getId() . '/edit');
+        $this->assertFlash('error', 'flash.invalid_csrf');
         self::assertSame(1, $this->em->getRepository(OAuthGrant::class)->count([]));
 
         $this->client->request('POST', '/admin/users/oauth-grants/' . $grantId . '/revoke', ['_token' => $token]);
         self::assertResponseRedirects('/admin/users/' . $owner->getId() . '/edit');
+        $this->assertFlash('success', 'oauth.connections.revoked');
         $this->em->clear();
         self::assertSame(0, $this->em->getRepository(OAuthGrant::class)->count([]));
     }
