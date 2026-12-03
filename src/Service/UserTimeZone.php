@@ -59,4 +59,27 @@ final readonly class UserTimeZone
         date_default_timezone_set($zone);
         $this->twig->getExtension(CoreExtension::class)->setTimezone($zone);
     }
+
+    /**
+     * Runs $work in the user's zone and switches back to the zone that was in effect before (PHP's and Twig's), also
+     * when $work throws.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function runAs(?User $user, callable $work): mixed
+    {
+        $twig         = $this->twig->getExtension(CoreExtension::class);
+        $previousPhp  = date_default_timezone_get();
+        $previousTwig = $twig->getTimezone();
+        $this->apply($user);
+
+        try {
+            return $work();
+        } finally {
+            date_default_timezone_set($previousPhp);
+            $twig->setTimezone($previousTwig);
+        }
+    }
 }

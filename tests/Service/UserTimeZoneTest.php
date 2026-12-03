@@ -5,6 +5,8 @@ namespace App\Tests\Service;
 use App\Service\UserTimeZone;
 use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
+use Twig\Environment;
+use Twig\Extension\CoreExtension;
 
 final class UserTimeZoneTest extends DatabaseTestCase
 {
@@ -40,6 +42,34 @@ final class UserTimeZoneTest extends DatabaseTestCase
             $zones->apply(null);
         }
         self::assertSame('UTC', date_default_timezone_get());
+    }
+
+    public function testRunAsSwitchesBackToThePreviousZone(): void
+    {
+        $zones = $this->service(UserTimeZone::class);
+        $twig  = $this->service(Environment::class)->getExtension(CoreExtension::class);
+        $user  = $this->factory->user();
+        $user->setTimeZone('Asia/Tokyo');
+
+        try {
+            // The zone before is not the default one: it is restored, not reset
+            date_default_timezone_set('America/New_York');
+            $twig->setTimezone('America/New_York');
+
+            self::assertSame('Asia/Tokyo', $zones->runAs($user, static fn (): string => date_default_timezone_get()));
+            self::assertSame('America/New_York', date_default_timezone_get());
+            self::assertSame('America/New_York', $twig->getTimezone()->getName());
+
+            try {
+                $zones->runAs($user, static fn () => throw new \RuntimeException('failed'));
+                self::fail('The exception is passed on');
+            } catch (\RuntimeException) {
+            }
+            self::assertSame('America/New_York', date_default_timezone_get());
+            self::assertSame('America/New_York', $twig->getTimezone()->getName());
+        } finally {
+            $zones->apply(null);
+        }
     }
 
     public function testLegacyAliasesStayInEffect(): void

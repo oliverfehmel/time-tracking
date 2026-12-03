@@ -35,7 +35,7 @@
                                     {% if balance is null %}
                                         <td class="text-end tt-delta-zero">{{ 'general.none'|trans }}</td>
                                     {% else %}
-                                        <td class="text-end fw-semibold {{ balance.seconds < 0 ? 'tt-delta-neg' : (balance.seconds > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">{{ balance.formatted }}</td>
+                                        <td class="text-end fw-semibold {{ balance < 0 ? 'tt-delta-neg' : (balance > 0 ? 'tt-delta-pos' : 'tt-delta-zero') }}">{{ balance|signed_duration }}</td>
                                     {% endif %}
                                     <td class="text-end">
                                         <a class="btn btn-sm btn-primary"
