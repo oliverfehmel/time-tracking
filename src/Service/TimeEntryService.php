@@ -181,8 +181,9 @@ final readonly class TimeEntryService
      * Saves changes to an already managed entry.
      *
      * A running timer (no end in the database) keeps running when it is given no end — its start follows the rules of
-     * an earlier {@see start()}: not in the future, and only the added part (when moved earlier) must not overlap other
-     * entries; entries recorded inside its period meanwhile are split around on stop. Given an end, it is stopped
+     * an earlier {@see start()}: not in the future, the added part (when moved earlier) must not overlap other entries,
+     * and a start moved later must not lie inside one; entries recorded inside its period meanwhile are split around
+     * on stop. Given an end, it is stopped
      * there like {@see stopEarlier()}, split around the entries recorded meanwhile.
      *
      * @param DateTimeImmutable $originalStart start before the change — its month must be editable, too
@@ -249,8 +250,13 @@ final readonly class TimeEntryService
             $this->policy->assertCanEdit($originalStart->setTime(0, 0), $start->setTime(0, 0), ...($end !== null ? [$end->setTime(0, 0)] : []));
         }
         // Entries recorded inside the timer's period meanwhile are split around on stop — only time added in front of
-        // it must still be free
-        if ($start < $originalStart && $this->repo->findOverlappingForUser($timer->getUser(), $start, $originalStart, $timer) !== []) {
+        // it must still be free, and a start moved later must not lie inside another entry
+        $mustBeFree = match (true) {
+            $start < $originalStart => $originalStart,
+            $start > $originalStart => $start->modify('+1 second'),
+            default                 => null,
+        };
+        if ($mustBeFree !== null && $this->repo->findOverlappingForUser($timer->getUser(), $start, $mustBeFree, $timer) !== []) {
             throw new DomainRuleViolation('timer_start_overlaps', 'flash.timer_start_overlaps', propertyPath: 'startedAt');
         }
 

@@ -331,6 +331,26 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         self::assertSame('08:10', $timer->getStartedAt()->format('H:i'));
     }
 
+    public function testUpdateRejectsAStartOfARunningTimerMovedLaterIntoAnotherEntry(): void
+    {
+        // Stopping inside the meeting would otherwise record the same time twice
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 09:00', '2026-11-05 09:45');
+        $original = $timer->getStartedAt();
+
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 09:30'));
+        self::assertSame('timer_start_overlaps', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+        self::assertSame('08:00', $timer->getStartedAt()->format('H:i'), 'the rejected change is reverted');
+
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 09:00'));
+        self::assertSame('timer_start_overlaps', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+
+        // Right after the meeting is free
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 09:45'));
+        self::assertFalse($this->service->update($timer, $original));
+        self::assertTrue($timer->isRunning());
+    }
+
     public function testUpdateRejectsAnInvalidStartOfARunningTimer(): void
     {
         $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:50', null);
