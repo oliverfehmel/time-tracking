@@ -2,33 +2,57 @@
 
 namespace App\Mcp;
 
+use JsonSerializable;
 use Monolog\Attribute\AsMonologProcessor;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 
 /**
- * The MCP SDK logs the arguments of every tool call (debug level, channel "mcp"). In production the fingers_crossed
- * handler writes those records to the log when anything in the same request fails, so passwords
- * (admin_create_user, admin_update_user) and uploaded logos (admin_upload_logo) are removed first.
+ * The MCP SDK logs tool calls on channel "mcp" (debug level): the raw JSON-RPC payload, the arguments, and on a tool
+ * error the request object. In production the fingers_crossed handler writes those records to the log when anything
+ * in the same request fails, so passwords (admin_create_user, admin_update_user) and uploaded logos
+ * (admin_upload_logo) are removed first — at any depth, also inside JSON strings and serialisable objects.
  */
 #[AsMonologProcessor(channel: 'mcp')]
 final class SecretArgumentRedactor implements ProcessorInterface
 {
     public const array SECRET_ARGUMENTS = ['password', 'content'];
 
+    private const string REDACTED = '[redacted]';
+
     public function __invoke(LogRecord $record): LogRecord
     {
-        $arguments = $record->context['arguments'] ?? null;
-        if (!is_array($arguments) || array_intersect_key($arguments, array_flip(self::SECRET_ARGUMENTS)) === []) {
-            return $record;
+        $context = self::redact($record->context);
+
+        return $context === $record->context ? $record : $record->with(context: $context);
+    }
+
+    private static function redact(mixed $value): mixed
+    {
+        if ($value instanceof JsonSerializable) {
+            return self::redact($value->jsonSerialize());
         }
 
-        foreach (self::SECRET_ARGUMENTS as $name) {
-            if (array_key_exists($name, $arguments)) {
-                $arguments[$name] = '[redacted]';
+        // The raw JSON-RPC payload
+        if (is_string($value) && in_array($value[0] ?? '', ['{', '['], true)) {
+            $decoded = json_decode($value, true);
+            if (is_array($decoded)) {
+                $redacted = self::redact($decoded);
+
+                return $redacted === $decoded ? $value : json_encode($redacted, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }
+
+            return $value;
         }
 
-        return $record->with(context: ['arguments' => $arguments] + $record->context);
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        foreach ($value as $key => $item) {
+            $value[$key] = in_array($key, self::SECRET_ARGUMENTS, true) && $item !== self::REDACTED ? self::REDACTED : self::redact($item);
+        }
+
+        return $value;
     }
 }

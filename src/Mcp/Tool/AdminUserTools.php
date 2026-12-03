@@ -85,11 +85,11 @@ final readonly class AdminUserTools
 
         $input = new UserInput();
         McpContext::overlay($input, [
-            'email'            => trim($email),
-            'name'             => $name,
-            'password'         => $password,
-            'dailyWorkMinutes' => $dailyWorkMinutes,
-            'admin'            => $admin,
+            'email'                 => trim($email),
+            'name'                  => $name,
+            'password'              => $password,
+            'dailyWorkMinutes'      => $dailyWorkMinutes,
+            'admin'                 => $admin,
             'timeZone'              => $this->zone($timeZone),
             'balanceStartDate'      => $this->date($balanceStartDate),
             'openingBalanceMinutes' => $openingBalanceMinutes,
@@ -133,10 +133,10 @@ final readonly class AdminUserTools
 
         $input = UserInput::fromUser($user);
         $given = McpContext::overlay($input, [
-            'email'            => $email === null ? null : trim($email),
-            'name'             => $name,
-            'password'         => $password,
-            'dailyWorkMinutes' => $dailyWorkMinutes,
+            'email'                 => $email === null ? null : trim($email),
+            'name'                  => $name,
+            'password'              => $password,
+            'dailyWorkMinutes'      => $dailyWorkMinutes,
             'admin'                 => $admin,
             'openingBalanceMinutes' => $openingBalanceMinutes,
         ]);

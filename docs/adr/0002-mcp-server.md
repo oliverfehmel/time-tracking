@@ -72,8 +72,9 @@ regular users (not listed, not callable); each admin tool checks the role again.
 
 The admin tools share their write model with the REST API: they fill the API's input DTOs (`src/Api/Dto`) from the
 current record, validate only the given arguments (`McpContext::validate()`) and call the same admin services as the
-UI and the API (`UserAdminService`, `HolidayAdminService`, `AbsenceTypeAdminService`, `WorkLocationTypeAdminService`,
-`SettingsAdminService`). Validation errors and rule violations (a duplicate e-mail address or key, demoting or deleting
+API (`UserAdminService`, `HolidayAdminService`, `AbsenceTypeAdminService`, `WorkLocationTypeAdminService`,
+`SettingsAdminService`). The admin UI validates through its forms and uses only `UserAdminService::delete()` and
+`WorkLocationTypeAdminService::save()`. Validation errors and rule violations (a duplicate e-mail address or key, demoting or deleting
 yourself, a user who still has data) become tool errors. Two MCP-specific decisions:
 
 - `admin_update_settings` refuses `mcpAccess: disabled`: it would end the connection that sent it, and the assistant
@@ -88,7 +89,7 @@ admin tools, so such text could ask it to grant admin rights or change settings.
 passwords or change settings for everybody are marked `destructiveHint: true`, so clients that honour the hint ask first, and
 their descriptions tell the assistant to confirm with the user. Passwords given to `admin_create_user` /
 `admin_update_user` pass through the AI provider like the rest of the conversation; the SDK's debug log of the tool
-arguments has them (and uploaded logos) removed (`SecretArgumentRedactor`).
+arguments and payloads has them (and uploaded logos) removed (`SecretArgumentRedactor`).
 
 ### 3. Authentication: OAuth 2.1 authorization server in the app, plus API tokens
 

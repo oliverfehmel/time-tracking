@@ -14,6 +14,7 @@ use App\Entity\WorkLocation;
 use App\Entity\WorkLocationType;
 use App\Tests\Service\SettingsAdminServiceTest;
 use App\Tests\Support\ApiTestCase;
+use App\Tests\Support\RemovesBrandingFiles;
 
 /**
  * A read-only token is rejected on every writing endpoint — also for admins — and nothing changes. The same requests
@@ -21,6 +22,8 @@ use App\Tests\Support\ApiTestCase;
  */
 final class ReadOnlyTokenTest extends ApiTestCase
 {
+    use RemovesBrandingFiles;
+
     public function testEveryWritingEndpointRejectsAReadOnlyToken(): void
     {
         ['calls' => $calls, 'records' => $records] = $this->scenario(ApiToken::SCOPE_READ);
