@@ -2,7 +2,10 @@
 
 namespace App\Mcp;
 
+use App\Api\InputValidator;
+use App\Entity\AbsenceType;
 use App\Entity\User;
+use App\Entity\WorkLocationType;
 use App\Repository\UserRepository;
 use App\Security\BearerCredential;
 use App\Security\Voter\DataAccessVoter;
@@ -16,6 +19,8 @@ use Mcp\Exception\ToolCallException;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Validator\ConstraintViolationInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -39,6 +44,7 @@ final readonly class McpContext
         private TimeTrackingCalculator $calc,
         private TimeEditPolicy $editPolicy,
         private UserTimeZone $userTimeZone,
+        private InputValidator $inputValidator,
     ) {}
 
     public function user(): User
@@ -144,7 +150,7 @@ final readonly class McpContext
     }
 
     /**
-     * Runs a domain operation and reports violated business rules as tool errors.
+     * Runs a domain operation and reports violated business rules and invalid input as tool errors.
      *
      * @template T
      * @param callable(): T $operation
@@ -156,7 +162,87 @@ final readonly class McpContext
             return $operation();
         } catch (DomainRuleViolation $violation) {
             throw new ToolCallException(sprintf('%s (%s)', $violation->trans($this->translator), $violation->rule), previous: $violation);
+        } catch (ValidationFailedException $e) {
+            $fields = array_map(
+                static fn(ConstraintViolationInterface $v) => sprintf('%s: %s', $v->getPropertyPath(), $v->getMessage()),
+                iterator_to_array($e->getViolations()),
+            );
+
+            throw new ToolCallException($this->trans('mcp.error.invalid_input', ['%violations%' => implode(' ', $fields)]), previous: $e);
         }
+    }
+
+    /**
+     * Validates an input DTO of the REST API with its rules (for a change only the fields the call sets, see
+     * {@see InputValidator}); violations become a tool error that names the fields.
+     *
+     * @param list<string>|null $given the fields the tool call sets; null = all (a new record)
+     */
+    public function validate(object $input, ?array $given = null): void
+    {
+        $this->run(fn() => $this->inputValidator->validate($input, $given));
+    }
+
+    /**
+     * Sets the optional parameters of a change tool that were given (not null) on an input DTO filled with the record's
+     * current values.
+     *
+     * @param array<string,mixed> $values DTO property => parameter value
+     * @return list<string> the properties that were set, for {@see validate()}
+     */
+    public static function overlay(object $input, array $values): array
+    {
+        $given = [];
+        foreach ($values as $property => $value) {
+            if ($value !== null) {
+                $input->{$property} = $value;
+                $given[]            = $property;
+            }
+        }
+
+        return $given;
+    }
+
+    /**
+     * A number of days (0.5 = half day) or "unlimited" (null).
+     */
+    public function parseQuotaDays(float|int|string $value): ?float
+    {
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if (strtolower($trimmed) === 'unlimited') {
+                return null;
+            }
+            if (!is_numeric($trimmed)) {
+                throw new ToolCallException($this->trans('mcp.error.invalid_quota_days', ['%value%' => $value]));
+            }
+            $value = $trimmed;
+        }
+
+        return (float) $value;
+    }
+
+    /**
+     * Finds a type (absence type, work location type) by id, key or name, ignoring case; an unknown value is a tool
+     * error listing the names of the candidates.
+     *
+     * @template T of AbsenceType|WorkLocationType
+     * @param list<T> $candidates
+     * @return T
+     */
+    public function pick(array $candidates, string $value, string $errorKey): object
+    {
+        $needle = mb_strtolower(trim($value));
+        foreach ($candidates as $candidate) {
+            if ((string) $candidate->getId() === $needle || mb_strtolower($candidate->getKeyName()) === $needle || mb_strtolower($candidate->getName()) === $needle) {
+                return $candidate;
+            }
+        }
+
+        throw new ToolCallException($this->trans($errorKey, [
+            '%value%'   => $value,
+            '%choices%' => implode(', ', array_map(static fn(AbsenceType|WorkLocationType $c) => $c->getName(), $candidates)),
+        ]));
     }
 
     public function now(): DateTimeImmutable

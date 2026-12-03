@@ -59,11 +59,29 @@ v1 timer endpoints do not offer the earlier time yet; adding an optional field t
 | Report | `get_time_report` (months with the running overtime balance, optionally the days of one month) |
 | Work locations | `list_work_location_types`, `set_work_location`, `clear_work_location` |
 | Absences | `list_absence_types`, `get_absence_quotas`, `list_absence_requests`, `request_absence`, `cancel_absence_request`, `list_holidays` |
-| Admin | `admin_list_users`, `admin_list_pending_absence_requests`, `admin_approve_absence_request`, `admin_reject_absence_request` |
+| Admin: absence requests | `admin_list_pending_absence_requests`, `admin_approve_absence_request`, `admin_reject_absence_request` |
+| Admin: users | `admin_list_users`, `admin_create_user`, `admin_update_user`, `admin_delete_user` |
+| Admin: holidays | `admin_list_holidays`, `admin_create_holiday`, `admin_update_holiday`, `admin_delete_holiday` (users, half days) |
+| Admin: absence types, quotas | `admin_list_absence_types`, `admin_create_absence_type`, `admin_update_absence_type` (deactivate instead of delete), `admin_list_absence_quotas`, `admin_set_absence_quota`, `admin_remove_absence_quota` |
+| Admin: work location types | `admin_list_work_location_types`, `admin_create_work_location_type`, `admin_update_work_location_type` (deactivate, default, icon) |
+| Admin: settings | `admin_get_settings`, `admin_update_settings`, `admin_upload_logo` |
 
 Admin tools carry the prefix `admin_`. `RoleAwareRegistry` decorates the bundle's registry and hides them from
 regular users (not listed, not callable); each admin tool checks the role again. Tools carry MCP annotations
 (`readOnlyHint`, `destructiveHint`) so clients can ask before deleting or cancelling.
+
+The admin tools share their write model with the REST API: they fill the API's input DTOs (`src/Api/Dto`) from the
+current record, validate only the given arguments (`McpContext::validate()`) and call the same admin services as the
+UI and the API (`UserAdminService`, `HolidayAdminService`, `AbsenceTypeAdminService`, `WorkLocationTypeAdminService`,
+`SettingsAdminService`). Validation errors and rule violations (a duplicate e-mail address or key, demoting or deleting
+yourself, a user who still has data) become tool errors. Two MCP-specific decisions:
+
+- `admin_update_settings` refuses `mcpAccess: disabled`: it would end the connection that sent it, and the assistant
+  could not switch it back on. Disabling MCP stays on the settings page. The REST API refuses `apiAccess: disabled` for
+  the same reason.
+- `admin_upload_logo` takes the image base64-encoded (an optional `data:` prefix is stripped): MCP tool arguments are
+  JSON, and assistants that hold an image can send it this way. The same checks as the upload form apply (type, 4 MB,
+  SVG cleaning).
 
 ### 3. Authentication: OAuth 2.1 authorization server in the app, plus API tokens
 
