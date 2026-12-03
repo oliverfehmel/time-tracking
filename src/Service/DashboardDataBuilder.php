@@ -72,14 +72,15 @@ final class DashboardDataBuilder
     private function todayRawSeconds(User $user, DateTimeImmutable $now): int
     {
         $today    = $now->setTime(0, 0);
-        $tomorrow = $today->modify('+1 day');
+        // setTime(): where summer time starts at midnight, today begins at 01:00, tomorrow at 00:00 again
+        $tomorrow = $today->modify('+1 day')->setTime(0, 0);
 
         return $this->calc->workedSecondsInRange($this->timeEntryRepo->findForUserBetween($user, $today, $tomorrow), $today, $tomorrow, $now);
     }
 
     private function buildTimeData(User $user, DateTimeImmutable $now, DateTimeImmutable $today, Settings $settings): array
     {
-        $tomorrowStart = $today->modify('+1 day');
+        $tomorrowStart = $today->modify('+1 day')->setTime(0, 0);
         $weekStart     = $today->modify('monday this week');
         $weekEnd       = $weekStart->modify('+7 days');
         $monthStart    = $today->modify('first day of this month');
@@ -94,9 +95,8 @@ final class DashboardDataBuilder
         $weekNet  = $this->calc->sumNetSecondsPerDay($weekEntries, $weekStart, $weekEnd, $now, $settings);
         $monthNet = $this->calc->sumNetSecondsPerDay($monthEntries, $monthStart, $monthEnd, $now, $settings);
 
-        $tomorrow     = $today->modify('+1 day');
-        $weekSollEnd  = $weekEnd <= $tomorrow ? $weekEnd : $tomorrow;
-        $monthSollEnd = $monthEnd <= $tomorrow ? $monthEnd : $tomorrow;
+        $weekSollEnd  = $weekEnd <= $tomorrowStart ? $weekEnd : $tomorrowStart;
+        $monthSollEnd = $monthEnd <= $tomorrowStart ? $monthEnd : $tomorrowStart;
         $monthSoll    = $this->sollCalc->sollSecondsForRange($user, $monthStart, $monthSollEnd);
         $balance      = $this->balanceCalc->currentBalance($user, $settings);
 

@@ -31,6 +31,7 @@ export default class extends Controller {
     connect() {
         this.connected = true
         this.reloading = false
+        this.dayEnded = false
         // Server time minus client time, until the first status answer measures it: the page may be older than it looks
         // (Turbo prefetch, a tab restored from the browser cache)
         this.offset = this.renderedAtValue - Date.now()
@@ -75,13 +76,14 @@ export default class extends Controller {
 
     render() {
         const now = Date.now() + this.offset
-        // Offline the new day could not load: keep the old figures until it can
-        if (now >= this.dayEndsAtValue && navigator.onLine) {
-            this.reload()
-            return
+        // At midnight a new day begins: reload once the server answers (checkStatus()), so an offline tab keeps the
+        // dashboard instead of an error page; until then the figures stop at the end of the day
+        if (now >= this.dayEndsAtValue && !this.dayEnded) {
+            this.dayEnded = true
+            this.checkStatus()
         }
 
-        const todayNet = this.applyBreakRule(this.todayRawAt(now))
+        const todayNet = this.applyBreakRule(this.todayRawAt(Math.min(now, this.dayEndsAtValue)))
 
         for (const figure of this.figureTargets) {
             const seconds = Number(figure.dataset.liveBase) + todayNet
@@ -134,7 +136,8 @@ export default class extends Controller {
         }
 
         this.offset = status.now - (sentAt + Date.now()) / 2
-        const changed = status.entryId !== this.entryIdValue
+        const changed = status.now >= this.dayEndsAtValue
+            || status.entryId !== this.entryIdValue
             || status.pauseAfterSixMinutes !== this.pauseSixValue
             || status.pauseAfterNineMinutes !== this.pauseNineValue
             || Math.abs(this.todayRawAt(status.now) - status.todayRawSeconds) > TOLERANCE_SECONDS

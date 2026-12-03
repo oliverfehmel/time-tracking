@@ -4,8 +4,10 @@ namespace App\Tests\Service;
 
 use App\Entity\AbsenceRequest;
 use App\Service\DashboardDataBuilder;
+use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
 use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -14,6 +16,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class DashboardDataBuilderTest extends DatabaseTestCase
 {
+    use AppTimeZone;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -102,6 +106,24 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame(0, $data['live']['todayRawSeconds']);
         self::assertSame(new DateTimeImmutable('2030-06-12 17:00')->getTimestamp() * 1000, $data['live']['startedAt']);
         self::assertSame(0, $this->builder()->liveStatus($user)['todayRawSeconds']);
+    }
+
+    public function testTheLiveDayEndsAtTheNextMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
+        self::useAppTimeZone('America/Santiago');
+        $zone = new DateTimeZone('America/Santiago');
+        self::mockTime(new DateTimeImmutable('2030-09-08 15:00', $zone));
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2030-09-08 14:00', null);
+        // Entered in advance for the first half hour of the next day: not today's
+        $this->factory->timeEntry($user, '2030-09-09 00:00', '2030-09-09 00:30');
+
+        $live = $this->builder()->build($user)['live'];
+
+        self::assertSame(new DateTimeImmutable('2030-09-09 00:00', $zone)->getTimestamp() * 1000, $live['dayEndsAt']);
+        self::assertSame(3600, $live['todayRawSeconds']);
+        self::assertSame(3600, $this->builder()->liveStatus($user)['todayRawSeconds']);
     }
 
     public function testTodayCountsTowardsTheLiveBalanceOnlyFromTheBalanceStart(): void
