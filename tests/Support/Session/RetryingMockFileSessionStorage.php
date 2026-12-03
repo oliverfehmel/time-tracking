@@ -33,7 +33,7 @@ class RetryingMockFileSessionStorage extends MockFileSessionStorage
     }
 
     /**
-     * Same as MockFileSessionStorage::save(), with a rename that survives a short-lived lock.
+     * Same as MockFileSessionStorage::save(), with a rename and delete that survive a short-lived lock.
      */
     public function save(): void
     {
@@ -58,7 +58,7 @@ class RetryingMockFileSessionStorage extends MockFileSessionStorage
                 file_put_contents($tmp, serialize($data));
                 $this->replace($tmp, $path);
             } elseif (is_file($path)) {
-                $this->retry(static fn () => @unlink($path) || !is_file($path), sprintf('delete the session file "%s"', $path));
+                $this->retry(fn () => $this->delete($path) || !is_file($path), sprintf('delete the session file "%s"', $path));
             }
         } finally {
             $this->data = $data;
@@ -97,5 +97,13 @@ class RetryingMockFileSessionStorage extends MockFileSessionStorage
     protected function rename(string $from, string $to): bool
     {
         return @rename($from, $to);
+    }
+
+    /**
+     * Seam for the tests of this class.
+     */
+    protected function delete(string $path): bool
+    {
+        return @unlink($path);
     }
 }

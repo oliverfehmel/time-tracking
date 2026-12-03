@@ -76,17 +76,50 @@ final class RetryingMockFileSessionStorageTest extends TestCase
         self::assertSame([], $this->files());
     }
 
-    public function testAnEmptySessionWhoseFileIsAlreadyGoneSavesQuietly(): void
+    public function testAnEmptySessionWhoseFileVanishesWhileDeletingSavesQuietly(): void
     {
         // Like upstream, which ignores a failed delete: a file that is gone counts as deleted
         $id = $this->saveWith(new RetryingMockFileSessionStorage($this->dir), ['csrf' => 'token']);
 
-        $storage = $this->storageFor($id);
-        unlink($this->dir . '/' . $id . '.mocksess');
+        $storage = new class($this->dir) extends RetryingMockFileSessionStorage {
+            public int $calls = 0;
+
+            protected function delete(string $path): bool
+            {
+                ++$this->calls;
+                unlink($path);
+
+                return false;
+            }
+        };
+        $storage->registerBag(new AttributeBag());
+        $storage->setId($id);
+        $storage->start();
         $storage->getBag('attributes')->clear();
         $storage->save();
 
+        self::assertSame(1, $storage->calls);
         self::assertSame([], $this->files());
+    }
+
+    public function testADeleteThatKeepsFailingIsNotSilentlyIgnored(): void
+    {
+        $id = $this->saveWith(new RetryingMockFileSessionStorage($this->dir), ['csrf' => 'token']);
+
+        $storage = new class($this->dir) extends RetryingMockFileSessionStorage {
+            protected function delete(string $path): bool
+            {
+                return false;
+            }
+        };
+        $storage->registerBag(new AttributeBag());
+        $storage->setId($id);
+        $storage->start();
+        $storage->getBag('attributes')->clear();
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Could not delete the session file');
+        $storage->save();
     }
 
     /**
