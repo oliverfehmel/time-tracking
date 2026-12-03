@@ -17,7 +17,7 @@ abstract class McpTestCase extends FunctionalTestCase
     private ?string $sessionId = null;
     private int $requestId     = 0;
 
-    /** Accept-Language of the following requests: German unless a test asks for another one (null: no header) */
+    /** Accept-Language of the following requests: German unless a test asks for another one (null: an empty header, which counts as none — Request::create() always sends one) */
     private ?string $language = 'de';
 
     protected function setUp(): void

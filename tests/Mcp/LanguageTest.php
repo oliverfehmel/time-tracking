@@ -23,7 +23,7 @@ final class LanguageTest extends McpTestCase
         yield 'english'               => ['en-US,en;q=0.8', 'en'];
         yield 'second choice english' => ['fr-FR,en;q=0.5', 'en'];
         yield 'unsupported'           => ['fr-FR', 'default'];
-        yield 'no header'             => [null, 'default'];
+        yield 'empty header'          => [null, 'default'];
     }
 
     #[DataProvider('languages')]
