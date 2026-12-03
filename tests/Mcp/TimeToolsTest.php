@@ -42,6 +42,25 @@ final class TimeToolsTest extends McpTestCase
         self::assertFalse($status['carryOver']);
     }
 
+    public function testStatusDaysBeginAtMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
+        self::mockTime(new \DateTimeImmutable('2030-09-08 15:00', new \DateTimeZone('America/Santiago')));
+        $me = $this->factory->user();
+        $me->setTimeZone('America/Santiago');
+        $this->factory->save($me);
+        $this->factory->timeEntry($me, '2030-09-08 13:00-03:00', '2030-09-08 14:00-03:00');
+        // Entered in advance for the next day, and the first hour of the month
+        $this->factory->timeEntry($me, '2030-09-09 00:00-03:00', '2030-09-09 00:30-03:00');
+        $this->factory->timeEntry($me, '2030-09-01 00:00-04:00', '2030-09-01 01:00-04:00');
+        $this->actAs($me);
+
+        $status = $this->callTool('get_status');
+
+        self::assertSame('1:00', $status['today']['worked']);
+        self::assertSame('2:30', $status['month']['worked']);
+    }
+
     public function testStatusTellsTheOvertimeBalanceAcrossTheYearsWithCarryOver(): void
     {
         $this->factory->settings(['overtimeCarryOver' => true]);

@@ -51,16 +51,18 @@ final readonly class OvertimeBalanceCalculator
     /**
      * The running balance so far — the balance the year view of the current year ends with: Soll up to today, Ist
      * of the whole year (entries entered in advance count already, like in the year view). Null: the user's balance
-     * only starts after this year.
+     * only starts after this year. $now: the moment a running timer counts up to (default: the clock), so a caller
+     * can match figures it computed itself.
      */
-    public function currentBalance(User $user, Settings $settings): ?int
+    public function currentBalance(User $user, Settings $settings, ?DateTimeImmutable $now = null): ?int
     {
-        $year  = (int) $this->today()->format('Y');
+        $now ??= DateTimeImmutable::createFromInterface($this->clock->now());
+        $year  = (int) $now->format('Y');
         $start = $this->startOfYear($user, $year, $settings);
 
         return $start === null
             ? null
-            : $start->seconds + $this->deltaSeconds($user, $start->day, new DateTimeImmutable(sprintf('%04d-01-01', $year + 1)), $settings);
+            : $start->seconds + $this->deltaSeconds($user, $start->day, new DateTimeImmutable(sprintf('%04d-01-01', $year + 1)), $settings, $now);
     }
 
     /**
@@ -97,13 +99,13 @@ final readonly class OvertimeBalanceCalculator
     /**
      * Ist − Soll of the days [from, to) (local midnights); Soll only up to today.
      */
-    private function deltaSeconds(User $user, DateTimeImmutable $from, DateTimeImmutable $to, Settings $settings): int
+    private function deltaSeconds(User $user, DateTimeImmutable $from, DateTimeImmutable $to, Settings $settings, ?DateTimeImmutable $now = null): int
     {
         if ($from >= $to) {
             return 0;
         }
 
-        $now      = DateTimeImmutable::createFromInterface($this->clock->now());
+        $now    ??= DateTimeImmutable::createFromInterface($this->clock->now());
         $tomorrow = $now->setTime(0, 0)->modify('+1 day');
         // Only start and end, not entities: the range can span the user's whole history
         $entries  = $this->timeEntryRepo->findIntervalsForUserBetween($user, $from, $to);

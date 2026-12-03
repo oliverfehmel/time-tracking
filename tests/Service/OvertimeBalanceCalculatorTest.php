@@ -33,6 +33,16 @@ final class OvertimeBalanceCalculatorTest extends DatabaseTestCase
         $this->user = $this->factory->user(dailyWorkMinutes: 480);
     }
 
+    public function testTheCurrentBalanceCountsARunningTimerUpToTheGivenMoment(): void
+    {
+        $settings = $this->settings(carryOver: false);
+        $this->factory->timeEntry($this->user, '2030-06-14 16:00', null);
+
+        $byClock = $this->calc->currentBalance($this->user, $settings);
+        // A caller that read "now" a little earlier gets the balance of that moment, not of the clock
+        self::assertSame($byClock - self::HOUR, $this->calc->currentBalance($this->user, $settings, new DateTimeImmutable('2030-06-14 17:00')));
+    }
+
     public function testWithoutCarryOverEveryYearStartsAtZero(): void
     {
         $settings = $this->settings(carryOver: false);

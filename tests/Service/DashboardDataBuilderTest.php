@@ -4,7 +4,10 @@ namespace App\Tests\Service;
 
 use App\Entity\AbsenceRequest;
 use App\Service\DashboardDataBuilder;
+use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -13,6 +16,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class DashboardDataBuilderTest extends DatabaseTestCase
 {
+    use AppTimeZone;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,6 +49,105 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertSame('64:00', $data['monthSoll']);
     }
 
+    public function testLiveFiguresWhileTheTimerRuns(): void
+    {
+        $user = $this->factory->user(dailyWorkMinutes: 480);
+        $this->factory->timeEntry($user, '2030-06-07 08:00', '2030-06-07 13:00');
+        $this->factory->timeEntry($user, '2030-06-10 08:00', '2030-06-10 12:00');
+        $this->factory->timeEntry($user, '2030-06-11 08:00', '2030-06-11 17:00');
+        // Today 6:30 so far, so the 30-minute break already applies: 6:00 net
+        $running = $this->factory->timeEntry($user, '2030-06-12 08:30', null);
+
+        $data = $this->builder()->build($user);
+        $live = $data['live'];
+
+        self::assertSame('6:00', $data['todayWorked']);
+        self::assertSame($running->getId(), $live['entryId']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 08:30')->getTimestamp() * 1000, $live['startedAt']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 15:00')->getTimestamp() * 1000, $live['renderedAt']);
+        self::assertSame(new DateTimeImmutable('2030-06-13 00:00')->getTimestamp() * 1000, $live['dayEndsAt']);
+        self::assertSame(6 * 3600 + 1800, $live['todayRawSeconds']);
+        self::assertSame([['afterSeconds' => 9 * 3600, 'pauseMinutes' => 45], ['afterSeconds' => 6 * 3600, 'pauseMinutes' => 30]], $live['breakRule']);
+        // Without today's 6:00 net: week 4:00 + 8:30, month + 5:00, month balance 17:30 − 64:00
+        self::assertSame(12 * 3600 + 1800, $live['weekBaseSeconds']);
+        self::assertSame(17 * 3600 + 1800, $live['monthBaseSeconds']);
+        self::assertSame(-(46 * 3600 + 1800), $live['monthDeltaBaseSeconds']);
+        self::assertSame($data['balanceSeconds'] - 6 * 3600, $live['balanceBaseSeconds']);
+    }
+
+    public function testLiveStatus(): void
+    {
+        $user = $this->factory->user();
+        // Yesterday does not count, today's finished entry does: 1:00; then a timer running since 13:00 adds 2:00
+        $this->factory->timeEntry($user, '2030-06-11 08:00', '2030-06-11 12:00');
+        $this->factory->timeEntry($user, '2030-06-12 08:00', '2030-06-12 09:00');
+
+        $status = $this->builder()->liveStatus($user);
+        self::assertNull($status['entryId']);
+        self::assertSame(3600, $status['todayRawSeconds']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 15:00')->getTimestamp() * 1000, $status['now']);
+        self::assertSame([['afterSeconds' => 9 * 3600, 'pauseMinutes' => 45], ['afterSeconds' => 6 * 3600, 'pauseMinutes' => 30]], $status['breakRule']);
+
+        $running = $this->factory->timeEntry($user, '2030-06-12 13:00', null);
+        $status  = $this->builder()->liveStatus($user);
+        self::assertSame($running->getId(), $status['entryId']);
+        self::assertSame(3 * 3600, $status['todayRawSeconds']);
+    }
+
+    public function testARunningEntryStartingAheadDoesNotCountYet(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2030-06-12 17:00', null);
+
+        $data = $this->builder()->build($user);
+
+        self::assertSame(0, $data['live']['todayRawSeconds']);
+        self::assertSame(new DateTimeImmutable('2030-06-12 17:00')->getTimestamp() * 1000, $data['live']['startedAt']);
+        self::assertSame(0, $this->builder()->liveStatus($user)['todayRawSeconds']);
+    }
+
+    public function testTodayAndTheMonthEndAndBeginAtMidnightAlsoWhereSummerTimeStartsAtMidnight(): void
+    {
+        // Santiago skips 00:00–01:00 on Sunday, 8 September 2030: that day starts at 01:00, the next one at 00:00 again
+        self::useAppTimeZone('America/Santiago');
+        $zone = new DateTimeZone('America/Santiago');
+        self::mockTime(new DateTimeImmutable('2030-09-08 15:00', $zone));
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2030-09-08 14:00', null);
+        // Entered in advance for the first half hour of the next day: not today's
+        $this->factory->timeEntry($user, '2030-09-09 00:00', '2030-09-09 00:30');
+        // The first hour of the month (a normal day): part of the month although today begins at 01:00
+        $this->factory->timeEntry($user, '2030-09-01 00:00', '2030-09-01 01:00');
+
+        $live = $this->builder()->build($user)['live'];
+
+        self::assertSame(new DateTimeImmutable('2030-09-09 00:00', $zone)->getTimestamp() * 1000, $live['dayEndsAt']);
+        self::assertSame(3600, $live['todayRawSeconds']);
+        self::assertSame(3600, $this->builder()->liveStatus($user)['todayRawSeconds']);
+        // Month without today: 1 September 1:00 + 9 September 0:30
+        self::assertSame(5400, $live['monthBaseSeconds']);
+    }
+
+    public function testTodayCountsTowardsTheLiveBalanceOnlyFromTheBalanceStart(): void
+    {
+        $startsToday = $this->factory->user();
+        $startsToday->setBalanceStartDate(new DateTimeImmutable('2030-06-12'));
+        $startsLater = $this->factory->user();
+        $startsLater->setBalanceStartDate(new DateTimeImmutable('2030-06-20'));
+        $this->factory->save($startsToday);
+        $this->factory->save($startsLater);
+        $this->factory->timeEntry($startsToday, '2030-06-12 13:00', null);
+        $this->factory->timeEntry($startsLater, '2030-06-12 13:00', null);
+
+        $today = $this->builder()->build($startsToday);
+        self::assertSame($today['balanceSeconds'] - 2 * 3600, $today['live']['balanceBaseSeconds']);
+
+        // The balance starts later this year: today's work is not part of it, so it does not count along
+        $later = $this->builder()->build($startsLater);
+        self::assertNotNull($later['balanceSeconds']);
+        self::assertNull($later['live']['balanceBaseSeconds']);
+    }
+
     public function testEntriesAcrossMidnightAndMonthBoundaryAreClipped(): void
     {
         $user = $this->factory->user(dailyWorkMinutes: 480);
@@ -72,6 +176,7 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         $data = $this->builder()->build($user);
 
         self::assertNull($data['running']);
+        self::assertNull($data['live']);
         self::assertSame('0:00', $data['todayWorked']);
         self::assertSame('8:00', $data['weekSoll']);
         self::assertSame('48:00', $data['monthSoll']);

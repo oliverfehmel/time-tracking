@@ -33,18 +33,26 @@ final class TimeTrackingCalculator
     }
 
     /**
-     * Pausenabzug pro Tag auf Sekundenbasis
-     * >6h => -30 min, >9h => -45 min
+     * The auto-pause of a day, longest threshold first: more than afterSeconds worked → pauseMinutes off. The live
+     * dashboard applies the same rule on the client.
+     *
+     * @return list<array{afterSeconds: int, pauseMinutes: int}>
      */
+    public function breakRule(Settings $settings): array
+    {
+        return [
+            ['afterSeconds' => 9 * 3600, 'pauseMinutes' => $settings->getAutoPauseAfterNineHours()],
+            ['afterSeconds' => 6 * 3600, 'pauseMinutes' => $settings->getAutoPauseAfterSixHours()],
+        ];
+    }
+
+    /** Applies breakRule() to a day's worked seconds */
     public function applyDailyBreakRuleSeconds(int $workedSeconds, Settings $settings): int
     {
-        $pauseNineHours = $settings->getAutoPauseAfterNineHours();
-        $pauseSixHours = $settings->getAutoPauseAfterSixHours();
-        if ($workedSeconds > 9 * 3600) {
-            return max(0, $workedSeconds - $pauseNineHours * 60);
-        }
-        if ($workedSeconds > 6 * 3600) {
-            return max(0, $workedSeconds - $pauseSixHours * 60);
+        foreach ($this->breakRule($settings) as $step) {
+            if ($workedSeconds > $step['afterSeconds']) {
+                return max(0, $workedSeconds - $step['pauseMinutes'] * 60);
+            }
         }
         return $workedSeconds;
     }
