@@ -172,7 +172,7 @@ final class UserYearReportBuilderTest extends DatabaseTestCase
         self::assertSame($months[5]['balanceSeconds'], $months[11]['balanceSeconds']);
         self::assertSame($total['deltaSeconds'], $total['balanceSeconds']);
         self::assertSame(self::signed($total['deltaSeconds']), $total['balance']);
-        self::assertSame(self::signed($total['deltaSeconds']), $total['delta']);
+        self::assertSame(self::signed($total['deltaSeconds']), $total['sinceStart']['delta']);
     }
 
     public function testTheRunningBalanceStartsWithTheBalanceCarriedOver(): void
