@@ -76,6 +76,19 @@ final class RetryingMockFileSessionStorageTest extends TestCase
         self::assertSame([], $this->files());
     }
 
+    public function testAnEmptySessionWhoseFileIsAlreadyGoneSavesQuietly(): void
+    {
+        // Like upstream, which ignores a failed delete: a file that is gone counts as deleted
+        $id = $this->saveWith(new RetryingMockFileSessionStorage($this->dir), ['csrf' => 'token']);
+
+        $storage = $this->storageFor($id);
+        unlink($this->dir . '/' . $id . '.mocksess');
+        $storage->getBag('attributes')->clear();
+        $storage->save();
+
+        self::assertSame([], $this->files());
+    }
+
     /**
      * @param array<string, string> $attributes
      */

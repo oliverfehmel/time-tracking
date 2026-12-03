@@ -14,8 +14,10 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockFileSessionStorage;
  * ignores: the session keeps its old content (e.g. without a CSRF token created on the last page), and a later
  * request of the test fails for no visible reason. This storage retries the rename and throws if it still fails.
  *
- * save() is a copy of MockFileSessionStorage::save() (symfony/http-foundation 8.1) apart from the retry: compare it
- * when updating that package.
+ * save() is a copy of MockFileSessionStorage::save() (symfony/http-foundation 8.1) apart from the retried rename and
+ * delete (a session file that is already gone counts as deleted, as upstream ignores that): compare it when updating
+ * that package. Reading is the parent's and still starts an empty session if the file cannot be read; scanners and
+ * indexers open files with read sharing, so that has not been seen to fail.
  */
 class RetryingMockFileSessionStorage extends MockFileSessionStorage
 {
@@ -56,7 +58,7 @@ class RetryingMockFileSessionStorage extends MockFileSessionStorage
                 file_put_contents($tmp, serialize($data));
                 $this->replace($tmp, $path);
             } elseif (is_file($path)) {
-                $this->retry(static fn () => @unlink($path), sprintf('delete the session file "%s"', $path));
+                $this->retry(static fn () => @unlink($path) || !is_file($path), sprintf('delete the session file "%s"', $path));
             }
         } finally {
             $this->data = $data;
