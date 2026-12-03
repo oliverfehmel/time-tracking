@@ -208,7 +208,7 @@ time_tracking:
   confirm_delete_entry: Eintrag wirklich löschen?
   entry_add: Eintrag hinzufügen
   entry_edit: Eintrag bearbeiten
-  end_time_help: Leer lassen = Eintrag läuft weiter
+  end_time_help: Leer lassen, damit der Timer weiterläuft.
 
 absence:
   request:

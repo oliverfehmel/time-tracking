@@ -29,9 +29,17 @@ final class DashboardController extends AbstractController
     ) {}
 
     #[Route('/', name: '_home', methods: ['GET'])]
-    public function index(#[CurrentUser] User $user): Response
+    public function index(#[CurrentUser] User $user, TimeEditPolicy $editPolicy): Response
     {
-        return $this->render('dashboard/index.html.twig', $this->dashboardBuilder->build($user));
+        $data    = $this->dashboardBuilder->build($user);
+        $running = $data['running'];
+
+        // The running timer's start can be corrected in the entry form ("edit" next to "since 08:50")
+        $data['runningEditable'] = $running !== null
+            && $editPolicy->isEditingAllowed()
+            && $editPolicy->isMonthEditable($running->getStartedAt()->setTime(0, 0));
+
+        return $this->render('dashboard/index.html.twig', $data);
     }
 
     /**

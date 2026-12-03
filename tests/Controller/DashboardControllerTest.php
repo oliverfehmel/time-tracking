@@ -163,6 +163,36 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertCount(1, $crawler->filter('form[action="/time/stop"]'));
     }
 
+    public function testTheRunningTimerLinksToItsEditFormWhileEditingIsAllowed(): void
+    {
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('a[href*="/time-tracking/entry/"]'), 'no timer, no link');
+
+        $timer = $this->factory->timeEntry($user, '-1 hour', null);
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(1, $crawler->filter('a[href="/time-tracking/entry/' . $timer->getId() . '/edit"]'));
+
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $crawler = $this->client->request('GET', '/');
+        self::assertCount(0, $crawler->filter('a[href*="/time-tracking/entry/"]'));
+    }
+
+    public function testTheRunningTimerHasNoEditLinkInALockedMonth(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2030-06-03 08:00:00', null);
+        $this->loginAs($user);
+        self::mockTime('2030-09-15 12:00:00');
+
+        $crawler = $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('a[href*="/time-tracking/entry/"]'));
+    }
+
     public function testDashboardCountsLiveOnlyWhileTheTimerRuns(): void
     {
         self::mockTime('2030-01-04 18:00:00');

@@ -180,13 +180,26 @@ final readonly class TimeEntryService
     /**
      * Saves changes to an already managed entry.
      *
+     * A running timer (no end in the database) keeps running when it is given no end — its start follows the rules of
+     * an earlier {@see start()}: not in the future, and only the added part (when moved earlier) must not overlap other
+     * entries; entries recorded inside its period meanwhile are split around on stop. Given an end, it is stopped
+     * there like {@see stopEarlier()}, split around the entries recorded meanwhile.
+     *
      * @param DateTimeImmutable $originalStart start before the change — its month must be editable, too
-     * @return bool whether the time range was adjusted to avoid an overlap
-     * @throws DomainRuleViolation on edit locks or when the range is completely covered by other entries
+     * @return bool whether the time range was adjusted to avoid an overlap (a stopped timer: split into several parts)
+     * @throws DomainRuleViolation on edit locks, an invalid timer start or end, or when the range is completely covered
+     *                             by other entries
      */
     public function update(TimeEntry $entry, DateTimeImmutable $originalStart, bool $enforceLocks = true): bool
     {
         try {
+            if ($this->wasRunning($entry)) {
+                $adjusted = $this->updateRunning($entry, $originalStart, $enforceLocks);
+                $this->em->flush();
+
+                return $adjusted;
+            }
+
             if ($enforceLocks) {
                 $this->policy->assertCanEdit($originalStart->setTime(0, 0), $entry->getStartedAt()->setTime(0, 0));
             }
@@ -205,6 +218,56 @@ final readonly class TimeEntryService
     }
 
     /**
+     * Whether the entry is a running timer in the database, whatever its unsaved changes.
+     */
+    private function wasRunning(TimeEntry $entry): bool
+    {
+        $original = $this->em->getUnitOfWork()->getOriginalEntityData($entry);
+
+        return array_key_exists('stoppedAt', $original) && $original['stoppedAt'] === null;
+    }
+
+    /**
+     * The changed start (and end, if any) of a running timer, see {@see update()}. Does not flush.
+     *
+     * @throws DomainRuleViolation
+     */
+    private function updateRunning(TimeEntry $timer, DateTimeImmutable $originalStart, bool $enforceLocks): bool
+    {
+        $now   = $this->now();
+        $start = $timer->getStartedAt();
+        $end   = $timer->getStoppedAt();
+
+        $this->assertNotInFuture($start, $now, 'startedAt');
+        if ($end !== null) {
+            $this->assertNotInFuture($end, $now, 'stoppedAt');
+            if ($end <= $start) {
+                throw new DomainRuleViolation('timer_stop_before_start', 'flash.timer_stop_before_start', propertyPath: 'stoppedAt');
+            }
+        }
+        if ($enforceLocks) {
+            $this->policy->assertCanEdit(...array_map(
+                static fn(DateTimeImmutable $at) => $at->setTime(0, 0),
+                array_values(array_filter([$originalStart, $start, $end])),
+            ));
+        }
+        // Entries recorded inside the timer's period meanwhile are split around on stop — only time added in front of
+        // it must still be free
+        if ($start < $originalStart && $this->repo->findOverlappingForUser($timer->getUser(), $start, $originalStart, $timer) !== []) {
+            throw new DomainRuleViolation('timer_start_overlaps', 'flash.timer_start_overlaps', propertyPath: 'startedAt');
+        }
+
+        if ($end === null) {
+            return false;
+        }
+
+        $entries = $this->split($timer->getUser(), $timer, $end, $now)
+            ?? throw new DomainRuleViolation('time_range_fully_overlaps', 'flash.time_range_fully_overlaps', propertyPath: 'stoppedAt');
+
+        return count($entries) > 1 || $timer->getStartedAt() != $start || $timer->getStoppedAt() != $end;
+    }
+
+    /**
      * @throws DomainRuleViolation on edit locks
      */
     public function delete(TimeEntry $entry, bool $enforceLocks = true): void
@@ -218,7 +281,8 @@ final readonly class TimeEntryService
     }
 
     /**
-     * An entry without end is a running timer — a user may only have one (the entry form allows an empty end time).
+     * An entry without end is a running timer — a user may only have one (UI, API and MCP only start timers via
+     * {@see start()}; this guards the service against callers that pass an entry without end).
      */
     private function assertSingleRunning(TimeEntry $entry): void
     {
@@ -253,10 +317,10 @@ final readonly class TimeEntryService
         return $entry->getStartedAt() != $start || $entry->getStoppedAt() != $end;
     }
 
-    private function assertNotInFuture(DateTimeImmutable $at, DateTimeImmutable $now): void
+    private function assertNotInFuture(DateTimeImmutable $at, DateTimeImmutable $now, string $propertyPath = 'at'): void
     {
         if ($at > $now) {
-            throw new DomainRuleViolation('time_in_future', 'flash.time_in_future', propertyPath: 'at');
+            throw new DomainRuleViolation('time_in_future', 'flash.time_in_future', propertyPath: $propertyPath);
         }
     }
 

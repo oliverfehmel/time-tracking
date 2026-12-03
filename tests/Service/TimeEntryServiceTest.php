@@ -224,6 +224,7 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         // Editing the running entry itself stays possible
         $open->setStartedAt(new DateTimeImmutable('2026-11-05 07:30'));
         self::assertFalse($this->service->update($open, new DateTimeImmutable('2026-11-05 08:00')));
+        self::assertTrue($open->isRunning());
     }
 
     public function testCreateCutsAwayPartialOverlap(): void
@@ -301,6 +302,111 @@ final class TimeEntryServiceTest extends DatabaseTestCase
         self::assertFalse($this->service->update($entry, $original));
         $this->em->clear();
         self::assertSame('13:00', $this->em->find(TimeEntry::class, $entry->getId())->getStoppedAt()->format('H:i'));
+    }
+
+    public function testUpdateMovesTheStartOfARunningTimerAndKeepsItRunning(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:50', null);
+        $original = $timer->getStartedAt();
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:10'));
+
+        self::assertFalse($this->service->update($timer, $original));
+
+        $this->em->clear();
+        $timer = $this->em->find(TimeEntry::class, $timer->getId());
+        self::assertSame('2026-11-05 08:10', $timer->getStartedAt()->format('Y-m-d H:i'));
+        self::assertTrue($timer->isRunning());
+    }
+
+    public function testUpdateOfARunningTimerOnlyChecksTheAddedPartForOverlaps(): void
+    {
+        // A meeting entered in advance inside the timer's period is split around on stop, it does not block the edit
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:50', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 09:00', '2026-11-05 09:30');
+        $original = $timer->getStartedAt();
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:10'));
+
+        self::assertFalse($this->service->update($timer, $original));
+        self::assertTrue($timer->isRunning());
+        self::assertSame('08:10', $timer->getStartedAt()->format('H:i'));
+    }
+
+    public function testUpdateRejectsAnInvalidStartOfARunningTimer(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:50', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 07:00', '2026-11-05 08:00');
+        $original = $timer->getStartedAt();
+
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 07:30'));
+        self::assertSame('timer_start_overlaps', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+        self::assertSame('08:50', $timer->getStartedAt()->format('H:i'), 'the rejected change is reverted');
+
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 10:30'));
+        self::assertSame('time_in_future', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+
+        $timer->setStartedAt(new DateTimeImmutable('2026-09-30 08:00'));
+        self::assertSame('month_not_editable', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+
+        $this->factory->settings(['usersAreAllowedToChangeTimeEntries' => false]);
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:30'));
+        self::assertSame('time_editing_disabled', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+        // Admins (API) bypass the locks
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:30'));
+        self::assertFalse($this->service->update($timer, $original, enforceLocks: false));
+
+        $this->em->clear();
+        $timer = $this->em->find(TimeEntry::class, $timer->getId());
+        self::assertSame('08:30', $timer->getStartedAt()->format('H:i'));
+        self::assertTrue($timer->isRunning());
+    }
+
+    public function testUpdateWithAnEndStopsARunningTimerLikeStopEarlier(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:50', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 09:00', '2026-11-05 09:30');
+        $original = $timer->getStartedAt();
+        $timer->setStartedAt(new DateTimeImmutable('2026-11-05 08:10'));
+        $timer->setStoppedAt(new DateTimeImmutable('2026-11-05 09:45'));
+
+        self::assertTrue($this->service->update($timer, $original), 'split around the meeting');
+
+        $this->em->clear();
+        $entries = $this->em->getRepository(TimeEntry::class)->findBy(['user' => $this->user], ['startedAt' => 'ASC']);
+        self::assertSame(
+            ['08:10-09:00', '09:00-09:30', '09:30-09:45'],
+            array_map(static fn(TimeEntry $e) => $e->getStartedAt()->format('H:i') . '-' . $e->getStoppedAt()?->format('H:i'), $entries),
+        );
+    }
+
+    public function testUpdateWithAnEndOfARunningTimerWithoutOverlapIsNotAdjusted(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        $original = $timer->getStartedAt();
+        $timer->setStoppedAt(new DateTimeImmutable('2026-11-05 09:30'));
+
+        self::assertFalse($this->service->update($timer, $original));
+        self::assertFalse($timer->isRunning());
+    }
+
+    public function testUpdateRejectsAnInvalidEndOfARunningTimer(): void
+    {
+        $timer = $this->factory->timeEntry($this->user, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($this->user, '2026-11-05 08:00', '2026-11-05 09:00');
+        $original = $timer->getStartedAt();
+
+        $timer->setStoppedAt(new DateTimeImmutable('2026-11-05 10:30'));
+        self::assertSame('time_in_future', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+        self::assertTrue($timer->isRunning(), 'the rejected change is reverted');
+
+        $timer->setStoppedAt(new DateTimeImmutable('2026-11-05 07:30'));
+        self::assertSame('timer_stop_before_start', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+
+        $timer->setStoppedAt(new DateTimeImmutable('2026-11-05 08:30'));
+        self::assertSame('time_range_fully_overlaps', $this->catchViolation(fn() => $this->service->update($timer, $original))->rule);
+
+        $this->em->clear();
+        self::assertTrue($this->em->find(TimeEntry::class, $timer->getId())->isRunning());
+        self::assertCount(2, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $this->user]));
     }
 
     public function testDeleteRespectsLocks(): void
