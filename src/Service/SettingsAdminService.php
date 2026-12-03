@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * The general settings as the REST API and the MCP server change them (the admin form applies the same rules):
- * break minutes, edit lock, half days, who may use the REST API and the MCP server, and the logo.
+ * break minutes, edit lock, half days, overtime carry-over, who may use the REST API and the MCP server, and the logo.
  *
  * An admin cannot switch off the access path they are using (the REST API through the API, the MCP server through
  * MCP): the call would lock them out, and the confirmation could not even be answered. Switching it off stays possible
@@ -25,9 +25,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  */
 final readonly class SettingsAdminService
 {
-    public const string VIA_API = 'api';
-    public const string VIA_MCP = 'mcp';
-
     public function __construct(
         private EntityManagerInterface $em,
         private SettingsRepository $settingsRepo,
@@ -43,15 +40,18 @@ final readonly class SettingsAdminService
     }
 
     /**
-     * @param self::VIA_* $via the access path of the caller
+     * @param AccessChannel $via the access path of the caller
      *
      * @throws DomainRuleViolation "would_lock_out" when $via would be disabled
      */
-    public function update(SettingsInput $input, string $via): Settings
+    public function update(SettingsInput $input, AccessChannel $via): Settings
     {
-        $ownAccess = $via === self::VIA_API ? $input->apiAccess : $input->mcpAccess;
+        $ownAccess = match ($via) {
+            AccessChannel::Api => $input->apiAccess,
+            AccessChannel::Mcp => $input->mcpAccess,
+        };
         if ($ownAccess === ExternalAccess::Disabled) {
-            throw new DomainRuleViolation('would_lock_out', 'settings.would_lock_out', status: DomainRuleViolation::CONFLICT, propertyPath: $via . 'Access');
+            throw new DomainRuleViolation('would_lock_out', 'settings.would_lock_out', status: DomainRuleViolation::CONFLICT, propertyPath: $via->value . 'Access');
         }
 
         $settings = $this->settings();
@@ -59,6 +59,7 @@ final readonly class SettingsAdminService
         $settings->setAutoPauseAfterNineHours($input->autoPauseAfterNineHours);
         $settings->setUsersAreAllowedToChangeTimeEntries($input->usersAreAllowedToChangeTimeEntries);
         $settings->setHalfDaysEnabled($input->halfDaysEnabled);
+        $settings->setOvertimeCarryOver($input->overtimeCarryOver);
         $settings->setApiAccess($input->apiAccess);
         $settings->setMcpAccess($input->mcpAccess);
         $this->em->flush();

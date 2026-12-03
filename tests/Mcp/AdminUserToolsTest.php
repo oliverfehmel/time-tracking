@@ -40,6 +40,31 @@ final class AdminUserToolsTest extends McpTestCase
         self::assertNull($this->em->find(User::class, $created['id']));
     }
 
+    public function testBalanceStartAndOpeningBalance(): void
+    {
+        $this->actAs($this->factory->admin());
+
+        $created = $this->callTool('admin_create_user', [
+            'email' => 'new@example.test', 'name' => 'New', 'password' => 'secret123', 'dailyWorkMinutes' => 480, 'balanceStartDate' => '2026-04-01', 'openingBalanceMinutes' => -150,
+        ])['user'];
+        self::assertSame('2026-04-01', $created['balanceStartDate']);
+        self::assertSame('-2:30', $created['openingBalance']);
+
+        $updated = $this->callTool('admin_update_user', ['userId' => $created['id'], 'openingBalanceMinutes' => 90])['user'];
+        self::assertSame('2026-04-01', $updated['balanceStartDate'], 'unchanged');
+        self::assertSame('+1:30', $updated['openingBalance']);
+
+        $cleared = $this->callTool('admin_update_user', ['userId' => $created['id'], 'balanceStartDate' => 'none'])['user'];
+        self::assertNull($cleared['balanceStartDate']);
+        $this->em->clear();
+        $stored = $this->em->find(User::class, $created['id']);
+        self::assertNull($stored->getBalanceStartDate());
+        self::assertSame(90, $stored->getOpeningBalanceMinutes());
+
+        self::assertStringContainsString('balanceStartDate:', $this->toolError('admin_update_user', ['userId' => $created['id'], 'balanceStartDate' => '1969-12-31']));
+        self::assertStringContainsString('2026-02-30', $this->toolError('admin_update_user', ['userId' => $created['id'], 'balanceStartDate' => '2026-02-30']));
+    }
+
     public function testRulesAreToolErrors(): void
     {
         $admin    = $this->factory->admin();

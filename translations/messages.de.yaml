@@ -541,8 +541,6 @@ api:
     conflict: Die Anfrage passt nicht zum aktuellen Zustand.
     duplicate: Ein Eintrag mit diesen Werten existiert bereits.
     still_referenced: Der Eintrag wird noch verwendet und kann nicht gelöscht werden.
-    cannot_delete_self: Du kannst dein eigenes Konto nicht löschen.
-    cannot_demote_self: Du kannst dir die Admin-Rechte nicht selbst entziehen.
     unknown_type: Diese Abwesenheitsart gibt es nicht.
     unknown_user: Mindestens einer der Benutzer existiert nicht.
     running_entry: Laufende Einträge lassen sich nur über den Timer ändern.

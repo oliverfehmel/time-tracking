@@ -21,6 +21,9 @@ final readonly class AdminUserTools
     /** Time zone parameter value that switches a user back to the organisation default */
     private const string DEFAULT_ZONE = 'default';
 
+    /** Balance start parameter value that removes the date */
+    private const string NO_DATE = 'none';
+
     public function __construct(
         private McpContext $context,
         private UserRepository $userRepo,
@@ -58,7 +61,7 @@ final readonly class AdminUserTools
         title: 'Create a user (admin)',
         description: 'Creates a user who can sign in with the email address and password. Confirm the details with the user first, '
             . 'and tell them to pass the password on securely.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: false),
     )]
     public function create(
         string $email,
@@ -72,6 +75,10 @@ final readonly class AdminUserTools
         bool $admin = false,
         #[Schema(description: 'Personal time zone (IANA, e.g. "Europe/Berlin"); default: the organisation default')]
         ?string $timeZone = null,
+        #[Schema(description: 'First day with target time and of the overtime balance (YYYY-MM-DD), e.g. the first working day; default: none')]
+        ?string $balanceStartDate = null,
+        #[Schema(description: 'Overtime balance in minutes at the balance start, negative for a deficit (e.g. -150); only used with carry-over', minimum: -User::MAX_OPENING_BALANCE_MINUTES, maximum: User::MAX_OPENING_BALANCE_MINUTES)]
+        int $openingBalanceMinutes = 0,
     ): array {
         $this->context->assertAdmin();
         $this->context->assertCanWrite();
@@ -83,7 +90,9 @@ final readonly class AdminUserTools
             'password'         => $password,
             'dailyWorkMinutes' => $dailyWorkMinutes,
             'admin'            => $admin,
-            'timeZone'         => $this->zone($timeZone),
+            'timeZone'              => $this->zone($timeZone),
+            'balanceStartDate'      => $this->date($balanceStartDate),
+            'openingBalanceMinutes' => $openingBalanceMinutes,
         ]);
         $this->context->validate($input);
 
@@ -98,7 +107,7 @@ final readonly class AdminUserTools
         title: 'Update a user (admin)',
         description: 'Changes the given fields of a user (ids from admin_list_users); omitted fields stay as they are. '
             . 'Admins cannot remove their own admin rights. Confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function update(
         int $userId,
@@ -113,6 +122,10 @@ final readonly class AdminUserTools
         ?bool $admin = null,
         #[Schema(description: 'Personal time zone (IANA, e.g. "Europe/Berlin"), or "default" for the organisation default')]
         ?string $timeZone = null,
+        #[Schema(description: 'First day with target time and of the overtime balance (YYYY-MM-DD), or "none" to remove it')]
+        ?string $balanceStartDate = null,
+        #[Schema(description: 'Overtime balance in minutes at the balance start, negative for a deficit; only used with carry-over', minimum: -User::MAX_OPENING_BALANCE_MINUTES, maximum: User::MAX_OPENING_BALANCE_MINUTES)]
+        ?int $openingBalanceMinutes = null,
     ): array {
         $this->context->assertAdmin();
         $this->context->assertCanWrite();
@@ -124,11 +137,17 @@ final readonly class AdminUserTools
             'name'             => $name,
             'password'         => $password,
             'dailyWorkMinutes' => $dailyWorkMinutes,
-            'admin'            => $admin,
+            'admin'                 => $admin,
+            'openingBalanceMinutes' => $openingBalanceMinutes,
         ]);
+        // These two may be cleared, so a null from the zone()/date() mapping is set as well
         if ($timeZone !== null) {
             $input->timeZone = $this->zone($timeZone);
             $given[]         = 'timeZone';
+        }
+        if ($balanceStartDate !== null) {
+            $input->balanceStartDate = $this->date($balanceStartDate);
+            $given[]                 = 'balanceStartDate';
         }
         $this->context->validate($input, $given);
 
@@ -174,6 +193,16 @@ final readonly class AdminUserTools
             'balanceStartDate' => $user->getBalanceStartDate()?->format('Y-m-d'),
             'openingBalance'   => $this->context->signedDuration($user->getOpeningBalanceMinutes() * 60),
         ];
+    }
+
+    /**
+     * "YYYY-MM-DD" (also "today"/"yesterday") as the DTO's "Y-m-d", or null for "none"/empty.
+     */
+    private function date(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' || strtolower($value) === self::NO_DATE ? null : $this->context->parseDate($value)->format('Y-m-d');
     }
 
     private function zone(?string $value): ?string

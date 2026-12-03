@@ -27,6 +27,9 @@ final class SettingsInput
     #[OA\Property(description: 'Half-day holidays, absence requests and quotas can be entered')]
     public bool $halfDaysEnabled = false;
 
+    #[OA\Property(description: "Carry each user's overtime balance over into the next year, from their balance start; off = every year starts at 0")]
+    public bool $overtimeCarryOver = false;
+
     #[OA\Property(description: 'Who may use the REST API. It cannot be disabled through the API itself (that would lock out the caller).')]
     public ExternalAccess $apiAccess = ExternalAccess::Everyone;
 
@@ -40,6 +43,7 @@ final class SettingsInput
         $input->autoPauseAfterNineHours            = $settings->getAutoPauseAfterNineHours();
         $input->usersAreAllowedToChangeTimeEntries = $settings->isUsersAreAllowedToChangeTimeEntries();
         $input->halfDaysEnabled                    = $settings->isHalfDaysEnabled();
+        $input->overtimeCarryOver                  = $settings->isOvertimeCarryOver();
         $input->apiAccess                          = $settings->getApiAccess();
         $input->mcpAccess                          = $settings->getMcpAccess();
 

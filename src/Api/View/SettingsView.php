@@ -17,6 +17,8 @@ final readonly class SettingsView
         public bool $usersAreAllowedToChangeTimeEntries,
         #[OA\Property(description: 'Half-day holidays, absence requests and quotas can be entered')]
         public bool $halfDaysEnabled,
+        #[OA\Property(description: "Each user's overtime balance is carried over into the next year, from their balance start")]
+        public bool $overtimeCarryOver,
         #[OA\Property(description: 'Who may use the REST API')]
         public ExternalAccess $apiAccess,
         #[OA\Property(description: 'Who may use the MCP server for AI assistants')]
@@ -32,6 +34,7 @@ final readonly class SettingsView
             autoPauseAfterNineHours: $settings->getAutoPauseAfterNineHours(),
             usersAreAllowedToChangeTimeEntries: $settings->isUsersAreAllowedToChangeTimeEntries(),
             halfDaysEnabled: $settings->isHalfDaysEnabled(),
+            overtimeCarryOver: $settings->isOvertimeCarryOver(),
             apiAccess: $settings->getApiAccess(),
             mcpAccess: $settings->getMcpAccess(),
             logoUrl: $logoUrl,

@@ -6,9 +6,12 @@ use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Tests\Service\SettingsAdminServiceTest;
 use App\Tests\Support\ApiTestCase;
+use App\Tests\Support\RemovesBrandingFiles;
 
 final class SettingsApiTest extends ApiTestCase
 {
+    use RemovesBrandingFiles;
+
     public function testAdminReadsAndChangesSettings(): void
     {
         $this->factory->settings(['autoPauseAfterSixHours' => 30, 'halfDaysEnabled' => false, 'mcpAccess' => ExternalAccess::Disabled]);
@@ -19,11 +22,13 @@ final class SettingsApiTest extends ApiTestCase
         self::assertSame(30, $body['data']['autoPauseAfterSixHours']);
         self::assertSame('all', $body['data']['apiAccess']);
         self::assertSame('disabled', $body['data']['mcpAccess']);
+        self::assertFalse($body['data']['overtimeCarryOver']);
         self::assertNull($body['data']['logoUrl']);
 
-        $body = $this->api('PATCH', '/api/v1/settings', ['halfDaysEnabled' => true, 'mcpAccess' => 'admins', 'autoPauseAfterNineHours' => 45]);
+        $body = $this->api('PATCH', '/api/v1/settings', ['halfDaysEnabled' => true, 'mcpAccess' => 'admins', 'autoPauseAfterNineHours' => 45, 'overtimeCarryOver' => true]);
         $this->assertStatus(200);
         self::assertTrue($body['data']['halfDaysEnabled']);
+        self::assertTrue($body['data']['overtimeCarryOver']);
         self::assertSame('admins', $body['data']['mcpAccess']);
         self::assertSame(45, $body['data']['autoPauseAfterNineHours']);
         self::assertSame(30, $body['data']['autoPauseAfterSixHours'], 'unchanged');
@@ -31,6 +36,7 @@ final class SettingsApiTest extends ApiTestCase
         $this->em->clear();
         $stored = $this->em->getRepository(Settings::class)->findOneBy([]);
         self::assertTrue($stored->isHalfDaysEnabled());
+        self::assertTrue($stored->isOvertimeCarryOver());
         self::assertSame(ExternalAccess::Admins, $stored->getMcpAccess());
     }
 

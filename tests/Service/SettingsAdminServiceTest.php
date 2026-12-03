@@ -5,14 +5,18 @@ namespace App\Tests\Service;
 use App\Api\Dto\SettingsInput;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
+use App\Service\AccessChannel;
 use App\Service\DomainRuleViolation;
 use App\Service\SettingsAdminService;
 use App\Tests\Support\DatabaseTestCase;
+use App\Tests\Support\RemovesBrandingFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 final class SettingsAdminServiceTest extends DatabaseTestCase
 {
+    use RemovesBrandingFiles;
+
     public function testUpdateStoresAllValues(): void
     {
         $this->factory->settings();
@@ -21,10 +25,11 @@ final class SettingsAdminServiceTest extends DatabaseTestCase
         $input->autoPauseAfterNineHours            = 45;
         $input->usersAreAllowedToChangeTimeEntries = false;
         $input->halfDaysEnabled                    = true;
+        $input->overtimeCarryOver                  = true;
         $input->apiAccess                          = ExternalAccess::Admins;
         $input->mcpAccess                          = ExternalAccess::Everyone;
 
-        $this->service(SettingsAdminService::class)->update($input, SettingsAdminService::VIA_API);
+        $this->service(SettingsAdminService::class)->update($input, AccessChannel::Api);
 
         $this->em->clear();
         $stored = $this->stored();
@@ -32,21 +37,22 @@ final class SettingsAdminServiceTest extends DatabaseTestCase
         self::assertSame(45, $stored->getAutoPauseAfterNineHours());
         self::assertFalse($stored->isUsersAreAllowedToChangeTimeEntries());
         self::assertTrue($stored->isHalfDaysEnabled());
+        self::assertTrue($stored->isOvertimeCarryOver());
         self::assertSame(ExternalAccess::Admins, $stored->getApiAccess());
         self::assertSame(ExternalAccess::Everyone, $stored->getMcpAccess());
     }
 
     /**
-     * @return iterable<string, array{string, string, string}>
+     * @return iterable<string, array{AccessChannel, string, string}>
      */
     public static function lockOuts(): iterable
     {
-        yield 'REST API through the API' => [SettingsAdminService::VIA_API, 'apiAccess', 'apiAccess'];
-        yield 'MCP through MCP'          => [SettingsAdminService::VIA_MCP, 'mcpAccess', 'mcpAccess'];
+        yield 'REST API through the API' => [AccessChannel::Api, 'apiAccess', 'apiAccess'];
+        yield 'MCP through MCP'          => [AccessChannel::Mcp, 'mcpAccess', 'mcpAccess'];
     }
 
     #[DataProvider('lockOuts')]
-    public function testTheAccessPathInUseCannotBeDisabled(string $via, string $field, string $propertyPath): void
+    public function testTheAccessPathInUseCannotBeDisabled(AccessChannel $via, string $field, string $propertyPath): void
     {
         $this->factory->settings(['apiAccess' => ExternalAccess::Everyone, 'mcpAccess' => ExternalAccess::Everyone, 'autoPauseAfterSixHours' => 0]);
         $input                         = SettingsInput::fromSettings($this->stored());
@@ -72,7 +78,7 @@ final class SettingsAdminServiceTest extends DatabaseTestCase
         $input            = SettingsInput::fromSettings($this->stored());
         $input->apiAccess = ExternalAccess::Disabled;
 
-        $this->service(SettingsAdminService::class)->update($input, SettingsAdminService::VIA_MCP);
+        $this->service(SettingsAdminService::class)->update($input, AccessChannel::Mcp);
 
         self::assertSame(ExternalAccess::Disabled, $this->stored()->getApiAccess());
     }

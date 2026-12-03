@@ -7,6 +7,7 @@ use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Form\SettingsType;
 use App\Mcp\McpContext;
+use App\Service\AccessChannel;
 use App\Service\SettingsAdminService;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
@@ -31,8 +32,9 @@ final readonly class AdminSettingsTools
     #[McpTool(
         name: 'admin_get_settings',
         title: 'Settings (admin)',
-        description: 'The general settings: automatic breaks, whether regular users may change past times, half days, who may use the '
-            . 'REST API and this MCP server (disabled, admins, all), and the logo.',
+        description: 'The general settings: automatic breaks, whether regular users may change past times, half days, whether the '
+            . 'overtime balance is carried over into the next year, who may use the REST API and this MCP server (disabled, admins, all), '
+            . 'and the logo.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function get(): array
@@ -50,7 +52,7 @@ final readonly class AdminSettingsTools
         title: 'Update settings (admin)',
         description: 'Changes the given settings; omitted ones stay as they are. The MCP server cannot be disabled from here (that would '
             . 'end this connection) — use the settings page. These settings apply to everybody: confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true),
     )]
     public function update(
         #[Schema(description: 'Minutes deducted as break from a day with more than 6 hours of work', minimum: 0, maximum: SettingsType::MAX_PAUSE_MINUTES)]
@@ -61,6 +63,8 @@ final readonly class AdminSettingsTools
         ?bool $usersAreAllowedToChangeTimeEntries = null,
         #[Schema(description: 'Half-day holidays, absence requests and quotas can be entered')]
         ?bool $halfDaysEnabled = null,
+        #[Schema(description: "Carry each user's overtime balance over into the next year, from their balance start (off: every year starts at 0)")]
+        ?bool $overtimeCarryOver = null,
         #[Schema(description: 'Who may use the REST API', enum: [...self::ACCESS, null])]
         ?string $apiAccess = null,
         #[Schema(description: 'Who may use this MCP server; "disabled" is refused here', enum: [...self::ACCESS, null])]
@@ -75,12 +79,13 @@ final readonly class AdminSettingsTools
             'autoPauseAfterNineHours'            => $autoPauseAfterNineHours,
             'usersAreAllowedToChangeTimeEntries' => $usersAreAllowedToChangeTimeEntries,
             'halfDaysEnabled'                    => $halfDaysEnabled,
+            'overtimeCarryOver'                  => $overtimeCarryOver,
             'apiAccess'                          => $this->access($apiAccess),
             'mcpAccess'                          => $this->access($mcpAccess),
         ]);
         $this->context->validate($input, $given);
 
-        return ['settings' => $this->settings($this->context->run(fn() => $this->service->update($input, SettingsAdminService::VIA_MCP)))];
+        return ['settings' => $this->settings($this->context->run(fn() => $this->service->update($input, AccessChannel::Mcp)))];
     }
 
     /**
@@ -132,6 +137,7 @@ final readonly class AdminSettingsTools
             'autoPauseAfterNineHours'            => $settings->getAutoPauseAfterNineHours(),
             'usersAreAllowedToChangeTimeEntries' => $settings->isUsersAreAllowedToChangeTimeEntries(),
             'halfDaysEnabled'                    => $settings->isHalfDaysEnabled(),
+            'overtimeCarryOver'                  => $settings->isOvertimeCarryOver(),
             'apiAccess'                          => $settings->getApiAccess()->value,
             'mcpAccess'                          => $settings->getMcpAccess()->value,
             'logoUrl'                            => $this->service->logoUrl($settings),

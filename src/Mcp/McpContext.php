@@ -233,9 +233,16 @@ final readonly class McpContext
     public function pick(array $candidates, string $value, string $errorKey): object
     {
         $needle = mb_strtolower(trim($value));
-        foreach ($candidates as $candidate) {
-            if ((string) $candidate->getId() === $needle || mb_strtolower($candidate->getKeyName()) === $needle || mb_strtolower($candidate->getName()) === $needle) {
-                return $candidate;
+        // An id beats a key, a key beats a name: "office" is the type with that key, not one that is named so
+        foreach ([
+            static fn(AbsenceType|WorkLocationType $c) => (string) $c->getId(),
+            static fn(AbsenceType|WorkLocationType $c) => mb_strtolower($c->getKeyName()),
+            static fn(AbsenceType|WorkLocationType $c) => mb_strtolower($c->getName()),
+        ] as $field) {
+            foreach ($candidates as $candidate) {
+                if ($field($candidate) === $needle) {
+                    return $candidate;
+                }
             }
         }
 

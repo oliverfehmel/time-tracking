@@ -29,6 +29,16 @@ final class WorkLocationTypeApiTest extends ApiTestCase
         self::assertFalse($this->em->find(WorkLocationType::class, $previous->getId())->isDefault());
     }
 
+    public function testAdminsReadAndChangeInactiveTypes(): void
+    {
+        $inactive = $this->factory->workLocationType(active: false);
+        $this->actAs($this->factory->admin());
+
+        self::assertFalse($this->api('GET', '/api/v1/work-location-types/' . $inactive->getId())['data']['active']);
+        self::assertTrue($this->api('PATCH', '/api/v1/work-location-types/' . $inactive->getId(), ['active' => true])['data']['active']);
+        $this->assertStatus(200);
+    }
+
     public function testRegularUsersReadActiveTypesOnly(): void
     {
         $active   = $this->factory->workLocationType();

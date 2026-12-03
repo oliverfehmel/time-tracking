@@ -541,8 +541,6 @@ api:
     conflict: The request conflicts with the current state.
     duplicate: An entry with these values already exists.
     still_referenced: The entry is still in use and cannot be deleted.
-    cannot_delete_self: You cannot delete your own account.
-    cannot_demote_self: You cannot remove your own admin rights.
     unknown_type: This absence type does not exist.
     unknown_user: At least one of the users does not exist.
     running_entry: Running entries can only be changed through the timer.

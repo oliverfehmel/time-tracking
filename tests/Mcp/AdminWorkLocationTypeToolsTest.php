@@ -30,6 +30,24 @@ final class AdminWorkLocationTypeToolsTest extends McpTestCase
         self::assertTrue($this->callTool('admin_update_work_location_type', ['type' => (string) $created['id'], 'active' => true])['type']['active']);
     }
 
+    public function testAKeyIsMatchedBeforeAName(): void
+    {
+        // The type named like the other's key comes first by name
+        $office = $this->factory->workLocationType('desk_mcp');
+        $office->setName('Zentrale MCP');
+        $named = $this->factory->workLocationType('hq_mcp');
+        $named->setName('desk_mcp');
+        $this->factory->save($office);
+        $this->factory->save($named);
+        $this->actAs($this->factory->admin());
+
+        self::assertSame('desk_mcp', $this->callTool('admin_update_work_location_type', ['type' => 'desk_mcp', 'active' => false])['type']['key']);
+        self::assertSame('hq_mcp', $this->callTool('admin_update_work_location_type', ['type' => (string) $named->getId(), 'icon' => 'fa-solid fa-house'])['type']['key']);
+
+        self::assertFalse($this->reload($office)->isActive());
+        self::assertTrue($this->reload($named)->isActive());
+    }
+
     public function testRulesAreToolErrors(): void
     {
         $office = $this->factory->workLocationType('office_mcp');

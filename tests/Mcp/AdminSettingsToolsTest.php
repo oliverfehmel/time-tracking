@@ -6,12 +6,15 @@ use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Tests\Service\SettingsAdminServiceTest;
 use App\Tests\Support\McpTestCase;
+use App\Tests\Support\RemovesBrandingFiles;
 
 /**
  * Settings and logo through MCP (admins only).
  */
 final class AdminSettingsToolsTest extends McpTestCase
 {
+    use RemovesBrandingFiles;
+
     public function testAdminReadsAndChangesSettings(): void
     {
         $this->factory->settings(['autoPauseAfterSixHours' => 30, 'apiAccess' => ExternalAccess::Everyone]);
@@ -20,10 +23,12 @@ final class AdminSettingsToolsTest extends McpTestCase
         $settings = $this->callTool('admin_get_settings')['settings'];
         self::assertSame(30, $settings['autoPauseAfterSixHours']);
         self::assertSame('all', $settings['mcpAccess'], 'switched on for the tests');
+        self::assertFalse($settings['overtimeCarryOver']);
         self::assertNull($settings['logoUrl']);
 
-        $changed = $this->callTool('admin_update_settings', ['halfDaysEnabled' => true, 'apiAccess' => 'disabled', 'mcpAccess' => 'admins', 'usersAreAllowedToChangeTimeEntries' => false])['settings'];
+        $changed = $this->callTool('admin_update_settings', ['halfDaysEnabled' => true, 'apiAccess' => 'disabled', 'mcpAccess' => 'admins', 'usersAreAllowedToChangeTimeEntries' => false, 'overtimeCarryOver' => true])['settings'];
         self::assertTrue($changed['halfDaysEnabled']);
+        self::assertTrue($changed['overtimeCarryOver']);
         self::assertSame('disabled', $changed['apiAccess'], 'the REST API may be switched off from MCP');
         self::assertSame('admins', $changed['mcpAccess']);
         self::assertFalse($changed['usersAreAllowedToChangeTimeEntries']);
@@ -31,6 +36,7 @@ final class AdminSettingsToolsTest extends McpTestCase
 
         $this->em->clear();
         self::assertSame(ExternalAccess::Admins, $this->stored()->getMcpAccess());
+        self::assertTrue($this->stored()->isOvertimeCarryOver());
     }
 
     public function testRulesAreToolErrors(): void

@@ -83,6 +83,13 @@ yourself, a user who still has data) become tool errors. Two MCP-specific decisi
   JSON, and assistants that hold an image can send it this way. The same checks as the upload form apply (type, 4 MB,
   SVG cleaning).
 
+The assistant reads text other users wrote (absence comments, names) in the same conversation in which it can call
+admin tools, so such text could ask it to grant admin rights or change settings. The tools that grant rights, set
+passwords or change settings for everybody are marked `destructiveHint: true`, so clients that honour the hint ask first, and
+their descriptions tell the assistant to confirm with the user. Passwords given to `admin_create_user` /
+`admin_update_user` pass through the AI provider like the rest of the conversation; the SDK's debug log of the tool
+arguments has them (and uploaded logos) removed (`SecretArgumentRedactor`).
+
 ### 3. Authentication: OAuth 2.1 authorization server in the app, plus API tokens
 
 Firewall `mcp` (`^/mcp`, stateless) with `McpTokenHandler` accepts:
@@ -172,6 +179,10 @@ has to be switched on deliberately.
 - Tokens and connections are not deleted when access is switched off; they work again when it is switched back on.
 
 ## Consequences
+
+- One HTTP request may carry a JSON-RPC batch. `admin_delete_user` for a user who still has data fails on the database
+  constraint, which closes Doctrine's entity manager: the tool reports `still_referenced`, but later calls of the same
+  batch fail with an internal error. Clients send tool calls one per request in practice; the user can retry them.
 
 - claude.ai, the Claude apps and Claude Code connect with the server URL alone; the user logs in once and allows
   access.

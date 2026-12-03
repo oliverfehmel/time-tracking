@@ -8,6 +8,7 @@ use App\Api\OpenApi\DataResponse;
 use App\Api\OpenApi\ProblemResponse;
 use App\Api\View\SettingsView;
 use App\Entity\Settings;
+use App\Service\AccessChannel;
 use App\Service\SettingsAdminService;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -49,7 +50,7 @@ final class SettingsApiController extends AbstractApiController
     {
         [$input] = $payload->merge($request, SettingsInput::fromSettings($this->service->settings()));
 
-        return $this->view($this->service->update($input, SettingsAdminService::VIA_API));
+        return $this->view($this->service->update($input, AccessChannel::Api));
     }
 
     #[Route('/logo', name: 'api_v1_settings_logo', methods: ['PUT'])]

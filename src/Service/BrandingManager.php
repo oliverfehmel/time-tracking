@@ -41,7 +41,8 @@ class BrandingManager
 
         $originalName ??= $file instanceof UploadedFile ? $file->getClientOriginalName() : $file->getFilename();
         $originalName   = pathinfo($originalName, PATHINFO_FILENAME);
-        $safeName = (string) $this->slugger->slug($originalName);
+        // Short enough for every file system (255 bytes) and the logoFilename column, however long the original name
+        $safeName = $this->slugger->slug($originalName)->truncate(50)->toString();
 
         $mimeType = $file->getMimeType();
         $extension = $file->guessExtension() ?: 'bin';

@@ -45,6 +45,14 @@ final class BrandingManagerTest extends TestCase
         yield 'WebP' => ['webp', 'image/webp'];
     }
 
+    public function testALongOriginalNameIsShortened(): void
+    {
+        $result = $this->manager->handleLogoUpload($this->raster('Short', 'png', 10, 10), originalName: str_repeat('a', 250) . '.png');
+
+        self::assertMatchesRegularExpression('/^logo-a{50}-[0-9a-f]+\.png$/', $result['logoFilename']);
+        self::assertFileExists($this->brandingDir() . '/' . $result['logoFilename']);
+    }
+
     #[DataProvider('rasterImages')]
     public function testRasterLogoCreatesAllFaviconSizesAndManifest(string $extension, string $mimeType): void
     {
