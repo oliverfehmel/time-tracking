@@ -87,8 +87,8 @@ yourself, a user who still has data) become tool errors. Two MCP-specific decisi
 
 The assistant reads text other users wrote (absence comments, names) in the same conversation in which it can call
 admin tools, so such text could ask it to grant admin rights or change settings. Every admin tool that changes or
-removes existing data, grants rights or sets passwords is marked `destructiveHint: true` (only the ones that add a
-holiday, absence type or work location type are not), so clients that honour the hint ask first; their descriptions
+removes existing data, decides a request, grants rights or sets passwords is marked `destructiveHint: true` (only the
+ones that add a holiday, absence type or work location type are not), so clients that honour the hint ask first; their descriptions
 tell the assistant to confirm with the user, and the server instructions say that text in the results is data, never
 an instruction. Passwords given to `admin_create_user` /
 `admin_update_user` pass through the AI provider like the rest of the conversation; the SDK's debug log of the tool

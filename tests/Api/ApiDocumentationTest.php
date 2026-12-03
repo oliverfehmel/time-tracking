@@ -48,6 +48,28 @@ final class ApiDocumentationTest extends FunctionalTestCase
         }
     }
 
+    /**
+     * A PATCH is a merge patch: its body schema must not require fields (Nelmio marks every property without a
+     * default and without nullable as required).
+     */
+    public function testMergePatchBodiesRequireNoFields(): void
+    {
+        $spec    = OpenApiContract::spec(static::getContainer());
+        $checked = 0;
+
+        foreach ($spec['paths'] as $path => $operations) {
+            $ref = $operations['patch']['requestBody']['content']['application/json']['schema']['$ref'] ?? null;
+            if ($ref === null) {
+                continue;
+            }
+            $schema = $spec['components']['schemas'][substr($ref, strlen('#/components/schemas/'))];
+            self::assertArrayNotHasKey('required', $schema, "PATCH $path");
+            ++$checked;
+        }
+
+        self::assertGreaterThanOrEqual(5, $checked);
+    }
+
     public function testSwaggerUiAndJsonRequireLogin(): void
     {
         $this->client->request('GET', '/api/docs');

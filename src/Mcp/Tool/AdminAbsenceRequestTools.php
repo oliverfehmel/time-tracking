@@ -46,7 +46,7 @@ final readonly class AdminAbsenceRequestTools
         name: 'admin_approve_absence_request',
         title: 'Approve an absence request (admin)',
         description: 'Approves a pending absence request; the requester is notified by mail. Admins cannot decide their own requests. Confirm with the user first.',
-        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false),
+        annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: false),
     )]
     public function approve(int $id): array
     {

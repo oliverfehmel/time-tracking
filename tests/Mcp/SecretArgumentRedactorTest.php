@@ -44,7 +44,8 @@ final class SecretArgumentRedactorTest extends KernelTestCase
         self::assertStringNotContainsString('secret123', self::redact(['message' => ' [' . $payload . ']'])->context['message']);
 
         // Not valid JSON (a trailing comma, a truncated body): the values of the secret keys are masked
-        foreach (['{"arguments":{"password":"sec\\"ret123",},}', '{"arguments":{"content": "secret123'] as $broken) {
+        $largeLogo = '{"params":{"arguments":{"content":"' . str_repeat('QUJD', 750_000) . 'ret123"},}}';
+        foreach (['{"arguments":{"password":"sec\\"ret123",},}', '{"arguments":{"content": "secret123', $largeLogo] as $broken) {
             $masked = self::redact(['message' => $broken])->context['message'];
             self::assertStringNotContainsString('ret123', $masked, $broken);
             self::assertStringContainsString('[redacted]', $masked);

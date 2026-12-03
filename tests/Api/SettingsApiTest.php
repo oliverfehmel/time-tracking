@@ -111,7 +111,7 @@ final class SettingsApiTest extends ApiTestCase
         $this->apiRaw('PUT', '/api/v1/settings/logo', '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/x.png"/><rect width="1" height="1"/></svg>', 'image/svg+xml');
         $this->assertProblem(422, 'logo_svg_unsupported');
 
-        // Read only up to the limit, so a much larger body is rejected as too large instead of filling the memory
+        // A body beyond the limit is rejected as too large (the controller reads only one byte more than allowed)
         $body = $this->apiRaw('PUT', '/api/v1/settings/logo', SettingsAdminServiceTest::png() . str_repeat("\0", SettingsType::MAX_LOGO_BYTES), 'image/png');
         $this->assertProblem(422, 'validation_failed');
         $this->assertViolation($body, 'logo');
