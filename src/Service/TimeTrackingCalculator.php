@@ -66,6 +66,11 @@ final class TimeTrackingCalculator
         return $sign . $this->formatSeconds($abs);
     }
 
+    /**
+     * Net worked seconds of [from, to): the break rule applied per day, see workedSecondsPerDay().
+     *
+     * @param list<TimeEntry|array{startedAt: DateTimeImmutable, stoppedAt: ?DateTimeImmutable}> $entries
+     */
     public function sumNetSecondsPerDay(
         array $entries,
         DateTimeImmutable $from,
@@ -82,9 +87,10 @@ final class TimeTrackingCalculator
 
     /**
      * Raw worked seconds per day of [from, to) — from at midnight, days in its time zone —, keyed by 'Y-m-d';
-     * days without work are missing. Linear in the entries, so it also suits ranges of several years.
+     * days without work are missing. Linear in the entries, so it also suits ranges of several years. Takes entities or
+     * the plain intervals of TimeEntryRepository::findIntervalsForUserBetween().
      *
-     * @param TimeEntry[] $entries
+     * @param list<TimeEntry|array{startedAt: DateTimeImmutable, stoppedAt: ?DateTimeImmutable}> $entries
      * @return array<string,int>
      */
     public function workedSecondsPerDay(array $entries, DateTimeImmutable $from, DateTimeImmutable $to, DateTimeImmutable $now): array
@@ -93,8 +99,9 @@ final class TimeTrackingCalculator
         $perDay = [];
 
         foreach ($entries as $e) {
-            $start = max($e->getStartedAt(), $from);
-            $end   = min($e->getStoppedAt() ?? $now, $to);
+            [$startedAt, $stoppedAt] = $e instanceof TimeEntry ? [$e->getStartedAt(), $e->getStoppedAt()] : [$e['startedAt'], $e['stoppedAt']];
+            $start = max($startedAt, $from);
+            $end   = min($stoppedAt ?? $now, $to);
 
             for ($day = $start->setTimezone($zone)->setTime(0, 0); $day < $end; $day = $next) {
                 // setTime(): where summer time starts at midnight, the day begins at 01:00, the next one at 00:00 again

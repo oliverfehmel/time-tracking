@@ -48,6 +48,24 @@ class TimeEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Like findForUserBetween(), but only start and end of each entry as arrays — no managed entities, so ranges over
+     * the user's whole history stay light. Times are converted like entity fields (into the current zone).
+     *
+     * @return list<array{startedAt: \DateTimeImmutable, stoppedAt: ?\DateTimeImmutable}>
+     */
+    public function findIntervalsForUserBetween(User $user, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        return $this->createQueryBuilder('t')
+            ->select('t.startedAt', 't.stoppedAt')
+            ->andWhere('t.user = :u')->setParameter('u', $user)
+            ->andWhere('t.startedAt < :to')->setParameter('to', $to)
+            ->andWhere('(t.stoppedAt IS NULL OR t.stoppedAt > :from)')->setParameter('from', $from)
+            ->orderBy('t.startedAt', SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
      * @return TimeEntry[]
      */
     public function findOverlappingForUser(User $user, \DateTimeImmutable $from, \DateTimeImmutable $to, ?TimeEntry $exclude = null): array

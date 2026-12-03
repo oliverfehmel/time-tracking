@@ -62,6 +62,30 @@ final class TimeEntryRepositoryTest extends DatabaseTestCase
         self::assertSame([$overnight, $inside, $late], $found, 'sorted by start');
     }
 
+    public function testIntervalsBetweenAreTheEntriesBetweenAsLocalTimes(): void
+    {
+        $user = $this->factory->user();
+        $this->factory->timeEntry($user, '2026-11-04 22:00', '2026-11-05 00:00'); // ends at the start
+        $this->factory->timeEntry($user, '2026-11-04 23:00', '2026-11-05 01:00');
+        $this->factory->timeEntry($user, '2026-11-05 08:00', null);
+        $this->factory->timeEntry($user, '2026-11-06 00:00', '2026-11-06 02:00'); // starts at the end
+        $this->factory->timeEntry($this->factory->user(), '2026-11-05 09:00', '2026-11-05 10:00');
+        $from = new DateTimeImmutable('2026-11-05');
+        $to   = new DateTimeImmutable('2026-11-06');
+
+        $intervals = $this->repo->findIntervalsForUserBetween($user, $from, $to);
+
+        self::assertSame(
+            [['2026-11-04 23:00 Pacific/Auckland', '2026-11-05 01:00 Pacific/Auckland'], ['2026-11-05 08:00 Pacific/Auckland', null]],
+            array_map(static fn(array $i) => [$i['startedAt']->format('Y-m-d H:i e'), $i['stoppedAt']?->format('Y-m-d H:i e')], $intervals),
+            'sorted by start, in the current zone',
+        );
+        self::assertSame(
+            array_map(static fn(TimeEntry $e) => $e->getStartedAt()->getTimestamp(), $this->repo->findForUserBetween($user, $from, $to)),
+            array_map(static fn(array $i) => $i['startedAt']->getTimestamp(), $intervals),
+        );
+    }
+
     public function testRunningEntryStartedBeforeTheRangeIsIncluded(): void
     {
         $user    = $this->factory->user();
