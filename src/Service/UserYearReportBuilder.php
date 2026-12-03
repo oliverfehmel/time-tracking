@@ -259,7 +259,8 @@ final class UserYearReportBuilder
         $workFraction    = $isWorkday ? DayPortion::workFraction($holidayFraction, $absenceFraction) : 0.0;
 
         $isFuture       = $dayStart > $now->setTime(0, 0);
-        $daySollSeconds = !$isFuture
+        // Like WorktimeSollCalculator: no Soll in the future or before the user's balance start
+        $daySollSeconds = !$isFuture && !WorktimeSollCalculator::isBeforeBalanceStart($user, $dayStart)
             ? (int) round($workFraction * $user->getDailyWorkMinutes() * 60)
             : 0;
 

@@ -130,7 +130,9 @@ final class TimeReportApiTest extends ApiTestCase
         self::assertNull($data['openingBalanceSeconds']);
         self::assertNull($data['balanceSeconds']);
         self::assertNull($data['months'][0]['balanceSeconds']);
-        self::assertSame(-22 * 3600, $data['deltaSeconds']);
+        // No target time before the balance start: only the 10 h worked
+        self::assertSame(0, $data['sollSeconds']);
+        self::assertSame(10 * 3600, $data['deltaSeconds']);
     }
 
     public function testTheYearOfTheUsersOwnBalanceStartStartsWithTheOpeningBalance(): void

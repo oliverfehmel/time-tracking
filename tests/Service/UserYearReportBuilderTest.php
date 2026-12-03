@@ -210,8 +210,11 @@ final class UserYearReportBuilderTest extends DatabaseTestCase
         self::assertSame('2030-03-13', $total['balanceStart']->format('Y-m-d'));
         self::assertSame(3600, $total['openingSeconds']);
         self::assertSame($months[11]['balanceSeconds'], $total['balanceSeconds']);
-        // The year's own delta still covers the whole year
-        self::assertLessThan($total['balanceSeconds'], $total['deltaSeconds']);
+        // The year's own delta also counts the 4 h worked before the start, but no Soll before it (and no opening balance)
+        self::assertSame($total['balanceSeconds'] - 3600 + 4 * 3600, $total['deltaSeconds']);
+        self::assertSame(0, $months[1]['sollSeconds']);
+        self::assertSame(0, $months[2]['days'][3]['sollSeconds'], 'Mon 4 March, before the start');
+        self::assertSame(8 * 3600, $months[2]['days'][12]['sollSeconds'], 'Wed 13 March');
     }
 
     public function testABalanceStartingAfterTheYearHasNoBalanceInIt(): void

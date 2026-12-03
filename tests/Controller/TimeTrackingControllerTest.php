@@ -76,7 +76,8 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
         self::assertSame('—', $this->kpis($crawler, '#tt-month-2030-1 summary')[3]);
 
         $crawler = $this->client->request('GET', '/time-tracking/2029');
-        self::assertSame(['0:00', '2088:00', '-2088:00', '—', '—'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2029"]'));
+        // No target time before the balance start
+        self::assertSame(['0:00', '0:00', '+0:00', '—', '—'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2029"]'));
     }
 
     public function testYearSummaryOfABalanceStartingInTheYearAddsUp(): void
@@ -113,6 +114,9 @@ final class TimeTrackingControllerTest extends FunctionalTestCase
         self::assertSame(['10:00', '40:00', '-30:00'], $this->kpis($crawler, 'section[aria-labelledby="tt-year-summary-2030"]'));
         self::assertSelectorTextContains('section[aria-labelledby="tt-year-summary-2030"]', '10.06.2030');
         self::assertSame('—', $this->kpis($crawler, '#tt-month-2030-5 summary')[3]);
+        // No target time before the first working day: May has none, June only from the 10th — month and balance agree
+        self::assertSame(['0:00', '0:00', '+0:00', '—'], $this->kpis($crawler, '#tt-month-2030-5 summary'));
+        self::assertSame(['10:00', '40:00', '-30:00', '-30:00'], $this->kpis($crawler, '#tt-month-2030-6 summary'));
     }
 
     public function testYearViewOfABalanceStartingOnTheFirstOfJanuaryShowsTheOpeningBalance(): void

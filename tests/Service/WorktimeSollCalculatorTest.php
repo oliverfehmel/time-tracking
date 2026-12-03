@@ -46,6 +46,24 @@ final class WorktimeSollCalculatorTest extends TestCase
         $this->assertSame(5 * 8 * 3600, $this->calc->sollSecondsForRange($user, $from, $to));
     }
 
+    public function testSoll_startsOnTheUsersBalanceStart(): void
+    {
+        // Mon 15 – Fri 19 Jan 2024, first working day Wed 17 Jan
+        $from = new DateTimeImmutable('2024-01-15 00:00:00');
+        $to   = new DateTimeImmutable('2024-01-22 00:00:00');
+        $user = $this->makeUser(480);
+        $user->setBalanceStartDate(new DateTimeImmutable('2024-01-17'));
+
+        $this->holidayRepo->method('findForUserBetween')->willReturn([]);
+        $this->absenceRepo->method('findApprovedForUserBetween')->willReturn([]);
+
+        $this->assertSame(3 * 8 * 3600, $this->calc->sollSecondsForRange($user, $from, $to));
+        $this->assertSame(0, $this->calc->sollSecondsForRange($user, $from, new DateTimeImmutable('2024-01-17')), 'ends before the start');
+        $this->assertTrue(WorktimeSollCalculator::isBeforeBalanceStart($user, new DateTimeImmutable('2024-01-16 23:59')));
+        $this->assertFalse(WorktimeSollCalculator::isBeforeBalanceStart($user, new DateTimeImmutable('2024-01-17')));
+        $this->assertFalse(WorktimeSollCalculator::isBeforeBalanceStart($this->makeUser(), new DateTimeImmutable('1970-01-01')));
+    }
+
     public function testSoll_weekendOnlyRange_returnsZero(): void
     {
         // 2024-01-13 = Saturday, 2024-01-15 = Monday (exclusive)

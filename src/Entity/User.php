@@ -57,7 +57,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private ?string $timeZone = null;
 
     /**
-     * First day of the overtime balance, e.g. the first working day: without carry-over (setting) the balance of its
+     * First day of target time and the overtime balance, e.g. the first working day: without carry-over (setting) the balance of its
      * year starts there with 0; with carry-over it runs on from there with the opening balance. Null = 1 January,
      * with carry-over the day of the first time entry, at the latest today.
      */

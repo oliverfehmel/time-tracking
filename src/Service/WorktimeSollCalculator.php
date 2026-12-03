@@ -19,14 +19,21 @@ final class WorktimeSollCalculator
      * - nur Mo–Fr
      * - persönliche Feiertage raus (halbe Feiertage zur Hälfte)
      * - genehmigte Abwesenheiten raus (halbe Abwesenheiten zur Hälfte)
+     * - nichts vor dem Saldo-Beginn des Users (z. B. erster Arbeitstag), siehe isBeforeBalanceStart()
      */
     public function sollSecondsForRange(User $user, DateTimeImmutable $from, DateTimeImmutable $to): int
     {
         $from = $from->setTime(0, 0, 0);
         $to = $to->setTime(0, 0, 0);
 
+        $start = $user->getBalanceStartDate();
+        if ($start !== null) {
+            // The calendar day of the stored DATE, as a local midnight
+            $from = max($from, new DateTimeImmutable($start->format('Y-m-d')));
+        }
+
         $dailySollSeconds = $user->getDailyWorkMinutes() * 60;
-        if ($dailySollSeconds <= 0) {
+        if ($dailySollSeconds <= 0 || $from >= $to) {
             return 0;
         }
 
@@ -36,6 +43,16 @@ final class WorktimeSollCalculator
         $workdays = $this->countWorkdays($from, $to, $holidays, $absences);
 
         return (int) round($workdays * $dailySollSeconds);
+    }
+
+    /**
+     * A day before the user's balance start date (e.g. before their first working day) has no Soll.
+     */
+    public static function isBeforeBalanceStart(User $user, DateTimeImmutable $day): bool
+    {
+        $start = $user->getBalanceStartDate();
+
+        return $start !== null && $day->format('Y-m-d') < $start->format('Y-m-d');
     }
 
     /** @return array<string,float> keyed by 'Y-m-d' */

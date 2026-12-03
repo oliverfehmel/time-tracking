@@ -131,6 +131,22 @@ final class DashboardControllerTest extends FunctionalTestCase
         self::assertSelectorTextSame('#tt-dashboard-balance', '—');
     }
 
+    public function testANewHireHasNoTargetTimeBeforeTheirBalanceStart(): void
+    {
+        // Fri 14 June 2030, first working day Mon 10 June: Soll 40 h since then, worked 9 h
+        self::mockTime('2030-06-14 18:00:00');
+        $user = $this->factory->user();
+        $user->setBalanceStartDate(new DateTimeImmutable('2030-06-10'));
+        $this->factory->save($user);
+        $this->factory->timeEntry($user, '2030-06-10 08:00', '2030-06-10 17:00');
+        $this->loginAs($user);
+
+        $this->client->request('GET', '/');
+
+        self::assertSelectorTextSame('#tt-dashboard-month-balance', 'Saldo Monat: -31:00');
+        self::assertSelectorTextSame('#tt-dashboard-balance', '-31:00');
+    }
+
     public function testDashboardOffersStartOrStopDependingOnTheTimer(): void
     {
         $user = $this->factory->user();
