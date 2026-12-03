@@ -41,7 +41,29 @@ final class OvertimeBalanceCalculatorTest extends DatabaseTestCase
         $this->factory->timeEntry($this->user, '2029-12-27 08:00', '2029-12-27 18:00');
 
         $this->assertStart('2030-01-01', 0, $this->calc->startOfYear($this->user, 2030, $settings));
-        $this->assertStart('2029-01-01', 0, $this->calc->startOfYear($this->user, 2029, $settings));
+        // The year of the balance start (e.g. a new hire) starts on it — with 0, the opening balance needs carry-over
+        $start = $this->calc->startOfYear($this->user, 2029, $settings);
+        $this->assertStart('2029-03-01', 0, $start);
+        self::assertTrue($start->isUserStart);
+        self::assertNull($this->calc->startOfYear($this->user, 2028, $settings));
+    }
+
+    public function testWithoutCarryOverTheFirstTimeEntryDoesNotMoveTheStart(): void
+    {
+        $this->factory->timeEntry($this->user, '2030-05-06 08:00', '2030-05-06 16:00');
+
+        $start = $this->calc->startOfYear($this->user, 2030, $this->settings(carryOver: false));
+        $this->assertStart('2030-01-01', 0, $start);
+        self::assertFalse($start->isUserStart);
+    }
+
+    public function testWithoutCarryOverANewHireHasNoDeficitBeforeTheirStart(): void
+    {
+        $this->user->setBalanceStartDate(new DateTimeImmutable('2030-06-10'));
+        $this->factory->timeEntry($this->user, '2030-06-10 08:00', '2030-06-10 17:00');
+
+        // Soll Mon 10 – Fri 14 June = 40 h, worked 9 h + nothing else
+        self::assertSame(9 * self::HOUR - 40 * self::HOUR, $this->calc->currentBalance($this->user, $this->settings(carryOver: false)));
     }
 
     public function testCarriesOverIstMinusSollSinceTheFirstTimeEntry(): void

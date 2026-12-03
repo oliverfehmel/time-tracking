@@ -35,7 +35,7 @@ final readonly class AdminTools
     #[McpTool(
         name: 'admin_list_users',
         title: 'List users (admin)',
-        description: 'All users with id, name, email, admin flag, daily target minutes, time zone, and the start date (null = first time entry, at the latest today) and opening value of their overtime balance, used when it is carried over between years. Use the ids as userId in the other tools; their times are then in that user\'s time zone.',
+        description: 'All users with id, name, email, admin flag, daily target minutes, time zone, and the start date (e.g. the first working day; null = 1 January, with carry-over the first time entry, at the latest today) and opening value (only with carry-over) of their overtime balance. Use the ids as userId in the other tools; their times are then in that user\'s time zone.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function users(): array

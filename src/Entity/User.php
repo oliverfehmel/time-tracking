@@ -56,7 +56,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[TimeZoneIdentifier]
     private ?string $timeZone = null;
 
-    /** First day of the overtime balance when it is carried over (setting); null = the day of the first time entry, at the latest today */
+    /**
+     * First day of the overtime balance, e.g. the first working day: without carry-over (setting) the balance of its
+     * year starts there with 0; with carry-over it runs on from there with the opening balance. Null = 1 January,
+     * with carry-over the day of the first time entry, at the latest today.
+     */
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     #[Assert\Range(min: self::MIN_BALANCE_START_DATE, max: self::MAX_BALANCE_START_DATE, notInRangeMessage: 'user.balance_start_date.range')]
     private ?\DateTimeImmutable $balanceStartDate = null;

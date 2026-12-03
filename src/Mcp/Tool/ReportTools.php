@@ -30,8 +30,9 @@ final readonly class ReportTools
         description: 'Net worked time (after break deductions), target time and balance ("Überstunden") per month of a year; '
             . 'with month also per day, including holidays, absences and work location. Target time only counts up to today. '
             . 'runningBalance is the overtime balance so far (total: at the end of the year, months: at the end of the month): '
-            . 'it starts on balanceStart with openingBalance — 0 on 1 January, or with carryOver the balance of the previous years '
-            . 'or (balanceStartIsUserStart) the user\'s own opening balance — and is null before that.',
+            . 'it starts on balanceStart with openingBalance — 0 on 1 January or on the user\'s balance start inside the year '
+            . '(balanceStartIsUserStart), with carryOver the balance of the previous years or the user\'s own opening balance — '
+            . 'and is null before that.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function report(
