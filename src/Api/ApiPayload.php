@@ -7,28 +7,23 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Serializer\Exception\PartialDenormalizationException;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
-use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
-use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * JSON merge patch for PATCH endpoints: the current state (as input DTO) is overlaid with the fields that were sent,
  * so PATCH and POST share one input class and one set of rules.
  *
- * Field rules are only enforced for the fields that were sent: existing data created through the UI or the console
- * (e.g. an absence type key with spaces) must not block changes of other fields. Cross-field rules (Callback
- * constraints, e.g. "end after start") always apply to the merged result.
+ * Field rules are only enforced for the fields that were sent ({@see InputValidator}).
  */
 final readonly class ApiPayload
 {
     public function __construct(
         private NormalizerInterface $normalizer,
         private DenormalizerInterface $denormalizer,
-        private ValidatorInterface $validator,
+        private InputValidator $validator,
         private TranslatorInterface $translator,
     ) {}
 
@@ -61,16 +56,7 @@ final readonly class ApiPayload
             throw new ValidationFailedException($data, $this->typeViolations($e, $data));
         }
 
-        $violations = new ConstraintViolationList();
-        foreach ($this->validator->validate($input) as $violation) {
-            if ($violation->getConstraint() instanceof Callback || in_array($this->rootProperty($violation), $sent, true)) {
-                $violations->add($violation);
-            }
-        }
-
-        if (count($violations) > 0) {
-            throw new ValidationFailedException($input, $violations);
-        }
+        $this->validator->validate($input, $sent);
 
         return [$input, $sent];
     }
@@ -98,10 +84,5 @@ final readonly class ApiPayload
         }
 
         return $violations;
-    }
-
-    private function rootProperty(ConstraintViolationInterface $violation): string
-    {
-        return (string) preg_split('/[.\[]/', $violation->getPropertyPath())[0];
     }
 }

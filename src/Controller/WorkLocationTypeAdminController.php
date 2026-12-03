@@ -5,7 +5,7 @@ namespace App\Controller;
 use App\Entity\WorkLocationType;
 use App\Form\WorkLocationTypeType;
 use App\Repository\WorkLocationTypeRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\WorkLocationTypeAdminService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,7 +17,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class WorkLocationTypeAdminController extends AbstractController
 {
     public function __construct(
-        private readonly EntityManagerInterface $em,
+        private readonly WorkLocationTypeAdminService $service,
     ) {}
 
     #[Route('', name: '_admin_work_location_type_index', methods: ['GET'])]
@@ -49,17 +49,7 @@ final class WorkLocationTypeAdminController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            // Ensure only one type is marked as default
-            if ($type->isDefault()) {
-                foreach ($this->em->getRepository(WorkLocationType::class)->findAll() as $other) {
-                    if ($other->getId() !== $type->getId() && $other->isDefault()) {
-                        $other->setIsDefault(false);
-                    }
-                }
-            }
-
-            $this->em->persist($type);
-            $this->em->flush();
+            $this->service->save($type);
             $this->addFlash('success', 'flash.work_location_type_saved');
             return $this->redirectToRoute('_admin_work_location_type_index');
         }

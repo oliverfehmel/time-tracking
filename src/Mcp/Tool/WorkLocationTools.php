@@ -9,7 +9,6 @@ use App\Service\TimeEditPolicy;
 use App\Service\WorkLocationService;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
-use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
 
 /**
@@ -98,16 +97,6 @@ final readonly class WorkLocationTools
 
     public function findType(string $value): WorkLocationType
     {
-        $needle = mb_strtolower(trim($value));
-        foreach ($this->typeRepo->findActive() as $type) {
-            if ((string) $type->getId() === $needle || mb_strtolower($type->getKeyName()) === $needle || mb_strtolower($type->getName()) === $needle) {
-                return $type;
-            }
-        }
-
-        throw new ToolCallException($this->context->trans('mcp.error.unknown_work_location', [
-            '%value%'   => $value,
-            '%choices%' => implode(', ', array_map(static fn(WorkLocationType $t) => $t->getName(), $this->typeRepo->findActive())),
-        ]));
+        return $this->context->pick($this->typeRepo->findActive(), $value, 'mcp.error.unknown_work_location');
     }
 }

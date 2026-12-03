@@ -19,3 +19,11 @@ services:
     App\Service\AbsenceNotifier:
         arguments:
             $mailFrom: '%app.mail_from%'
+
+when@test:
+    services:
+        # Logos uploaded in tests (REST API, MCP) must not land in the real public/ folder
+        App\Service\BrandingManager:
+            autowire: true
+            arguments:
+                $projectDir: '%kernel.cache_dir%/branding'

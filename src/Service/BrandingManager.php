@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mime\MimeTypes;
 use Symfony\Component\String\Slugger\SluggerInterface;
@@ -17,10 +18,18 @@ class BrandingManager
     }
 
     /**
+     * Stores a new logo (an upload, or a file the REST API or the MCP server wrote from the content they received) and
+     * generates the favicons from it. The file is moved or, for an SVG, read; type and size are checked by the caller.
+     *
+     * @param string|null $originalName the name the logo's file name is derived from; default: the client's file name
+     *                                  of an upload, otherwise the file's own name
+     *
+     * @return array{logoFilename: string, faviconVersion: string}
+     *
      * @throws DomainRuleViolation when the file cannot be read as an image (the form only checks its type), or an SVG
      *                             cannot be stored safely and completely (see {@see LogoViolation})
      */
-    public function handleLogoUpload(UploadedFile $file, ?string $oldFilename = null): array
+    public function handleLogoUpload(File $file, ?string $oldFilename = null, ?string $originalName = null): array
     {
         $filesystem = new Filesystem();
 
@@ -30,8 +39,10 @@ class BrandingManager
         $filesystem->mkdir($brandingDir);
         $filesystem->mkdir($faviconDir);
 
-        $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $safeName = (string) $this->slugger->slug($originalName);
+        $originalName ??= $file instanceof UploadedFile ? $file->getClientOriginalName() : $file->getFilename();
+        $originalName   = pathinfo($originalName, PATHINFO_FILENAME);
+        // Short enough for every file system (255 bytes) and the logoFilename column, however long the original name
+        $safeName = $this->slugger->slug($originalName)->truncate(50)->toString();
 
         $mimeType = $file->getMimeType();
         $extension = $file->guessExtension() ?: 'bin';
@@ -175,7 +186,7 @@ class BrandingManager
         );
     }
 
-    private function storeSanitizedSvg(UploadedFile $file, string $targetPath): void
+    private function storeSanitizedSvg(File $file, string $targetPath): void
     {
         $content = file_get_contents($file->getPathname());
         if ($content === false) {

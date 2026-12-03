@@ -17,10 +17,12 @@ final class DomainRuleViolation extends RuntimeException
 
     /**
      * @param string                          $rule         machine-readable code, e.g. "overlaps_existing"
-     * @param string                          $messageKey   translation key (domain "messages")
+     * @param string                          $messageKey   translation key (in $domain)
      * @param array<string,string|int|float>  $parameters   translation parameters; floats are day counts and are
      *                                                      formatted with {@see DayFormatter} for the target locale
      * @param string|null                     $propertyPath input field the rule refers to, if any
+     * @param string                          $domain       translation domain of the key, e.g. "validators" for the
+     *                                                      message of a unique-entity constraint
      */
     public function __construct(
         public readonly string $rule,
@@ -28,6 +30,7 @@ final class DomainRuleViolation extends RuntimeException
         public readonly array $parameters = [],
         public readonly int $status = self::UNPROCESSABLE,
         public readonly ?string $propertyPath = null,
+        public readonly string $domain = 'messages',
     ) {
         parent::__construct($messageKey);
     }
@@ -51,6 +54,6 @@ final class DomainRuleViolation extends RuntimeException
             $parameters['%' . $name . '%'] = is_float($value) ? DayFormatter::format($value, $locale) : (string) $value;
         }
 
-        return $translator->trans($this->messageKey, $parameters, 'messages', $locale);
+        return $translator->trans($this->messageKey, $parameters, $this->domain, $locale);
     }
 }

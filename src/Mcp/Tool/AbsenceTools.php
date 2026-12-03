@@ -237,17 +237,6 @@ final readonly class AbsenceTools
 
     private function findType(string $value): AbsenceType
     {
-        $needle = mb_strtolower(trim($value));
-        $types  = $this->typeRepo->findActiveOrdered();
-        foreach ($types as $type) {
-            if ((string) $type->getId() === $needle || mb_strtolower($type->getKeyName()) === $needle || mb_strtolower($type->getName()) === $needle) {
-                return $type;
-            }
-        }
-
-        throw new ToolCallException($this->context->trans('mcp.error.unknown_absence_type', [
-            '%value%'   => $value,
-            '%choices%' => implode(', ', array_map(static fn(AbsenceType $t) => $t->getName(), $types)),
-        ]));
+        return $this->context->pick($this->typeRepo->findActiveOrdered(), $value, 'mcp.error.unknown_absence_type');
     }
 }

@@ -11,11 +11,8 @@ use App\Api\OpenApi\ProblemResponse;
 use App\Api\View\HolidayView;
 use App\Entity\Holiday;
 use App\Repository\HolidayRepository;
-use App\Repository\SettingsRepository;
-use App\Repository\UserRepository;
-use App\Service\DomainRuleViolation;
+use App\Service\HolidayAdminService;
 use Doctrine\DBAL\Types\Types;
-use Doctrine\ORM\EntityManagerInterface;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use SortDirection;
@@ -35,9 +32,7 @@ final class HolidayApiController extends AbstractApiController
 {
     public function __construct(
         private readonly HolidayRepository $repo,
-        private readonly UserRepository $userRepo,
-        private readonly SettingsRepository $settingsRepo,
-        private readonly EntityManagerInterface $em,
+        private readonly HolidayAdminService $service,
     ) {}
 
     #[Route('', name: 'api_v1_holidays_list', methods: ['GET'])]
@@ -86,9 +81,7 @@ final class HolidayApiController extends AbstractApiController
     public function create(#[MapRequestPayload(acceptFormat: 'json')] HolidayInput $input): JsonResponse
     {
         $holiday = new Holiday();
-        $this->apply($holiday, $input);
-        $this->em->persist($holiday);
-        $this->em->flush();
+        $this->service->save($holiday, $input);
 
         return $this->item($this->view($holiday), Response::HTTP_CREATED);
     }
@@ -108,8 +101,7 @@ final class HolidayApiController extends AbstractApiController
         $holiday = $this->findHoliday($id);
         [$input] = $payload->merge($request, HolidayInput::fromHoliday($holiday));
 
-        $this->apply($holiday, $input);
-        $this->em->flush();
+        $this->service->save($holiday, $input);
 
         return $this->item($this->view($holiday));
     }
@@ -122,37 +114,9 @@ final class HolidayApiController extends AbstractApiController
     #[ProblemResponse(404)]
     public function delete(int $id): Response
     {
-        $this->em->remove($this->findHoliday($id));
-        $this->em->flush();
+        $this->service->delete($this->findHoliday($id));
 
         return $this->noContent();
-    }
-
-    private function apply(Holiday $holiday, HolidayInput $input): void
-    {
-        // Same rule as the form: half days can only be switched on while the feature is enabled.
-        if ($input->halfDay && !$holiday->isHalfDay() && !$this->settingsRepo->getOrCreate()->isHalfDaysEnabled()) {
-            throw new DomainRuleViolation('half_days_disabled', 'absence.request.half_days_disabled', propertyPath: 'halfDay');
-        }
-
-        $userIds = array_values(array_unique($input->userIds));
-        $users   = $userIds === [] ? [] : $this->userRepo->findBy(['id' => $userIds]);
-        if (count($users) !== count($userIds)) {
-            throw new DomainRuleViolation('unknown_user', 'api.problem.unknown_user', propertyPath: 'userIds');
-        }
-
-        $holiday->setName(trim($input->name));
-        $holiday->setDate(ApiDates::parseDate($input->date));
-        $holiday->setHalfDay($input->halfDay);
-
-        foreach ($holiday->getUsers()->toArray() as $user) {
-            if (!in_array($user, $users, true)) {
-                $holiday->removeUser($user);
-            }
-        }
-        foreach ($users as $user) {
-            $holiday->addUser($user);
-        }
     }
 
     private function findHoliday(int $id): Holiday

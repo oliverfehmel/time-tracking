@@ -468,6 +468,7 @@ password_reset:
 settings:
   title: Settings
   successfully_saved: Settings were saved
+  would_lock_out: You cannot switch off the access path you are using right now – you would lock yourself out. Change it in the app's settings.
   auto_pause_after_six_hours:
     title: Automatic break after 6 hours (minutes)
     help: 0 disables this function.
@@ -540,8 +541,6 @@ api:
     conflict: The request conflicts with the current state.
     duplicate: An entry with these values already exists.
     still_referenced: The entry is still in use and cannot be deleted.
-    cannot_delete_self: You cannot delete your own account.
-    cannot_demote_self: You cannot remove your own admin rights.
     unknown_type: This absence type does not exist.
     unknown_user: At least one of the users does not exist.
     running_entry: Running entries can only be changed through the timer.
@@ -689,8 +688,12 @@ api_guide:
       who: own; admins all
     work_locations:
       name: Work locations
-      paths: GET /work-location-types, GET /users/{id}/work-locations, PUT|DELETE /users/{id}/work-locations/{date}
+      paths: GET /users/{id}/work-locations, PUT|DELETE /users/{id}/work-locations/{date}
       who: own; admins all
+    work_location_types:
+      name: Work location types
+      paths: GET|POST /work-location-types, GET|PATCH /work-location-types/{id}
+      who: read active everyone; manage admins only
     absence_types:
       name: Absence types
       paths: GET /absence-types, GET|PATCH /absence-types/{id}, POST /absence-types
@@ -707,6 +710,10 @@ api_guide:
       name: Holidays
       paths: GET|POST /holidays, GET|PATCH|DELETE /holidays/{id}
       who: read assigned; manage admins only
+    settings:
+      name: Settings
+      paths: GET|PATCH /settings, PUT /settings/logo
+      who: admins only
   half_days:
     title: Half days
     enabled: Half days are enabled
@@ -750,3 +757,8 @@ mcp:
     end_before_start: The end must be after the start.
     unknown_work_location: "Unknown work location \"%value%\". Possible: %choices%."
     unknown_absence_type: "Unknown absence type \"%value%\". Possible: %choices%."
+    invalid_input: "Invalid input – %violations%"
+    invalid_quota_days: "Invalid number of days \"%value%\". Expected: a number (0.5 = half day) or \"unlimited\"."
+    invalid_access: "Invalid access \"%value%\". Possible: %choices%."
+    invalid_base64: The content is not valid base64.
+    users_or_all_users: Give either userIds or allUsers, not both.

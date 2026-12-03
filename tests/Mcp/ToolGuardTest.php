@@ -2,15 +2,25 @@
 
 namespace App\Tests\Mcp;
 
+use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceRequest;
+use App\Entity\Holiday;
 use App\Entity\User;
 use App\Mcp\Tool\AbsenceTools;
-use App\Mcp\Tool\AdminTools;
+use App\Mcp\Tool\AdminAbsenceRequestTools;
+use App\Mcp\Tool\AdminAbsenceTypeTools;
+use App\Mcp\Tool\AdminHolidayTools;
+use App\Mcp\Tool\AdminSettingsTools;
+use App\Mcp\Tool\AdminUserTools;
+use App\Mcp\Tool\AdminWorkLocationTypeTools;
 use App\Mcp\Tool\ReportTools;
 use App\Mcp\Tool\TimeEntryTools;
 use App\Mcp\Tool\WorkLocationTools;
+use App\Security\BearerCredential;
 use App\Tests\Support\DatabaseTestCase;
 use Mcp\Exception\ToolCallException;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
@@ -27,21 +37,66 @@ final class ToolGuardTest extends DatabaseTestCase
 
     public function testAdminToolsRefuseRegularUsersEvenWhenCalledDirectly(): void
     {
-        $pending = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2026-11-20');
+        $other   = $this->factory->user(name: 'Unchanged');
+        $type    = $this->factory->absenceType();
+        $pending = $this->factory->absenceRequest($other, $type, '2026-11-20');
+        $holiday = $this->factory->holiday('2026-12-24', [$other], name: 'Unchanged holiday');
+        $this->factory->workLocationType('guard_location');
         $this->authenticate($this->factory->user());
-        $tools = $this->service(AdminTools::class);
+        $this->withWriteCredential();
+
+        $requests  = $this->service(AdminAbsenceRequestTools::class);
+        $users     = $this->service(AdminUserTools::class);
+        $holidays  = $this->service(AdminHolidayTools::class);
+        $types     = $this->service(AdminAbsenceTypeTools::class);
+        $locations = $this->service(AdminWorkLocationTypeTools::class);
+        $settings  = $this->service(AdminSettingsTools::class);
+        $u         = $other->getId();
 
         foreach ([
-            'users'   => static fn() => $tools->users(),
-            'pending' => static fn() => $tools->pending(),
-            'approve' => static fn() => $tools->approve($pending->getId()),
-            'reject'  => static fn() => $tools->reject($pending->getId(), 'no'),
+            'pending'         => static fn() => $requests->pending(),
+            'approve'         => static fn() => $requests->approve($pending->getId()),
+            'reject'          => static fn() => $requests->reject($pending->getId(), 'no'),
+            'users'           => static fn() => $users->users(),
+            'createUser'      => static fn() => $users->create('new@example.test', 'New', 'secret123', 480),
+            'updateUser'      => static fn() => $users->update($u, name: 'Changed'),
+            'deleteUser'      => static fn() => $users->delete($u),
+            'holidays'        => static fn() => $holidays->list(),
+            'createHoliday'   => static fn() => $holidays->create('New', '2026-12-31'),
+            'updateHoliday'   => static fn() => $holidays->update($holiday->getId(), name: 'Changed'),
+            'deleteHoliday'   => static fn() => $holidays->delete($holiday->getId()),
+            'types'           => static fn() => $types->types(),
+            'createType'      => static fn() => $types->createType('New', 'new_type'),
+            'updateType'      => static fn() => $types->updateType($type->getKeyName(), name: 'Changed'),
+            'quotas'          => static fn() => $types->quotas(),
+            'setQuota'        => static fn() => $types->setQuota($u, $type->getKeyName(), 5),
+            'removeQuota'     => static fn() => $types->removeQuota($u, $type->getKeyName()),
+            'locations'       => static fn() => $locations->types(),
+            'createLocation'  => static fn() => $locations->create('New', 'new_location'),
+            'updateLocation'  => static fn() => $locations->update('guard_location', name: 'Changed'),
+            'settings'        => static fn() => $settings->get(),
+            'updateSettings'  => static fn() => $settings->update(autoPauseAfterSixHours: 30),
+            'uploadLogo'      => static fn() => $settings->uploadLogo(base64_encode('x')),
         ] as $name => $call) {
             self::assertSame('Nur Admins dürfen das.', $this->errorOf($call), $name);
         }
 
         $this->em->clear();
         self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $pending->getId())->getStatus());
+        self::assertSame('Unchanged', $this->em->find(User::class, $u)->getName());
+        self::assertSame('Unchanged holiday', $this->em->find(Holiday::class, $holiday->getId())->getName());
+        self::assertSame([], $this->em->getRepository(AbsenceQuota::class)->findBy(['user' => $u]));
+    }
+
+    public function testInputOutsideTheSchemaIsAToolError(): void
+    {
+        $this->authenticate($this->factory->admin());
+        $this->withWriteCredential();
+        $settings = $this->service(AdminSettingsTools::class);
+
+        self::assertStringContainsString('disabled, admins, all', $this->errorOf(static fn() => $settings->update(apiAccess: 'nobody')));
+        self::assertStringContainsString('Ungültige Eingabe', $this->errorOf(static fn() => $settings->update(autoPauseAfterSixHours: -5)));
+        self::assertStringContainsString('dailyWorkMinutes:', $this->errorOf(fn() => $this->service(AdminUserTools::class)->create('x@example.test', 'X', 'secret123', 5000)));
     }
 
     public function testWritingWithoutABearerCredentialIsRefused(): void
@@ -70,6 +125,21 @@ final class ToolGuardTest extends DatabaseTestCase
     private function authenticate(User $user): void
     {
         $this->service('security.token_storage')->setToken(new UsernamePasswordToken($user, 'mcp', $user->getRoles()));
+    }
+
+    /**
+     * A request authenticated with a read/write bearer credential, so writing tools get past assertCanWrite().
+     */
+    private function withWriteCredential(): void
+    {
+        $request = new Request();
+        $request->attributes->set(BearerCredential::REQUEST_ATTRIBUTE, new class implements BearerCredential {
+            public function allowsWrite(): bool
+            {
+                return true;
+            }
+        });
+        $this->service(RequestStack::class)->push($request);
     }
 
     private function errorOf(callable $call): string

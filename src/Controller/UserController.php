@@ -12,7 +12,8 @@ use App\Repository\OAuthGrantRepository;
 use App\Repository\UserRepository;
 use App\Security\ApiTokenManager;
 use App\Security\OAuth\OAuthServer;
-use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
+use App\Service\DomainRuleViolation;
+use App\Service\UserAdminService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -157,7 +158,7 @@ final class UserController extends AbstractController
     public function delete(
         User $user,
         Request $request,
-        EntityManagerInterface $em,
+        UserAdminService $service,
         #[CurrentUser] User $currentUser,
     ): Response {
         if ($user->getId() === $currentUser->getId()) {
@@ -173,12 +174,9 @@ final class UserController extends AbstractController
         }
 
         try {
-            // Pending password resets go with the user (ON DELETE CASCADE)
-            $em->remove($user);
-            $em->flush();
-        } catch (ForeignKeyConstraintViolationException) {
-            // Recorded data of the user, or absence requests of others the user decided as admin
-            $this->addFlash('error', 'user.delete_has_data');
+            $service->delete($user, $currentUser);
+        } catch (DomainRuleViolation $violation) {
+            $this->addFlash('error', $violation->messageKey);
             return $this->redirectToRoute('_admin_users_index');
         }
 

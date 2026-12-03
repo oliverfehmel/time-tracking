@@ -2,10 +2,15 @@
 
 namespace App\Tests\Mcp;
 
+use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceRequest;
+use App\Entity\AbsenceType;
 use App\Entity\ApiToken;
+use App\Entity\Holiday;
+use App\Entity\Settings;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Entity\WorkLocationType;
 use App\Security\ApiTokenManager;
 use App\Tests\Support\McpTestCase;
 
@@ -24,7 +29,8 @@ final class ToolAccessTest extends McpTestCase
     public function testEveryWritingToolRefusesAReadOnlyCredential(): void
     {
         $me = $this->factory->admin();
-        ['calls' => $calls, 'entry' => $entry, 'absence' => $absence, 'foreign' => $foreign] = $this->writingCalls($me);
+        ['calls' => $calls, 'entry' => $entry, 'absence' => $absence, 'foreign' => $foreign, 'other' => $other] = $this->writingCalls($me);
+        $counts = $this->counts();
         $this->actAs($me, ApiToken::SCOPE_READ);
 
         foreach ($calls as $tool => $arguments) {
@@ -35,6 +41,9 @@ final class ToolAccessTest extends McpTestCase
         self::assertNotNull($this->em->find(TimeEntry::class, $entry));
         self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $absence)->getStatus());
         self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $foreign)->getStatus());
+        self::assertSame($counts, $this->counts());
+        self::assertSame('Unchanged', $this->em->find(User::class, $other)->getName());
+        self::assertSame(0, $this->em->getRepository(Settings::class)->findOneBy([])->getAutoPauseAfterSixHours());
         self::assertQueuedEmailCount(0);
     }
 
@@ -55,22 +64,38 @@ final class ToolAccessTest extends McpTestCase
 
     public function testRegularUsersCannotCallAnyAdminTool(): void
     {
-        $pending = $this->factory->absenceRequest($this->factory->user(), $this->factory->absenceType(), '2026-11-20');
-        $this->actAs($this->factory->user());
+        $me    = $this->factory->user();
+        $admin = $this->factory->admin();
+        ['calls' => $writing, 'foreign' => $foreign, 'other' => $other] = $this->writingCalls($admin);
+        $calls = array_filter($writing, static fn(string $tool) => str_starts_with($tool, 'admin_'), ARRAY_FILTER_USE_KEY) + [
+            'admin_list_users'                    => [],
+            'admin_list_pending_absence_requests' => [],
+            'admin_list_holidays'                 => [],
+            'admin_list_absence_types'            => [],
+            'admin_list_absence_quotas'           => [],
+            'admin_list_work_location_types'      => [],
+            'admin_get_settings'                  => [],
+        ];
+        $counts = $this->counts();
+        // Both tokens before the first request (the kernel reboots between requests)
+        [, $myToken] = static::getContainer()->get(ApiTokenManager::class)->create($me, 'x', ApiToken::SCOPE_READ_WRITE, null);
 
-        foreach ([
-            ['admin_list_users', []],
-            ['admin_list_pending_absence_requests', []],
-            ['admin_approve_absence_request', ['id' => $pending->getId()]],
-            ['admin_reject_absence_request', ['id' => $pending->getId(), 'reason' => 'x']],
-        ] as [$tool, $arguments]) {
+        // Every admin tool is checked here
+        $this->actAs($admin);
+        self::assertEqualsCanonicalizing(array_values(array_filter($this->toolNames(), static fn(string $t) => str_starts_with($t, 'admin_'))), array_keys($calls));
+
+        $this->withBearer($myToken);
+        $this->initialize();
+        foreach ($calls as $tool => $arguments) {
             $response = $this->rpc('tools/call', ['name' => $tool, 'arguments' => $arguments === [] ? new \stdClass() : $arguments]);
             self::assertArrayNotHasKey('result', $response, $tool);
             self::assertStringContainsString($tool, $response['error']['message'], $tool);
         }
 
         $this->em->clear();
-        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $pending->getId())->getStatus());
+        self::assertSame(AbsenceRequest::STATUS_PENDING, $this->em->find(AbsenceRequest::class, $foreign)->getStatus());
+        self::assertSame($counts, $this->counts());
+        self::assertSame('Unchanged', $this->em->find(User::class, $other)->getName());
         self::assertQueuedEmailCount(0);
     }
 
@@ -135,33 +160,66 @@ final class ToolAccessTest extends McpTestCase
      * One call per tool that may change data. The read-only check comes first, so every call is refused for that reason
      * (with a read/write token some would fail on other rules, e.g. the timer that is already running).
      *
-     * @return array{calls: array<string, array<string,mixed>>, entry: int, absence: int, foreign: int}
+     * @return array{calls: array<string, array<string,mixed>>, entry: int, absence: int, foreign: int, other: int}
      */
     private function writingCalls(User $me): array
     {
-        $entry   = $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
-        $type    = $this->factory->absenceType();
-        $absence = $this->factory->absenceRequest($me, $type, '2026-11-20');
-        $foreign = $this->factory->absenceRequest($this->factory->user(), $type, '2026-11-27');
+        $entry    = $this->factory->timeEntry($me, '2026-11-04 08:00', '2026-11-04 12:00');
+        $type     = $this->factory->absenceType();
+        $absence  = $this->factory->absenceRequest($me, $type, '2026-11-20');
+        $other    = $this->factory->user(name: 'Unchanged');
+        $foreign  = $this->factory->absenceRequest($other, $type, '2026-11-27');
+        $holiday  = $this->factory->holiday('2026-12-24', [$other]);
+        $location = $this->factory->workLocationType();
+        $this->factory->quota($other, $type, 2026, 10.0);
+        $this->factory->settings(['autoPauseAfterSixHours' => 0]);
         $this->factory->timeEntry($me, '2026-11-05 08:00', null);
 
         return [
             'calls' => [
-                'start_timer'                   => [],
-                'stop_timer'                    => [],
-                'create_time_entry'             => ['start' => '13:00', 'end' => '14:00', 'date' => 'yesterday'],
-                'update_time_entry'             => ['id' => $entry->getId(), 'end' => '12:30'],
-                'delete_time_entry'             => ['id' => $entry->getId()],
-                'set_work_location'             => ['location' => 'anything'],
-                'clear_work_location'           => [],
-                'request_absence'               => ['type' => $type->getKeyName(), 'startDate' => '2026-11-23'],
-                'cancel_absence_request'        => ['id' => $absence->getId()],
-                'admin_approve_absence_request' => ['id' => $foreign->getId()],
-                'admin_reject_absence_request'  => ['id' => $foreign->getId(), 'reason' => 'x'],
+                'start_timer'                     => [],
+                'stop_timer'                      => [],
+                'create_time_entry'               => ['start' => '13:00', 'end' => '14:00', 'date' => 'yesterday'],
+                'update_time_entry'               => ['id' => $entry->getId(), 'end' => '12:30'],
+                'delete_time_entry'               => ['id' => $entry->getId()],
+                'set_work_location'               => ['location' => 'anything'],
+                'clear_work_location'             => [],
+                'request_absence'                 => ['type' => $type->getKeyName(), 'startDate' => '2026-11-23'],
+                'cancel_absence_request'          => ['id' => $absence->getId()],
+                'admin_approve_absence_request'   => ['id' => $foreign->getId()],
+                'admin_reject_absence_request'    => ['id' => $foreign->getId(), 'reason' => 'x'],
+                'admin_create_user'               => ['email' => 'new@example.test', 'name' => 'New', 'password' => 'secret123', 'dailyWorkMinutes' => 480],
+                'admin_update_user'               => ['userId' => $other->getId(), 'name' => 'Changed'],
+                'admin_delete_user'               => ['userId' => $other->getId()],
+                'admin_create_holiday'            => ['name' => 'New', 'date' => '2026-12-31'],
+                'admin_update_holiday'            => ['id' => $holiday->getId(), 'name' => 'Changed'],
+                'admin_delete_holiday'            => ['id' => $holiday->getId()],
+                'admin_create_absence_type'       => ['name' => 'New', 'key' => 'new_type'],
+                'admin_update_absence_type'       => ['type' => $type->getKeyName(), 'name' => 'Changed'],
+                'admin_set_absence_quota'         => ['userId' => $other->getId(), 'type' => $type->getKeyName(), 'quotaDays' => 5],
+                'admin_remove_absence_quota'      => ['userId' => $other->getId(), 'type' => $type->getKeyName()],
+                'admin_create_work_location_type' => ['name' => 'New', 'key' => 'new_location'],
+                'admin_update_work_location_type' => ['type' => $location->getKeyName(), 'name' => 'Changed'],
+                'admin_update_settings'           => ['autoPauseAfterSixHours' => 30],
+                'admin_upload_logo'               => ['content' => base64_encode('not checked before the scope')],
             ],
             'entry'   => $entry->getId(),
             'absence' => $absence->getId(),
             'foreign' => $foreign->getId(),
+            'other'   => $other->getId(),
         ];
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    private function counts(): array
+    {
+        $counts = [];
+        foreach ([User::class, Holiday::class, AbsenceType::class, AbsenceQuota::class, WorkLocationType::class] as $class) {
+            $counts[$class] = $this->em->getRepository($class)->count();
+        }
+
+        return $counts;
     }
 }
