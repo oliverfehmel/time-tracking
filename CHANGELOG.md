@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.5.0] - 2026-12-04
 
 ### Added
 - **Overtime balance for the whole year** ([#10](https://github.com/oliverfehmel/time-tracking/issues/10)): The year view (also the admin view of a user's year) starts with a summary of the year — worked time, target time and balance — and every month shows the running balance up to its end. The dashboard has a new "Balance this year" card and shows the balance of the current month in the month card, and the admin time tracking list shows each user's balance. As before, target time only counts up to today, so future workdays do not create a deficit.
