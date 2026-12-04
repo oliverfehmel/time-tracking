@@ -5,8 +5,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Repository\SettingsRepository;
 use App\Repository\UserRepository;
-use App\Service\OvertimeBalanceCalculator;
-use App\Service\TimeTrackingCalculator;
+use App\Service\AdminBalanceOverview;
 use App\Service\UserTimeZone;
 use App\Service\UserYearReportBuilder;
 use Psr\Clock\ClockInterface;
@@ -26,30 +25,16 @@ final class AdminTimeTrackingController extends AbstractController
     ) {}
 
     #[Route('', name: 'users', methods: ['GET'])]
-    public function users(
-        UserRepository $userRepository,
-        SettingsRepository $settingsRepo,
-        OvertimeBalanceCalculator $balanceCalc,
-        TimeTrackingCalculator $calc,
-    ): Response {
+    public function users(UserRepository $userRepository, SettingsRepository $settingsRepo, AdminBalanceOverview $overview): Response
+    {
         $users    = $userRepository->findBy([], ['name' => 'ASC', 'email' => 'ASC']);
         $settings = $settingsRepo->getOrCreate();
-        $balances = [];
-
-        foreach ($users as $user) {
-            // Each balance over the user's own local days, up to their today
-            $this->userTimeZone->apply($user);
-            $seconds                  = $balanceCalc->currentBalance($user, $settings);
-            $balances[$user->getId()] = $seconds === null ? null : ['seconds' => $seconds, 'formatted' => $calc->formatSignedSeconds($seconds)];
-        }
-        $admin = $this->getUser();
-        $this->userTimeZone->apply($admin instanceof User ? $admin : null);
 
         return $this->render('admin/time_tracking/users.html.twig', [
             'users'             => $users,
-            'balances'          => $balances,
+            'balances'          => $overview->currentBalances($users, $settings),
             'overtimeCarryOver' => $settings->isOvertimeCarryOver(),
-            // In the admin's zone again (and from the clock, not Twig's "now")
+            // In the admin's zone (and from the clock, not Twig's "now")
             'currentYear'       => (int) $this->clock->now()->format('Y'),
         ]);
     }

@@ -15,7 +15,8 @@ use Twig\Extension\CoreExtension;
  * and the database stores UTC. {@see apply()} switches that default — at the start of every request to the
  * authenticated user, and to another user whose data an admin works on (API userId, MCP userId, admin year report), so
  * a user's days are always their own local days. Switch before loading the user's time entries: hydrated values keep
- * the zone they were read in.
+ * the zone they were read in. To work on several users in a row (e.g. a list), use {@see runAs()}, which switches back
+ * to the zone that was in effect before.
  */
 final readonly class UserTimeZone
 {
@@ -58,5 +59,28 @@ final readonly class UserTimeZone
         $zone = $this->zoneOf($user);
         date_default_timezone_set($zone);
         $this->twig->getExtension(CoreExtension::class)->setTimezone($zone);
+    }
+
+    /**
+     * Runs $work in the user's zone and switches back to the zone that was in effect before (PHP's and Twig's), also
+     * when $work throws.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function runAs(?User $user, callable $work): mixed
+    {
+        $twig         = $this->twig->getExtension(CoreExtension::class);
+        $previousPhp  = date_default_timezone_get();
+        $previousTwig = $twig->getTimezone();
+        $this->apply($user);
+
+        try {
+            return $work();
+        } finally {
+            date_default_timezone_set($previousPhp);
+            $twig->setTimezone($previousTwig);
+        }
     }
 }
