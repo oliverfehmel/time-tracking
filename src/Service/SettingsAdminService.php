@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * The general settings as the REST API and the MCP server change them (the admin form applies the same rules):
- * break minutes, edit lock, half days, overtime carry-over, who may use the REST API and the MCP server, and the logo.
+ * break minutes, edit lock, half days, overtime carry-over, the quota year of absences spanning New Year, who may use the REST API and the MCP server, and the logo.
  *
  * An admin cannot switch off the access path they are using (the REST API through the API, the MCP server through
  * MCP): the call would lock them out, and the confirmation could not even be answered. Switching it off stays possible
@@ -60,6 +60,7 @@ final readonly class SettingsAdminService
         $settings->setUsersAreAllowedToChangeTimeEntries($input->usersAreAllowedToChangeTimeEntries);
         $settings->setHalfDaysEnabled($input->halfDaysEnabled);
         $settings->setOvertimeCarryOver($input->overtimeCarryOver);
+        $settings->setCrossYearQuota($input->crossYearQuota);
         $settings->setApiAccess($input->apiAccess);
         $settings->setMcpAccess($input->mcpAccess);
         $this->em->flush();

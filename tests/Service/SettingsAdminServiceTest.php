@@ -3,6 +3,7 @@
 namespace App\Tests\Service;
 
 use App\Api\Dto\SettingsInput;
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Service\AccessChannel;
@@ -26,6 +27,7 @@ final class SettingsAdminServiceTest extends DatabaseTestCase
         $input->usersAreAllowedToChangeTimeEntries = false;
         $input->halfDaysEnabled                    = true;
         $input->overtimeCarryOver                  = true;
+        $input->crossYearQuota                     = CrossYearQuota::EndYear;
         $input->apiAccess                          = ExternalAccess::Admins;
         $input->mcpAccess                          = ExternalAccess::Everyone;
 
@@ -38,6 +40,7 @@ final class SettingsAdminServiceTest extends DatabaseTestCase
         self::assertFalse($stored->isUsersAreAllowedToChangeTimeEntries());
         self::assertTrue($stored->isHalfDaysEnabled());
         self::assertTrue($stored->isOvertimeCarryOver());
+        self::assertSame(CrossYearQuota::EndYear, $stored->getCrossYearQuota());
         self::assertSame(ExternalAccess::Admins, $stored->getApiAccess());
         self::assertSame(ExternalAccess::Everyone, $stored->getMcpAccess());
     }

@@ -84,7 +84,8 @@ final readonly class AbsenceTools
         name: 'get_absence_quotas',
         title: 'Absence quotas',
         description: 'Per absence type of a year: quota, approved and pending days and remaining days (e.g. remaining vacation). '
-            . 'Day counts are decimal numbers (0.5 = half day); null quota means unlimited.',
+            . 'Day counts are decimal numbers (0.5 = half day); null quota means unlimited. An absence spanning New Year counts '
+            . 'as the organisation set it: each year with its own days (default), or wholly in the year it starts or ends.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function quotas(

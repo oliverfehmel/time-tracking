@@ -483,6 +483,12 @@ settings:
   overtime_carry_over:
     title: Überstundensaldo ins nächste Jahr übertragen
     help: Ohne Übertrag beginnt jedes Jahr bei 0 (am 1. Januar oder am Saldo-Beginn des Benutzers). Mit Übertrag läuft der Saldo jedes Benutzers ab seinem Saldo-Beginn (Benutzerverwaltung, sonst ab der ersten Zeiterfassung, spätestens heute) mit seinem Anfangssaldo über die Jahre weiter.
+  cross_year_quota:
+    title: Abwesenheiten über den Jahreswechsel
+    help: Bestimmt, von welchem Jahreskontingent eine Abwesenheit abgezogen wird, die in einem Jahr beginnt und im nächsten endet. Gilt für alle Abwesenheitsarten mit Kontingent und auch für bestehende Anträge; Soll und Überstundensaldo zählen jeden Tag immer in seinem Jahr.
+    per_day: Tagesgenau (jedes Jahr mit seinen Tagen)
+    start_year: Zählt zum alten Jahr (Jahr des Beginns)
+    end_year: Zählt zum neuen Jahr (Jahr des Endes)
   external_access:
     section_title: Zugriff außerhalb der App
     section_help: Legt fest, wer die Zeiterfassung ohne die Weboberfläche nutzen darf. Bestehende Tokens und Verbindungen bleiben erhalten, funktionieren aber nur, solange der Zugriff erlaubt ist.
@@ -762,5 +768,6 @@ mcp:
     invalid_input: "Ungültige Eingabe – %violations%"
     invalid_quota_days: "Ungültige Anzahl Tage „%value%“. Erwartet: eine Zahl (0,5 = halber Tag) oder „unlimited“."
     invalid_access: "Ungültiger Zugriff „%value%“. Möglich: %choices%."
+    invalid_cross_year_quota: "Ungültige Zuordnung „%value%“. Möglich: %choices%."
     invalid_base64: Der Inhalt ist kein gültiges Base64.
     users_or_all_users: Gib entweder userIds oder allUsers an, nicht beides.

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Form;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Form\SettingsType;
@@ -22,6 +23,7 @@ final class SettingsTypeTest extends DatabaseTestCase
             'usersAreAllowedToChangeTimeEntries' => '1',
             'apiAccess'                          => 'admins',
             'mcpAccess'                          => 'all',
+            'crossYearQuota'                     => 'end_year',
         ]));
 
         self::assertTrue($form->isValid(), (string) $form->getErrors(true));
@@ -30,6 +32,17 @@ final class SettingsTypeTest extends DatabaseTestCase
         self::assertTrue($settings->isUsersAreAllowedToChangeTimeEntries());
         self::assertSame(ExternalAccess::Admins, $settings->getApiAccess());
         self::assertSame(ExternalAccess::Everyone, $settings->getMcpAccess());
+        self::assertSame(CrossYearQuota::EndYear, $settings->getCrossYearQuota());
+    }
+
+    public function testCrossYearQuotaChoicesAreTranslated(): void
+    {
+        $choices = $this->form(new Settings())->createView()['crossYearQuota']->vars['choices'];
+
+        self::assertSame(
+            ['per_day' => 'settings.cross_year_quota.per_day', 'start_year' => 'settings.cross_year_quota.start_year', 'end_year' => 'settings.cross_year_quota.end_year'],
+            array_column(array_map(static fn($c) => ['value' => $c->value, 'label' => $c->label], $choices), 'label', 'value'),
+        );
     }
 
     public function testUncheckedBoxesSwitchOff(): void
@@ -67,6 +80,8 @@ final class SettingsTypeTest extends DatabaseTestCase
         yield 'unknown access'      => [['apiAccess' => 'everyone'], 'apiAccess'];
         yield 'empty API access'    => [['apiAccess' => ''], 'apiAccess'];
         yield 'empty MCP access'    => [['mcpAccess' => ''], 'mcpAccess'];
+        yield 'unknown year rule'   => [['crossYearQuota' => 'both_years'], 'crossYearQuota'];
+        yield 'empty year rule'     => [['crossYearQuota' => ''], 'crossYearQuota'];
     }
 
     /**
@@ -80,6 +95,7 @@ final class SettingsTypeTest extends DatabaseTestCase
         $settings->setAutoPauseAfterNineHours(40);
         $settings->setApiAccess(ExternalAccess::Admins);
         $settings->setMcpAccess(ExternalAccess::Admins);
+        $settings->setCrossYearQuota(CrossYearQuota::StartYear);
         $form = $this->form($settings);
 
         $form->submit($this->valid($override));
@@ -87,6 +103,9 @@ final class SettingsTypeTest extends DatabaseTestCase
         self::assertFalse($form->get($field)->isValid());
         if (in_array($field, ['apiAccess', 'mcpAccess'], true)) {
             self::assertSame(ExternalAccess::Admins, $field === 'apiAccess' ? $settings->getApiAccess() : $settings->getMcpAccess(), 'the stored level is kept');
+        }
+        if ($field === 'crossYearQuota') {
+            self::assertSame(CrossYearQuota::StartYear, $settings->getCrossYearQuota(), 'the stored choice is kept');
         }
     }
 
@@ -126,6 +145,7 @@ final class SettingsTypeTest extends DatabaseTestCase
             'autoPauseAfterNineHours' => '45',
             'apiAccess'               => 'all',
             'mcpAccess'               => 'disabled',
+            'crossYearQuota'          => 'per_day',
         ];
     }
 

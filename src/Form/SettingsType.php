@@ -2,6 +2,7 @@
 
 namespace App\Form;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use Symfony\Component\Form\AbstractType;
@@ -79,6 +80,19 @@ class SettingsType extends AbstractType
                 'label' => 'settings.overtime_carry_over.title',
                 'help' => 'settings.overtime_carry_over.help',
                 'required' => false,
+            ])
+            ->add('crossYearQuota', EnumType::class, [
+                'class'        => CrossYearQuota::class,
+                'label'        => 'settings.cross_year_quota.title',
+                'help'         => 'settings.cross_year_quota.help',
+                'choice_label' => static fn(CrossYearQuota $charge) => $charge->label(),
+                'constraints'  => [new NotNull()],
+                // An empty value fails NotNull; keep the stored choice instead of writing null into it
+                'setter'       => static function (Settings $settings, ?CrossYearQuota $charge): void {
+                    if ($charge !== null) {
+                        $settings->setCrossYearQuota($charge);
+                    }
+                },
             ])
             ->add('apiAccess', EnumType::class, [
                 'class'        => ExternalAccess::class,
