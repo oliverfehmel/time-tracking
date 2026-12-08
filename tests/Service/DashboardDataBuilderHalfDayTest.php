@@ -89,7 +89,6 @@ final class DashboardDataBuilderHalfDayTest extends TestCase
         $absenceRequestRepo->method('findForUserOverlappingRangeAllTypes')->willReturn([]);
         $absenceRequestRepo->method('findApprovedForUserBetween')->willReturn([]);
         $absenceQuotaRepo->method('findOneFor')->willReturn(null);
-        $holidayRepo->method('findForUsersInMonth')->willReturn([]);
         $holidayRepo->method('findForUserBetween')->willReturn($holidays);
         $settingsRepo->method('getOrCreate')->willReturn(new Settings());
         $workLocationTypeRepo->method('findActive')->willReturn([]);

@@ -166,7 +166,6 @@ final class DashboardDataBuilderWorkLocationTest extends TestCase
         $absenceRequestRepo->method('findForUserInYear')->willReturn([]);
         $absenceRequestRepo->method('findForUserOverlappingRangeAllTypes')->willReturn([]);
         $absenceRequestRepo->method('findApprovedForUserBetween')->willReturn([]);
-        $holidayRepo->method('findForUsersInMonth')->willReturn([]);
         $holidayRepo->method('findForUserBetween')->willReturn([]);
         $settingsRepo->method('getOrCreate')->willReturn($settings);
 

@@ -161,8 +161,8 @@ final class DashboardDataBuilder
         return array_map(static fn(array $row) => [
             'type'          => $row['type'],
             'quotaDays'     => $row['quotaDays'],
-            'approvedDays'  => (float) $row['usedApprovedDays'],
-            'pendingDays'   => (float) $row['usedPendingDays'],
+            'approvedDays'  => $row['usedApprovedDays'],
+            'pendingDays'   => $row['usedPendingDays'],
             'remainingDays' => $row['remainingDays'],
         ], $this->quotaService->getQuotaOverview($user, $year));
     }
