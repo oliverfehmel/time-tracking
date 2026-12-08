@@ -4,6 +4,7 @@ namespace App\Tests\Service;
 
 use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
+use App\Entity\CrossYearQuota;
 use App\Entity\User;
 use App\Service\AbsenceRequestService;
 use App\Service\DomainRuleViolation;
@@ -112,7 +113,60 @@ final class AbsenceRequestServiceTest extends DatabaseTestCase
         $violation = $this->catchViolation(fn() => $this->service->create($this->newRequest($type, '2030-03-07')));
 
         self::assertSame('quota_exceeded', $violation->rule);
-        self::assertSame(['already' => 2.5, 'quota' => 2.5, 'requested' => 1.0], $violation->parameters);
+        self::assertSame(['already' => 2.5, 'quota' => 2.5, 'requested' => 1.0, 'year' => 2030], $violation->parameters);
+    }
+
+    public function testRequestSpanningNewYearUsesOnlyItsDaysOfEachYear(): void
+    {
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 4);
+        // Mon 2030-12-30 – Fri 2031-01-03: 2 days of 2030, 3 of 2031
+        $this->service->create($this->newRequest($type, '2030-12-30', '2031-01-03'));
+
+        $this->service->create($this->newRequest($type, '2030-12-02', '2030-12-03'));
+        $this->service->create($this->newRequest($type, '2031-01-06'));
+        $violation = $this->catchViolation(fn() => $this->service->create($this->newRequest($type, '2031-01-07')));
+
+        self::assertSame('quota_exceeded', $violation->rule);
+        self::assertSame(['already' => 4.0, 'quota' => 4.0, 'requested' => 1.0, 'year' => 2031], $violation->parameters);
+    }
+
+    public function testRequestSpanningNewYearIsCheckedInEveryYear(): void
+    {
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 30);
+        $this->factory->quota($this->user, $type, 2031, 2);
+
+        $violation = $this->catchViolation(fn() => $this->service->create($this->newRequest($type, '2030-12-30', '2031-01-03'), 2030));
+
+        self::assertSame(['already' => 0.0, 'quota' => 2.0, 'requested' => 3.0, 'year' => 2031], $violation->parameters);
+    }
+
+    public function testRequestSpanningNewYearCountsInItsStartYear(): void
+    {
+        $this->factory->settings(['crossYearQuota' => CrossYearQuota::StartYear]);
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 30);
+        $this->factory->quota($this->user, $type, 2030, 4);
+        $this->factory->quota($this->user, $type, 2031, 1);
+
+        // filed on the page of 2031: all 5 days count in 2030, nothing in 2031
+        $violation = $this->catchViolation(fn() => $this->service->create($this->newRequest($type, '2030-12-30', '2031-01-03'), 2031));
+        self::assertSame(['already' => 0.0, 'quota' => 4.0, 'requested' => 5.0, 'year' => 2030], $violation->parameters);
+
+        $this->service->create($this->newRequest($type, '2030-12-31', '2031-01-03'), 2031);
+        $this->service->create($this->newRequest($type, '2031-01-06'));
+    }
+
+    public function testRequestSpanningNewYearCountsInItsEndYear(): void
+    {
+        $this->factory->settings(['crossYearQuota' => CrossYearQuota::EndYear]);
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 30);
+        $this->factory->quota($this->user, $type, 2030, 1);
+        $this->factory->quota($this->user, $type, 2031, 4);
+
+        $violation = $this->catchViolation(fn() => $this->service->create($this->newRequest($type, '2030-12-30', '2031-01-03'), 2030));
+        self::assertSame(['already' => 0.0, 'quota' => 4.0, 'requested' => 5.0, 'year' => 2031], $violation->parameters);
+
+        $this->service->create($this->newRequest($type, '2030-12-30', '2031-01-02'), 2030);
+        $this->service->create($this->newRequest($type, '2030-12-02'));
     }
 
     public function testCancelPendingAndApprovedButNotRejected(): void

@@ -101,7 +101,7 @@ final class AbsenceRequestApiTest extends ApiTestCase
         ], ['Accept-Language' => 'en']);
 
         $this->assertProblem(422, 'quota_exceeded');
-        self::assertSame('The quota is not sufficient: 0 of 10 days are already approved or pending, the new request covers 15 days.', $body['detail']);
+        self::assertSame('The quota for 2030 is not sufficient: 0 of 10 days are already approved or pending, the new request counts 15 days towards it.', $body['detail']);
     }
 
     // --- half days ---

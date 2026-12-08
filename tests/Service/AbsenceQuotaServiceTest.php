@@ -5,15 +5,19 @@ namespace App\Tests\Service;
 use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
+use App\Entity\CrossYearQuota;
+use App\Entity\Settings;
 use App\Entity\User;
 use App\Repository\AbsenceQuotaRepository;
 use App\Repository\AbsenceRequestRepository;
 use App\Repository\AbsenceTypeRepository;
 use App\Repository\HolidayRepository;
+use App\Repository\SettingsRepository;
 use App\Service\AbsenceDayCalculator;
 use App\Service\AbsenceQuotaService;
 use App\Service\QuotaShortfall;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -23,6 +27,7 @@ final class AbsenceQuotaServiceTest extends TestCase
     private AbsenceTypeRepository&Stub $typeRepo;
     private AbsenceQuotaRepository&Stub $quotaRepo;
     private AbsenceRequestRepository&Stub $requestRepo;
+    private Settings $settings;
     private AbsenceQuotaService $service;
 
     protected function setUp(): void
@@ -34,11 +39,16 @@ final class AbsenceQuotaServiceTest extends TestCase
         $holidayRepo = $this->createStub(HolidayRepository::class);
         $holidayRepo->method('findForUserBetween')->willReturn([]);
 
+        $this->settings = new Settings();
+        $settingsRepo   = $this->createStub(SettingsRepository::class);
+        $settingsRepo->method('getOrCreate')->willReturn($this->settings);
+
         $this->service = new AbsenceQuotaService(
             $this->typeRepo,
             $this->quotaRepo,
             $this->requestRepo,
             new AbsenceDayCalculator($holidayRepo),
+            $settingsRepo,
         );
     }
 
@@ -179,7 +189,6 @@ final class AbsenceQuotaServiceTest extends TestCase
         $result = $this->service->checkRequestWithinQuota(
             $user,
             $type,
-            2024,
             new DateTimeImmutable('2024-07-04'),
             new DateTimeImmutable('2024-07-05'),
         );
@@ -200,12 +209,11 @@ final class AbsenceQuotaServiceTest extends TestCase
         $result = $this->service->checkRequestWithinQuota(
             $user,
             $type,
-            2024,
             new DateTimeImmutable('2024-07-04'),
             new DateTimeImmutable('2024-07-05'),
         );
 
-        $this->assertEquals(new QuotaShortfall(3.0, 4.0, 2.0), $result);
+        $this->assertEquals(new QuotaShortfall(3.0, 4.0, 2.0, 2024), $result);
     }
 
     public function testCheckRequestWithinQuota_allowsOverLimitWhenConfigured(): void
@@ -222,7 +230,6 @@ final class AbsenceQuotaServiceTest extends TestCase
         $result = $this->service->checkRequestWithinQuota(
             $user,
             $type,
-            2024,
             new DateTimeImmutable('2024-07-04'),
             new DateTimeImmutable('2024-07-05'),
         );
@@ -243,7 +250,6 @@ final class AbsenceQuotaServiceTest extends TestCase
         $result = $this->service->checkRequestWithinQuota(
             $user,
             $type,
-            2024,
             new DateTimeImmutable('2024-07-04'),
             new DateTimeImmutable('2024-07-05'),
         );
@@ -265,7 +271,6 @@ final class AbsenceQuotaServiceTest extends TestCase
         $result = $this->service->checkRequestWithinQuota(
             $user,
             $type,
-            2024,
             new DateTimeImmutable('2024-07-04'),
             new DateTimeImmutable('2024-07-05'),
         );
@@ -341,8 +346,8 @@ final class AbsenceQuotaServiceTest extends TestCase
 
         $day = new DateTimeImmutable('2024-07-04');
 
-        $this->assertNull($this->service->checkRequestWithinQuota($user, $type, 2024, $day, $day, halfDay: true));
-        $this->assertEquals(new QuotaShortfall(3.0, 3.5, 1.0), $this->service->checkRequestWithinQuota($user, $type, 2024, $day, $day));
+        $this->assertNull($this->service->checkRequestWithinQuota($user, $type, $day, $day, halfDay: true));
+        $this->assertEquals(new QuotaShortfall(3.0, 3.5, 1.0, 2024), $this->service->checkRequestWithinQuota($user, $type, $day, $day));
     }
 
     public function testCheckRequestWithinQuota_shortfallCountsHalfDays(): void
@@ -357,9 +362,128 @@ final class AbsenceQuotaServiceTest extends TestCase
         ]);
 
         $day    = new DateTimeImmutable('2024-07-05');
-        $result = $this->service->checkRequestWithinQuota($user, $type, 2024, $day, $day);
+        $result = $this->service->checkRequestWithinQuota($user, $type, $day, $day);
 
-        $this->assertEquals(new QuotaShortfall(3.5, 3.5, 1.0), $result);
+        $this->assertEquals(new QuotaShortfall(3.5, 3.5, 1.0, 2024), $result);
+    }
+
+    // --- absences spanning New Year ---
+
+    /**
+     * Mon 2024-12-30 – Fri 2025-01-03: 2 workdays in 2024, 3 in 2025.
+     *
+     * @return iterable<string, array{CrossYearQuota, float, float}>
+     */
+    public static function crossYearCharges(): iterable
+    {
+        yield 'per day'    => [CrossYearQuota::PerDay, 2.0, 3.0];
+        yield 'start year' => [CrossYearQuota::StartYear, 5.0, 0.0];
+        yield 'end year'   => [CrossYearQuota::EndYear, 0.0, 5.0];
+    }
+
+    #[DataProvider('crossYearCharges')]
+    public function testGetQuotaOverview_crossYearRequestCountsOnlyOnce(CrossYearQuota $charge, float $in2024, float $in2025): void
+    {
+        $this->settings->setCrossYearQuota($charge);
+        $user = new User();
+        $type = $this->makeType(1, 'Urlaub', 'vacation', quota: true, defaultDays: 30);
+
+        $this->typeRepo->method('findActive')->willReturn([$type]);
+        $this->quotaRepo->method('findOneFor')->willReturn(null);
+        $this->requestRepo->method('findForUserInYear')->willReturn([
+            $this->makeRequest($type, '2024-12-30', '2025-01-03', AbsenceRequest::STATUS_APPROVED),
+            $this->makeRequest($type, '2024-12-23', '2024-12-23', AbsenceRequest::STATUS_PENDING),
+        ]);
+
+        $row2024 = $this->service->getQuotaOverview($user, 2024)[0];
+        self::assertSame($in2024, $row2024['usedApprovedDays']);
+        self::assertSame(30.0 - $in2024, $row2024['remainingDays']);
+        self::assertSame(1.0, $row2024['usedPendingDays']);
+
+        // The repository returns what touches the year; a request only in 2024 does not count in 2025
+        $row2025 = $this->service->getQuotaOverview($user, 2025)[0];
+        self::assertSame($in2025, $row2025['usedApprovedDays']);
+        self::assertSame(0.0, $row2025['usedPendingDays']);
+    }
+
+    public function testCheckRequestWithinQuota_perDayChecksEveryYearWithItsShare(): void
+    {
+        $user = new User();
+        $type = $this->makeType(1, 'Urlaub', 'vacation', quota: true, defaultDays: 30);
+
+        $this->quotaRepo->method('findOneFor')->willReturnCallback(fn($u, $t, int $year) => $this->makeQuota($type, $year === 2024 ? 2 : 2.5, year: $year));
+        $this->requestRepo->method('findForUserInYear')->willReturn([]);
+
+        // 2 days fit into 2024, 3 do not fit into 2025's 2.5
+        self::assertEquals(
+            new QuotaShortfall(0.0, 2.5, 3.0, 2025),
+            $this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2024-12-30'), new DateTimeImmutable('2025-01-03')),
+        );
+        // ending on 2 January: 2 days in each year
+        self::assertNull($this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2024-12-30'), new DateTimeImmutable('2025-01-02')));
+    }
+
+    public function testCheckRequestWithinQuota_perDayReportsTheFirstYearThatDoesNotFit(): void
+    {
+        $user = new User();
+        $type = $this->makeType(1, 'Urlaub', 'vacation', quota: true, defaultDays: 1);
+
+        $this->quotaRepo->method('findOneFor')->willReturn(null);
+        $this->requestRepo->method('findForUserInYear')->willReturn([]);
+
+        self::assertEquals(
+            new QuotaShortfall(0.0, 1.0, 2.0, 2024),
+            $this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2024-12-30'), new DateTimeImmutable('2025-01-03')),
+        );
+    }
+
+    public function testCheckRequestWithinQuota_existingCrossYearRequestCountsWithItsShare(): void
+    {
+        $user = new User();
+        $type = $this->makeType(1, 'Urlaub', 'vacation', quota: true, defaultDays: 4);
+
+        $this->quotaRepo->method('findOneFor')->willReturn(null);
+        $this->requestRepo->method('findForUserInYear')->willReturnCallback(fn($u, int $year) => $year === 2025
+            ? [$this->makeRequest($type, '2024-12-30', '2025-01-03', AbsenceRequest::STATUS_APPROVED)]
+            : []);
+
+        // 3 of 4 days of 2025 are used by the request spanning New Year, not 5
+        self::assertNull($this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2025-01-06'), new DateTimeImmutable('2025-01-06')));
+        self::assertEquals(
+            new QuotaShortfall(3.0, 4.0, 2.0, 2025),
+            $this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2025-01-06'), new DateTimeImmutable('2025-01-07')),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{CrossYearQuota, int}>
+     */
+    public static function wholeYearCharges(): iterable
+    {
+        yield 'start year' => [CrossYearQuota::StartYear, 2024];
+        yield 'end year'   => [CrossYearQuota::EndYear, 2025];
+    }
+
+    #[DataProvider('wholeYearCharges')]
+    public function testCheckRequestWithinQuota_wholeRequestCountsInOneYear(CrossYearQuota $charge, int $chargedYear): void
+    {
+        $this->settings->setCrossYearQuota($charge);
+        $user = new User();
+        $type = $this->makeType(1, 'Urlaub', 'vacation', quota: true, defaultDays: 30);
+
+        $checked = [];
+        $this->quotaRepo->method('findOneFor')->willReturnCallback(function ($u, $t, int $year) use ($type, &$checked) {
+            $checked[] = $year;
+
+            return $this->makeQuota($type, 4, year: $year);
+        });
+        $this->requestRepo->method('findForUserInYear')->willReturn([]);
+
+        self::assertEquals(
+            new QuotaShortfall(0.0, 4.0, 5.0, $chargedYear),
+            $this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2024-12-30'), new DateTimeImmutable('2025-01-03')),
+        );
+        self::assertSame([$chargedYear], $checked);
     }
 
     // --- Helpers ---
@@ -399,12 +523,12 @@ final class AbsenceQuotaServiceTest extends TestCase
         return $request;
     }
 
-    private function makeQuota(AbsenceType $type, int|float $days, ?bool $allowOverLimit = false): AbsenceQuota
+    private function makeQuota(AbsenceType $type, int|float $days, ?bool $allowOverLimit = false, int $year = 2024): AbsenceQuota
     {
         $quota = new AbsenceQuota();
         $quota->setUser(new User());
         $quota->setType($type);
-        $quota->setYear(2024);
+        $quota->setYear($year);
         $quota->setQuotaDays($days);
         $quota->setAllowOverLimit($allowOverLimit);
 

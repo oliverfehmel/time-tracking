@@ -44,6 +44,20 @@ final class AbsenceQuotaApiTest extends ApiTestCase
         self::assertFalse($row['allowOverLimit']);
     }
 
+    public function testRequestSpanningNewYearCountsOnlyItsDaysInEachYear(): void
+    {
+        $me   = $this->actAs($this->factory->user());
+        $type = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 30);
+        // Mon 2030-12-30 – Fri 2031-01-03: 2 days of 2030, 3 of 2031
+        $this->factory->absenceRequest($me, $type, '2030-12-30', '2031-01-03', AbsenceRequest::STATUS_APPROVED);
+
+        foreach ([2030 => 2.0, 2031 => 3.0] as $year => $used) {
+            $row = $this->rowFor($this->api('GET', sprintf('/api/v1/users/%d/absence-quotas?year=%d', $me->getId(), $year)), $type->getId());
+            self::assertSame($used, (float) $row['usedApprovedDays'], (string) $year);
+            self::assertSame(30.0 - $used, (float) $row['remainingDays'], (string) $year);
+        }
+    }
+
     public function testDefaultYearIsCurrentYear(): void
     {
         self::mockTime('2031-02-01 10:00:00');
