@@ -125,6 +125,20 @@ final class AbsenceQuotaService
         ?string $holidayRegion,
         bool $halfDay,
     ): ?QuotaShortfall {
+        $requestedDays = $this->chargedDays(
+            $charge,
+            $start,
+            $end,
+            $year,
+            $holidayRegion,
+            $user,
+            $halfDay ? DayPortion::HALF : DayPortion::FULL,
+        );
+        // A year the request adds nothing to (e.g. only a weekend or holidays of it fall into it) cannot be exceeded by it
+        if ($requestedDays <= 0.0) {
+            return null;
+        }
+
         $quota = $this->quotaRepo->findOneFor($user, $type, $year);
         if ($this->resolveAllowOverLimit($type, $quota)) {
             return null;
@@ -156,15 +170,6 @@ final class AbsenceQuotaService
             );
         }
 
-        $requestedDays = $this->chargedDays(
-            $charge,
-            $start,
-            $end,
-            $year,
-            $holidayRegion,
-            $user,
-            $halfDay ? DayPortion::HALF : DayPortion::FULL,
-        );
         if ($alreadyRequested + $requestedDays <= $quotaDays + 1e-9) {
             return null;
         }

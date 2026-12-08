@@ -16,6 +16,7 @@ use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use App\Service\AbsenceDayCalculator;
+use App\Service\AbsenceQuotaService;
 use App\Service\DashboardDataBuilder;
 use App\Service\OvertimeBalanceCalculator;
 use App\Service\TimeEditPolicy;
@@ -84,12 +85,12 @@ final class DashboardDataBuilderHalfDayTest extends TestCase
         $timeEntryRepo->method('findForUserBetween')->willReturn([]);
         $timeEntryRepo->method('findRunningForUser')->willReturn(null);
         $absenceTypeRepo->method('findActive')->willReturn($types);
-        $absenceRequestRepo->method('findForUserOverlappingRangeWithStatuses')->willReturn($requests);
+        $absenceRequestRepo->method('findForUserInYear')->willReturn($requests);
         $absenceRequestRepo->method('findForUserOverlappingRangeAllTypes')->willReturn([]);
         $absenceRequestRepo->method('findApprovedForUserBetween')->willReturn([]);
-        $absenceQuotaRepo->method('findForUserYear')->willReturn([]);
-        $holidayRepo->method('findForUsersInMonth')->willReturn($holidays);
-        $holidayRepo->method('findForUserBetween')->willReturn([]);
+        $absenceQuotaRepo->method('findOneFor')->willReturn(null);
+        $holidayRepo->method('findForUsersInMonth')->willReturn([]);
+        $holidayRepo->method('findForUserBetween')->willReturn($holidays);
         $settingsRepo->method('getOrCreate')->willReturn(new Settings());
         $workLocationTypeRepo->method('findActive')->willReturn([]);
 
@@ -97,11 +98,8 @@ final class DashboardDataBuilderHalfDayTest extends TestCase
             $timeEntryRepo,
             new TimeTrackingCalculator(),
             new WorktimeSollCalculator($holidayRepo, $absenceRequestRepo),
-            $absenceTypeRepo,
             $absenceRequestRepo,
-            $absenceQuotaRepo,
-            $holidayRepo,
-            new AbsenceDayCalculator($holidayRepo),
+            new AbsenceQuotaService($absenceTypeRepo, $absenceQuotaRepo, $absenceRequestRepo, new AbsenceDayCalculator($holidayRepo), $settingsRepo),
             $settingsRepo,
             $workLocationRepo,
             $workLocationTypeRepo,

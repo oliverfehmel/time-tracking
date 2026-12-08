@@ -455,6 +455,24 @@ final class AbsenceQuotaServiceTest extends TestCase
         );
     }
 
+    public function testCheckRequestWithinQuota_yearWithoutChargedDaysIsNotChecked(): void
+    {
+        $user = new User();
+        $type = $this->makeType(1, 'Urlaub', 'vacation', quota: true, defaultDays: 30);
+
+        // 2033 is already over its (lowered) quota; the request's part of 2033 is only Saturday, 31 December
+        $this->quotaRepo->method('findOneFor')->willReturnCallback(fn($u, $t, int $year) => $this->makeQuota($type, $year === 2033 ? 2 : 30, year: $year));
+        $this->requestRepo->method('findForUserInYear')->willReturnCallback(fn($u, int $year) => $year === 2033
+            ? [$this->makeRequest($type, '2033-07-04', '2033-07-06', AbsenceRequest::STATUS_APPROVED)]
+            : []);
+
+        self::assertNull($this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2033-12-31'), new DateTimeImmutable('2034-01-06')));
+        self::assertEquals(
+            new QuotaShortfall(3.0, 2.0, 1.0, 2033),
+            $this->service->checkRequestWithinQuota($user, $type, new DateTimeImmutable('2033-12-30'), new DateTimeImmutable('2034-01-06')),
+        );
+    }
+
     /**
      * @return iterable<string, array{CrossYearQuota, int}>
      */

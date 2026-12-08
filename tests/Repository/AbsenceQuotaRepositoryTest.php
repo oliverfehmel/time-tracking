@@ -38,7 +38,6 @@ final class AbsenceQuotaRepositoryTest extends DatabaseTestCase
         $this->factory->quota($user, $this->factory->absenceType(), 2025, 30.0);
         $this->factory->quota($this->factory->user(), $this->factory->absenceType(), 2026, 30.0);
 
-        self::assertEqualsCanonicalizing([$vacation->getId(), $unlimited->getId()], array_map(static fn(AbsenceQuota $q) => $q->getId(), $this->repo->findForUserYear($user, 2026)));
         self::assertEqualsCanonicalizing([$vacation->getId(), $unlimited->getId()], array_map(static fn(AbsenceQuota $q) => $q->getId(), $this->repo->findForUserInYear($user, 2026)));
     }
 }
