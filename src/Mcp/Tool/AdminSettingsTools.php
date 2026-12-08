@@ -3,6 +3,7 @@
 namespace App\Mcp\Tool;
 
 use App\Api\Dto\SettingsInput;
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Form\SettingsType;
@@ -21,6 +22,8 @@ final readonly class AdminSettingsTools
 {
     private const array ACCESS = ['disabled', 'admins', 'all'];
 
+    private const array CROSS_YEAR_QUOTA = ['per_day', 'start_year', 'end_year'];
+
     public function __construct(
         private McpContext $context,
         private SettingsAdminService $service,
@@ -33,7 +36,7 @@ final readonly class AdminSettingsTools
         name: 'admin_get_settings',
         title: 'Settings (admin)',
         description: 'The general settings: automatic breaks, whether regular users may change past times, half days, whether the '
-            . 'overtime balance is carried over into the next year, who may use the REST API and this MCP server (disabled, admins, all), '
+            . 'overtime balance is carried over into the next year, which year\'s quota an absence spanning New Year is charged to, who may use the REST API and this MCP server (disabled, admins, all), '
             . 'and the logo.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
@@ -65,6 +68,8 @@ final readonly class AdminSettingsTools
         ?bool $halfDaysEnabled = null,
         #[Schema(description: "Carry each user's overtime balance over into the next year, from their balance start (off: every year starts at 0)")]
         ?bool $overtimeCarryOver = null,
+        #[Schema(description: "Which year's quota an absence spanning New Year is charged to: each year with its own days (per_day), the year it starts (start_year) or the year it ends (end_year)", enum: [...self::CROSS_YEAR_QUOTA, null])]
+        ?string $crossYearQuota = null,
         #[Schema(description: 'Who may use the REST API', enum: [...self::ACCESS, null])]
         ?string $apiAccess = null,
         #[Schema(description: 'Who may use this MCP server; "disabled" is refused here', enum: [...self::ACCESS, null])]
@@ -80,6 +85,7 @@ final readonly class AdminSettingsTools
             'usersAreAllowedToChangeTimeEntries' => $usersAreAllowedToChangeTimeEntries,
             'halfDaysEnabled'                    => $halfDaysEnabled,
             'overtimeCarryOver'                  => $overtimeCarryOver,
+            'crossYearQuota'                     => $this->crossYearQuota($crossYearQuota),
             'apiAccess'                          => $this->access($apiAccess),
             'mcpAccess'                          => $this->access($mcpAccess),
         ]);
@@ -128,6 +134,17 @@ final readonly class AdminSettingsTools
             ?? throw new ToolCallException($this->context->trans('mcp.error.invalid_access', ['%value%' => $value, '%choices%' => implode(', ', self::ACCESS)]));
     }
 
+    private function crossYearQuota(?string $value): ?CrossYearQuota
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        // The input schema allows only these values; the check holds when a call gets past it
+        return CrossYearQuota::tryFrom($value)
+            ?? throw new ToolCallException($this->context->trans('mcp.error.invalid_cross_year_quota', ['%value%' => $value, '%choices%' => implode(', ', self::CROSS_YEAR_QUOTA)]));
+    }
+
     /**
      * @return array<string,mixed>
      */
@@ -139,6 +156,7 @@ final readonly class AdminSettingsTools
             'usersAreAllowedToChangeTimeEntries' => $settings->isUsersAreAllowedToChangeTimeEntries(),
             'halfDaysEnabled'                    => $settings->isHalfDaysEnabled(),
             'overtimeCarryOver'                  => $settings->isOvertimeCarryOver(),
+            'crossYearQuota'                     => $settings->getCrossYearQuota()->value,
             'apiAccess'                          => $settings->getApiAccess()->value,
             'mcpAccess'                          => $settings->getMcpAccess()->value,
             'logoUrl'                            => $this->service->logoUrl($settings),

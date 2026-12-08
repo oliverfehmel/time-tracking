@@ -93,22 +93,6 @@ class AbsenceRequestRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function findForUserOverlappingRangeWithStatuses(User $user, DateTimeImmutable $from, DateTimeImmutable $toExclusive, array $statuses): array
-    {
-        $toInclusive = $toExclusive->modify('-1 day');
-
-        return $this->createQueryBuilder('r')
-            ->addSelect('t')->join('r.type', 't')
-            ->andWhere('r.requestedBy = :u')->setParameter('u', $user)
-            ->andWhere('r.status IN (:st)')->setParameter('st', $statuses)
-            ->andWhere('r.startDate <= :toInc')->setParameter('toInc', $toInclusive, Types::DATE_IMMUTABLE)
-            ->andWhere('r.endDate >= :from')->setParameter('from', $from, Types::DATE_IMMUTABLE)
-            ->orderBy('t.name', SortDirection::Ascending)
-            ->addOrderBy('r.startDate', SortDirection::Ascending)
-            ->getQuery()
-            ->getResult();
-    }
-
     public function findForUserOverlappingRangeAllTypes(User $user, DateTimeImmutable $from, DateTimeImmutable $toExclusive, array $statuses): array
     {
         $toInclusive = $toExclusive->modify('-1 day');

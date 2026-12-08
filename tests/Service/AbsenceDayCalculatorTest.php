@@ -107,42 +107,6 @@ final class AbsenceDayCalculatorTest extends TestCase
         $this->assertSame(10.0, $this->calc->countChargeableDays($start, $end));
     }
 
-    // --- countWorkdaysForRequest ---
-
-    public function testCountWorkdaysForRequest_withinRange(): void
-    {
-        $request = $this->makeRequest('2024-01-15', '2024-01-19'); // Mon–Fri
-
-        $rangeStart        = new DateTimeImmutable('2024-01-01');
-        $rangeEndExclusive = new DateTimeImmutable('2024-02-01');
-
-        $this->assertSame(5.0, $this->calc->countWorkdaysForRequest($request, $rangeStart, $rangeEndExclusive, []));
-    }
-
-    public function testCountWorkdaysForRequest_clampedToRangeStart(): void
-    {
-        // Request starts before range
-        $request = $this->makeRequest('2024-01-10', '2024-01-19');
-
-        $rangeStart        = new DateTimeImmutable('2024-01-15'); // Monday — clamps start
-        $rangeEndExclusive = new DateTimeImmutable('2024-02-01');
-
-        // Only Mon 15.01 – Fri 19.01 = 5 days
-        $this->assertSame(5.0, $this->calc->countWorkdaysForRequest($request, $rangeStart, $rangeEndExclusive, []));
-    }
-
-    public function testCountWorkdaysForRequest_holidayExcluded(): void
-    {
-        $request = $this->makeRequest('2024-01-15', '2024-01-19'); // Mon–Fri
-
-        $rangeStart        = new DateTimeImmutable('2024-01-01');
-        $rangeEndExclusive = new DateTimeImmutable('2024-02-01');
-
-        $holidayDates = ['2024-01-17' => true]; // Wednesday is a holiday
-
-        $this->assertSame(4.0, $this->calc->countWorkdaysForRequest($request, $rangeStart, $rangeEndExclusive, $holidayDates));
-    }
-
     // --- half days ---
 
     public function testCountChargeableDays_halfDayAbsence_countsHalf(): void
@@ -199,33 +163,6 @@ final class AbsenceDayCalculatorTest extends TestCase
 
         $this->assertSame(4.5, $this->calc->countForRequest($full));
         $this->assertSame(0.5, $this->calc->countForRequest($half));
-    }
-
-    public function testCountWorkdaysForRequest_halfHolidayFraction(): void
-    {
-        $request = $this->makeRequest('2024-12-23', '2024-12-27'); // Mon–Fri
-
-        $holidayFractions = ['2024-12-24' => 0.5, '2024-12-25' => 1.0, '2024-12-26' => 1.0];
-
-        // 23.: 1, 24.: 0.5, 25./26.: 0, 27.: 1
-        $this->assertSame(2.5, $this->calc->countWorkdaysForRequest(
-            $request,
-            new DateTimeImmutable('2024-01-01'),
-            new DateTimeImmutable('2025-01-01'),
-            $holidayFractions,
-        ));
-    }
-
-    public function testCountWorkdaysForRequest_halfDayRequest(): void
-    {
-        $request = $this->makeRequest('2024-01-15', '2024-01-15')->setHalfDay(true);
-
-        $this->assertSame(0.5, $this->calc->countWorkdaysForRequest(
-            $request,
-            new DateTimeImmutable('2024-01-01'),
-            new DateTimeImmutable('2024-02-01'),
-            [],
-        ));
     }
 
     // --- Helpers ---

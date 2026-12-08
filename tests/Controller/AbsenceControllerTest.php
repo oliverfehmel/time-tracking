@@ -107,7 +107,7 @@ final class AbsenceControllerTest extends FunctionalTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains(
             'form[name="absence_request"]',
-            'Das Kontingent reicht nicht aus: 0 von 2 Tagen sind bereits genehmigt oder offen, der neue Antrag umfasst 5 Tage.',
+            'Das Kontingent für 2030 reicht nicht aus: 0 von 2 Tagen sind bereits genehmigt oder offen, der neue Antrag zählt dort mit 5 Tagen.',
         );
         self::assertNull($this->findRequest($user));
     }

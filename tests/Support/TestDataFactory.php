@@ -6,6 +6,7 @@ use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceType;
 use App\Entity\ApiToken;
+use App\Entity\CrossYearQuota;
 use App\Entity\Holiday;
 use App\Entity\OAuthAccessToken;
 use App\Entity\OAuthClient;
@@ -50,7 +51,7 @@ final class TestDataFactory
     }
 
     /**
-     * @param array{halfDaysEnabled?: bool, usersAreAllowedToChangeTimeEntries?: bool, autoPauseAfterSixHours?: int, autoPauseAfterNineHours?: int, overtimeCarryOver?: bool} $values
+     * @param array{halfDaysEnabled?: bool, usersAreAllowedToChangeTimeEntries?: bool, autoPauseAfterSixHours?: int, autoPauseAfterNineHours?: int, overtimeCarryOver?: bool, crossYearQuota?: CrossYearQuota} $values
      */
     public function settings(array $values = []): Settings
     {
@@ -78,6 +79,9 @@ final class TestDataFactory
         }
         if (array_key_exists('overtimeCarryOver', $values)) {
             $settings->setOvertimeCarryOver($values['overtimeCarryOver']);
+        }
+        if (array_key_exists('crossYearQuota', $values)) {
+            $settings->setCrossYearQuota($values['crossYearQuota']);
         }
 
         return $this->save($settings);

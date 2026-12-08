@@ -29,6 +29,10 @@ class Settings
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $overtimeCarryOver = false;
 
+    /** Which year's quota an absence spanning New Year is charged to */
+    #[ORM\Column(length: 10, enumType: CrossYearQuota::class, options: ['default' => 'per_day'])]
+    private CrossYearQuota $crossYearQuota = CrossYearQuota::PerDay;
+
     /** Who may use the REST API (/api/v1) with personal API tokens */
     #[ORM\Column(length: 10, enumType: ExternalAccess::class, options: ['default' => 'all'])]
     private ExternalAccess $apiAccess = ExternalAccess::Everyone;
@@ -96,6 +100,16 @@ class Settings
     public function setOvertimeCarryOver(bool $overtimeCarryOver): void
     {
         $this->overtimeCarryOver = $overtimeCarryOver;
+    }
+
+    public function getCrossYearQuota(): CrossYearQuota
+    {
+        return $this->crossYearQuota;
+    }
+
+    public function setCrossYearQuota(CrossYearQuota $crossYearQuota): void
+    {
+        $this->crossYearQuota = $crossYearQuota;
     }
 
     public function getApiAccess(): ExternalAccess

@@ -156,7 +156,6 @@ final class AbsenceRequestRepositoryTest extends DatabaseTestCase
         $from = new DateTimeImmutable('2026-11-01');
         $to   = new DateTimeImmutable('2026-12-01');
 
-        self::assertSame([$sickDay, $early, $late], $this->repo->findForUserOverlappingRangeWithStatuses($this->user, $from, $to, [AbsenceRequest::STATUS_APPROVED]), 'by type name, then start');
         self::assertSame([$early, $late, $sickDay], $this->repo->findForUserOverlappingRangeAllTypes($this->user, $from, $to, [AbsenceRequest::STATUS_APPROVED]), 'by start');
     }
 

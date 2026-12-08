@@ -66,30 +66,4 @@ final readonly class AbsenceDayCalculator
             $request->getDayFraction(),
         );
     }
-
-    /**
-     * Anrechenbare Tage eines Antrags innerhalb von [rangeStart, rangeEndExclusive).
-     *
-     * @param array<string,float|bool> $holidayFractions keyed by 'Y-m-d'; Wert = Feiertagsanteil (true = ganzer Tag)
-     */
-    public function countWorkdaysForRequest(
-        AbsenceRequest $request,
-        DateTimeImmutable $rangeStart,
-        DateTimeImmutable $rangeEndExclusive,
-        array $holidayFractions,
-    ): float {
-        $start        = max($request->getStartDate(), $rangeStart);
-        $endExclusive = min($request->getEndDate()->modify('+1 day'), $rangeEndExclusive);
-
-        $sum = 0.0;
-        for ($d = $start; $d < $endExclusive; $d = $d->modify('+1 day')) {
-            if ((int) $d->format('N') >= 6) {
-                continue;
-            }
-            $holiday = (float) ($holidayFractions[$d->format('Y-m-d')] ?? 0.0);
-            $sum    += DayPortion::chargeableFraction($holiday, $request->getDayFraction());
-        }
-
-        return $sum;
-    }
 }

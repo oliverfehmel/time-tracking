@@ -43,15 +43,15 @@ final class ApiExceptionListenerTest extends KernelTestCase
 
     public function testDomainRuleViolationIsTranslatedIntoTheRequestLanguage(): void
     {
-        $violation = new DomainRuleViolation('quota_exceeded', 'absence.request.quota_exceeded', ['already' => 2.5, 'quota' => 30.0, 'requested' => 1.5], propertyPath: 'typeId');
+        $violation = new DomainRuleViolation('quota_exceeded', 'absence.request.quota_exceeded', ['already' => 2.5, 'quota' => 30.0, 'requested' => 1.5, 'year' => 2026], propertyPath: 'typeId');
 
         $en = $this->render($violation, 'en');
         $de = $this->render($violation, 'de');
 
         self::assertSame(422, $en['status']);
         self::assertSame('quota_exceeded', $en['code']);
-        self::assertSame('The quota is not sufficient: 2.5 of 30 days are already approved or pending, the new request covers 1.5 days.', $en['detail']);
-        self::assertSame('Das Kontingent reicht nicht aus: 2,5 von 30 Tagen sind bereits genehmigt oder offen, der neue Antrag umfasst 1,5 Tage.', $de['detail']);
+        self::assertSame('The quota for 2026 is not sufficient: 2.5 of 30 days are already approved or pending, the new request counts 1.5 days towards it.', $en['detail']);
+        self::assertSame('Das Kontingent für 2026 reicht nicht aus: 2,5 von 30 Tagen sind bereits genehmigt oder offen, der neue Antrag zählt dort mit 1,5 Tagen.', $de['detail']);
         self::assertSame([['propertyPath' => 'typeId', 'message' => $de['detail'], 'code' => 'quota_exceeded']], $de['violations']);
     }
 

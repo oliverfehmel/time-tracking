@@ -6,10 +6,7 @@ namespace App\Service;
 use App\Entity\AbsenceRequest;
 use App\Entity\Settings;
 use App\Entity\User;
-use App\Repository\AbsenceQuotaRepository;
 use App\Repository\AbsenceRequestRepository;
-use App\Repository\AbsenceTypeRepository;
-use App\Repository\HolidayRepository;
 use App\Repository\SettingsRepository;
 use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
@@ -23,11 +20,8 @@ final class DashboardDataBuilder
         private readonly TimeEntryRepository $timeEntryRepo,
         private readonly TimeTrackingCalculator $calc,
         private readonly WorktimeSollCalculator $sollCalc,
-        private readonly AbsenceTypeRepository $absenceTypeRepo,
         private readonly AbsenceRequestRepository $absenceRequestRepo,
-        private readonly AbsenceQuotaRepository $absenceQuotaRepo,
-        private readonly HolidayRepository $holidayRepo,
-        private readonly AbsenceDayCalculator $dayCalc,
+        private readonly AbsenceQuotaService $quotaService,
         private readonly SettingsRepository $settingsRepo,
         private readonly WorkLocationRepository $workLocationRepo,
         private readonly WorkLocationTypeRepository $workLocationTypeRepo,
@@ -150,13 +144,8 @@ final class DashboardDataBuilder
 
     private function buildAbsenceData(User $user, DateTimeImmutable $now, DateTimeImmutable $today): array
     {
-        $year          = (int) $now->format('Y');
-        $yearStart     = LocalDay::shift($today, 'first day of january this year');
-        $nextYearStart = LocalDay::shift($yearStart, '+1 year');
-
-        $holidayDates = $this->buildHolidayDates($user, $yearStart, $nextYearStart);
-        $summaries    = $this->buildAbsenceSummaries($user, $year, $yearStart, $nextYearStart, $holidayDates);
-        $navigation   = $this->buildAbsenceNavigation($user, $today);
+        $summaries  = $this->buildAbsenceSummaries($user, (int) $now->format('Y'));
+        $navigation = $this->buildAbsenceNavigation($user, $today);
 
         return array_merge(
             ['absenceSummaries' => $summaries, 'absenceRequestPending' => AbsenceRequest::STATUS_PENDING],
@@ -164,75 +153,18 @@ final class DashboardDataBuilder
         );
     }
 
-    /** @return array<string,float> keyed by 'Y-m-d' → Feiertagsanteil */
-    private function buildHolidayDates(User $user, DateTimeImmutable $yearStart, DateTimeImmutable $nextYearStart): array
+    /**
+     * Quota usage of the year per active type — the same figures as the absence page (AbsenceQuotaService).
+     */
+    private function buildAbsenceSummaries(User $user, int $year): array
     {
-        return DayPortion::holidayMap(
-            $this->holidayRepo->findForUsersInMonth([$user->getId()], $yearStart, $nextYearStart),
-        );
-    }
-
-    private function buildAbsenceSummaries(
-        User $user,
-        int $year,
-        DateTimeImmutable $yearStart,
-        DateTimeImmutable $nextYearStart,
-        array $holidayDates,
-    ): array {
-        $types      = $this->absenceTypeRepo->findActive();
-        $quotaRows  = $this->absenceQuotaRepo->findForUserYear($user, $year);
-
-        $quotaByTypeId = [];
-        foreach ($quotaRows as $q) {
-            $quotaByTypeId[$q->getType()->getId()] = $q;
-        }
-
-        $summaries = [];
-        foreach ($types as $t) {
-            $typeId    = $t->getId();
-            $quotaDays = null;
-
-            if ($t->requiresQuota()) {
-                $quota     = $quotaByTypeId[$typeId] ?? null;
-                $quotaDays = $quota?->getQuotaDays() ?? $t->getDefaultYearlyQuotaDays();
-            }
-
-            $summaries[$typeId] = [
-                'type'          => $t,
-                'quotaDays'     => $quotaDays,
-                'approvedDays'  => 0.0,
-                'pendingDays'   => 0.0,
-                'remainingDays' => null,
-            ];
-        }
-
-        $requests = $this->absenceRequestRepo->findForUserOverlappingRangeWithStatuses(
-            $user, $yearStart, $nextYearStart,
-            [AbsenceRequest::STATUS_APPROVED, AbsenceRequest::STATUS_PENDING],
-        );
-
-        foreach ($requests as $r) {
-            $typeId = $r->getType()->getId();
-            if (!isset($summaries[$typeId])) {
-                continue;
-            }
-            $days = $this->dayCalc->countWorkdaysForRequest($r, $yearStart, $nextYearStart, $holidayDates);
-
-            if ($r->getStatus() === AbsenceRequest::STATUS_APPROVED) {
-                $summaries[$typeId]['approvedDays'] += $days;
-            } else {
-                $summaries[$typeId]['pendingDays'] += $days;
-            }
-        }
-
-        foreach ($summaries as &$s) {
-            if ($s['quotaDays'] !== null) {
-                $s['remainingDays'] = max(0.0, $s['quotaDays'] - $s['approvedDays']);
-            }
-        }
-        unset($s);
-
-        return array_values($summaries);
+        return array_map(static fn(array $row) => [
+            'type'          => $row['type'],
+            'quotaDays'     => $row['quotaDays'],
+            'approvedDays'  => $row['usedApprovedDays'],
+            'pendingDays'   => $row['usedPendingDays'],
+            'remainingDays' => $row['remainingDays'],
+        ], $this->quotaService->getQuotaOverview($user, $year));
     }
 
     /**

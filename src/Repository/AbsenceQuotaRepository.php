@@ -31,14 +31,4 @@ class AbsenceQuotaRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult();
     }
-
-    public function findForUserYear(User $user, int $year): array
-    {
-        return $this->createQueryBuilder('q')
-            ->addSelect('t')->join('q.type', 't')
-            ->andWhere('q.user = :u')->setParameter('u', $user)
-            ->andWhere('q.year = :y')->setParameter('y', $year)
-            ->getQuery()
-            ->getResult();
-    }
 }

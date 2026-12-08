@@ -2,6 +2,7 @@
 
 namespace App\Api\Dto;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Form\SettingsType;
@@ -34,6 +35,9 @@ final class SettingsInput
     #[OA\Property(description: "Carry each user's overtime balance over into the next year, from their balance start; off = every year starts at 0")]
     public bool $overtimeCarryOver = false;
 
+    #[OA\Property(description: "Which year's quota an absence spanning New Year is charged to: each year with its own days (per_day), the year it starts (start_year) or the year it ends (end_year)")]
+    public CrossYearQuota $crossYearQuota = CrossYearQuota::PerDay;
+
     #[OA\Property(description: 'Who may use the REST API. It cannot be disabled through the API itself (that would lock out the caller).')]
     public ExternalAccess $apiAccess = ExternalAccess::Everyone;
 
@@ -48,6 +52,7 @@ final class SettingsInput
         $input->usersAreAllowedToChangeTimeEntries = $settings->isUsersAreAllowedToChangeTimeEntries();
         $input->halfDaysEnabled                    = $settings->isHalfDaysEnabled();
         $input->overtimeCarryOver                  = $settings->isOvertimeCarryOver();
+        $input->crossYearQuota                     = $settings->getCrossYearQuota();
         $input->apiAccess                          = $settings->getApiAccess();
         $input->mcpAccess                          = $settings->getMcpAccess();
 

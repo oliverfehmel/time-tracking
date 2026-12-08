@@ -5,12 +5,18 @@ namespace App\Service;
 use App\Entity\AbsenceRequest;
 use App\Entity\AbsenceQuota;
 use App\Entity\AbsenceType;
+use App\Entity\CrossYearQuota;
 use App\Entity\User;
 use App\Repository\AbsenceQuotaRepository;
 use App\Repository\AbsenceRequestRepository;
 use App\Repository\AbsenceTypeRepository;
+use App\Repository\SettingsRepository;
 use DateTimeImmutable;
 
+/**
+ * Yearly absence quotas: what is used and left per type, and whether a new request still fits.
+ * An absence spanning New Year is charged as the setting "crossYearQuota" says (per day, to its start or its end year).
+ */
 final class AbsenceQuotaService
 {
     public function __construct(
@@ -18,6 +24,7 @@ final class AbsenceQuotaService
         private readonly AbsenceQuotaRepository $quotaRepo,
         private readonly AbsenceRequestRepository $requestRepo,
         private readonly AbsenceDayCalculator $dayCalc,
+        private readonly SettingsRepository $settingsRepo,
     ) {}
 
     /**
@@ -26,25 +33,19 @@ final class AbsenceQuotaService
      */
     public function getQuotaOverview(User $user, int $year, ?string $holidayRegion = null): array
     {
-        $types = $this->typeRepo->findActive();
-        $requests = $this->requestRepo->findForUserInYear($user, $year);
+        $types   = $this->typeRepo->findActive();
+        $charge  = $this->crossYearQuota();
 
         $usedApproved = [];
         $usedPending = [];
 
-        foreach ($requests as $r) {
-            $days = $this->dayCalc->countChargeableDays(
-                $r->getStartDate(),
-                $r->getEndDate(),
-                $holidayRegion,
-                $user,
-                $r->getDayFraction(),
-            );
-
+        foreach ($this->requestRepo->findForUserInYear($user, $year) as $r) {
             $typeId = $r->getType()->getId();
             if (!$typeId) {
                 continue;
             }
+
+            $days = $this->chargedDays($charge, $r->getStartDate(), $r->getEndDate(), $year, $holidayRegion, $user, $r->getDayFraction());
 
             if ($r->getStatus() === AbsenceRequest::STATUS_APPROVED) {
                 $usedApproved[$typeId] = ($usedApproved[$typeId] ?? 0) + $days;
@@ -87,19 +88,54 @@ final class AbsenceQuotaService
     }
 
     /**
-     * Checks whether a new request still fits into the user's quota for the type and year.
-     * Returns the shortfall if the request is blocked, null if it fits (or the type has no blocking quota).
+     * Checks whether a new request still fits into the user's quota for the type — in every year it is charged to
+     * (spanning New Year: both years with their days, or only its start or end year, see "crossYearQuota").
+     * Returns the shortfall of the first year it does not fit into, null if it fits (or no blocking quota applies).
      */
     public function checkRequestWithinQuota(
         User $user,
         AbsenceType $type,
-        int $year,
         DateTimeImmutable $start,
         DateTimeImmutable $end,
         ?string $holidayRegion = null,
         bool $halfDay = false,
     ): ?QuotaShortfall {
         if (!$type->requiresQuota()) {
+            return null;
+        }
+
+        $charge = $this->crossYearQuota();
+        foreach ($charge->years($start, $end) as $year) {
+            $shortfall = $this->checkYear($charge, $user, $type, $year, $start, $end, $holidayRegion, $halfDay);
+            if ($shortfall !== null) {
+                return $shortfall;
+            }
+        }
+
+        return null;
+    }
+
+    private function checkYear(
+        CrossYearQuota $charge,
+        User $user,
+        AbsenceType $type,
+        int $year,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        ?string $holidayRegion,
+        bool $halfDay,
+    ): ?QuotaShortfall {
+        $requestedDays = $this->chargedDays(
+            $charge,
+            $start,
+            $end,
+            $year,
+            $holidayRegion,
+            $user,
+            $halfDay ? DayPortion::HALF : DayPortion::FULL,
+        );
+        // A year the request adds nothing to (e.g. only a weekend or holidays of it fall into it) cannot be exceeded by it
+        if ($requestedDays <= 0.0) {
             return null;
         }
 
@@ -123,27 +159,44 @@ final class AbsenceQuotaService
                 continue;
             }
 
-            $alreadyRequested += $this->dayCalc->countChargeableDays(
+            $alreadyRequested += $this->chargedDays(
+                $charge,
                 $request->getStartDate(),
                 $request->getEndDate(),
+                $year,
                 $holidayRegion,
                 $user,
                 $request->getDayFraction(),
             );
         }
 
-        $requestedDays = $this->dayCalc->countChargeableDays(
-            $start,
-            $end,
-            $holidayRegion,
-            $user,
-            $halfDay ? DayPortion::HALF : DayPortion::FULL,
-        );
         if ($alreadyRequested + $requestedDays <= $quotaDays + 1e-9) {
             return null;
         }
 
-        return new QuotaShortfall($alreadyRequested, $quotaDays, $requestedDays);
+        return new QuotaShortfall($alreadyRequested, $quotaDays, $requestedDays, $year);
+    }
+
+    /**
+     * Chargeable days of [start, end] that count against the quota of $year.
+     */
+    private function chargedDays(
+        CrossYearQuota $charge,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        int $year,
+        ?string $holidayRegion,
+        User $user,
+        float $dayFraction,
+    ): float {
+        $range = $charge->rangeInYear($start, $end, $year);
+
+        return $range === null ? 0.0 : $this->dayCalc->countChargeableDays($range[0], $range[1], $holidayRegion, $user, $dayFraction);
+    }
+
+    private function crossYearQuota(): CrossYearQuota
+    {
+        return $this->settingsRepo->getOrCreate()->getCrossYearQuota();
     }
 
     private function resolveAllowOverLimit(AbsenceType $type, ?AbsenceQuota $quota): bool

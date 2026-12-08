@@ -3,6 +3,7 @@
 namespace App\Tests\Service;
 
 use App\Entity\AbsenceRequest;
+use App\Entity\CrossYearQuota;
 use App\Service\DashboardDataBuilder;
 use App\Tests\Support\AppTimeZone;
 use App\Tests\Support\DatabaseTestCase;
@@ -225,6 +226,32 @@ final class DashboardDataBuilderTest extends DatabaseTestCase
         self::assertNull($summaries['Sick']['quotaDays']);
         self::assertNull($summaries['Sick']['remainingDays']);
         self::assertSame(1.0, $summaries['Sick']['approvedDays']);
+    }
+
+    /**
+     * Mon 2029-12-31 – Wed 2030-01-02: 1 day of 2029, 2 of 2030.
+     *
+     * @return iterable<string, array{CrossYearQuota, float}>
+     */
+    public static function newYearCharges(): iterable
+    {
+        yield 'per day'    => [CrossYearQuota::PerDay, 2.0];
+        yield 'start year' => [CrossYearQuota::StartYear, 0.0];
+        yield 'end year'   => [CrossYearQuota::EndYear, 3.0];
+    }
+
+    #[DataProvider('newYearCharges')]
+    public function testAbsenceOverNewYearCountsAsTheSettingSays(CrossYearQuota $charge, float $in2030): void
+    {
+        $this->factory->settings(['crossYearQuota' => $charge]);
+        $user     = $this->factory->user();
+        $vacation = $this->factory->absenceType(requiresQuota: true, defaultYearlyQuotaDays: 25, name: 'Vacation');
+        $this->factory->absenceRequest($user, $vacation, '2029-12-31', '2030-01-02', status: AbsenceRequest::STATUS_APPROVED);
+
+        $summary = $this->builder()->build($user)['absenceSummaries'][0];
+
+        self::assertSame($in2030, $summary['approvedDays']);
+        self::assertSame(25.0 - $in2030, $summary['remainingDays']);
     }
 
     public function testDefaultQuotaOfTheTypeWithoutIndividualQuota(): void

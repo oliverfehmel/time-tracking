@@ -2,6 +2,7 @@
 
 namespace App\Tests\Mcp;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Tests\Service\SettingsAdminServiceTest;
@@ -24,11 +25,13 @@ final class AdminSettingsToolsTest extends McpTestCase
         self::assertSame(30, $settings['autoPauseAfterSixHours']);
         self::assertSame('all', $settings['mcpAccess'], 'switched on for the tests');
         self::assertFalse($settings['overtimeCarryOver']);
+        self::assertSame('per_day', $settings['crossYearQuota']);
         self::assertNull($settings['logoUrl']);
 
-        $changed = $this->callTool('admin_update_settings', ['halfDaysEnabled' => true, 'apiAccess' => 'disabled', 'mcpAccess' => 'admins', 'usersAreAllowedToChangeTimeEntries' => false, 'overtimeCarryOver' => true])['settings'];
+        $changed = $this->callTool('admin_update_settings', ['halfDaysEnabled' => true, 'apiAccess' => 'disabled', 'mcpAccess' => 'admins', 'usersAreAllowedToChangeTimeEntries' => false, 'overtimeCarryOver' => true, 'crossYearQuota' => 'start_year'])['settings'];
         self::assertTrue($changed['halfDaysEnabled']);
         self::assertTrue($changed['overtimeCarryOver']);
+        self::assertSame('start_year', $changed['crossYearQuota']);
         self::assertSame('disabled', $changed['apiAccess'], 'the REST API may be switched off from MCP');
         self::assertSame('admins', $changed['mcpAccess']);
         self::assertFalse($changed['usersAreAllowedToChangeTimeEntries']);
@@ -37,6 +40,7 @@ final class AdminSettingsToolsTest extends McpTestCase
         $this->em->clear();
         self::assertSame(ExternalAccess::Admins, $this->stored()->getMcpAccess());
         self::assertTrue($this->stored()->isOvertimeCarryOver());
+        self::assertSame(CrossYearQuota::StartYear, $this->stored()->getCrossYearQuota());
     }
 
     public function testRulesAreToolErrors(): void
@@ -46,7 +50,7 @@ final class AdminSettingsToolsTest extends McpTestCase
 
         self::assertStringContainsString('(would_lock_out)', $this->toolError('admin_update_settings', ['mcpAccess' => 'disabled', 'autoPauseAfterSixHours' => 0]));
         // Values outside the input schema are refused before the tool runs
-        foreach ([['autoPauseAfterNineHours' => 2000], ['apiAccess' => 'nobody']] as $arguments) {
+        foreach ([['autoPauseAfterNineHours' => 2000], ['apiAccess' => 'nobody'], ['crossYearQuota' => 'both_years']] as $arguments) {
             $response = $this->rpc('tools/call', ['name' => 'admin_update_settings', 'arguments' => $arguments]);
             self::assertStringContainsString((string) array_key_first($arguments), $response['error']['message']);
         }

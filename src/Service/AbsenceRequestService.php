@@ -27,7 +27,8 @@ final readonly class AbsenceRequestService
      * Validates and persists a new request (requester, type, dates, half-day flag and comment must be set).
      * Types without approval are approved immediately. All admins are notified.
      *
-     * @param int|null $year the year the request is filed for (UI: year of the page); defaults to the start year
+     * @param int|null $year the year the request is filed for (UI: year of the page; it must touch it) — the quota is
+     *                       checked in the years the request is charged to; defaults to the start year
      * @return bool whether the admin notification mail could be sent
      * @throws DomainRuleViolation
      */
@@ -54,7 +55,6 @@ final readonly class AbsenceRequestService
         $shortfall = $this->quotaService->checkRequestWithinQuota(
             $absence->getRequestedBy(),
             $absence->getType(),
-            $year,
             $absence->getStartDate(),
             $absence->getEndDate(),
             halfDay: $absence->isHalfDay(),
@@ -64,6 +64,7 @@ final readonly class AbsenceRequestService
                 'already'   => $shortfall->alreadyRequestedDays,
                 'quota'     => $shortfall->quotaDays,
                 'requested' => $shortfall->requestedDays,
+                'year'      => $shortfall->year,
             ], propertyPath: 'typeId');
         }
 

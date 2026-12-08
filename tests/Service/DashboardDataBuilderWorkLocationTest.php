@@ -15,6 +15,7 @@ use App\Repository\TimeEntryRepository;
 use App\Repository\WorkLocationRepository;
 use App\Repository\WorkLocationTypeRepository;
 use App\Service\AbsenceDayCalculator;
+use App\Service\AbsenceQuotaService;
 use App\Service\DashboardDataBuilder;
 use App\Service\OvertimeBalanceCalculator;
 use App\Service\TimeEditPolicy;
@@ -162,11 +163,9 @@ final class DashboardDataBuilderWorkLocationTest extends TestCase
         $timeEntryRepo->method('findForUserBetween')->willReturn([]);
         $timeEntryRepo->method('findRunningForUser')->willReturn(null);
         $absenceTypeRepo->method('findActive')->willReturn([]);
-        $absenceRequestRepo->method('findForUserOverlappingRangeWithStatuses')->willReturn([]);
+        $absenceRequestRepo->method('findForUserInYear')->willReturn([]);
         $absenceRequestRepo->method('findForUserOverlappingRangeAllTypes')->willReturn([]);
         $absenceRequestRepo->method('findApprovedForUserBetween')->willReturn([]);
-        $absenceQuotaRepo->method('findForUserYear')->willReturn([]);
-        $holidayRepo->method('findForUsersInMonth')->willReturn([]);
         $holidayRepo->method('findForUserBetween')->willReturn([]);
         $settingsRepo->method('getOrCreate')->willReturn($settings);
 
@@ -188,11 +187,8 @@ final class DashboardDataBuilderWorkLocationTest extends TestCase
             $timeEntryRepo,
             new TimeTrackingCalculator(),
             $sollCalc,
-            $absenceTypeRepo,
             $absenceRequestRepo,
-            $absenceQuotaRepo,
-            $holidayRepo,
-            new AbsenceDayCalculator($holidayRepo),
+            new AbsenceQuotaService($absenceTypeRepo, $absenceQuotaRepo, $absenceRequestRepo, new AbsenceDayCalculator($holidayRepo), $settingsRepo),
             $settingsRepo,
             $workLocationRepo,
             $workLocationTypeRepo,

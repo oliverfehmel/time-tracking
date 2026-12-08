@@ -4,7 +4,7 @@ namespace App\Api\View;
 
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'Quota usage of one user in one year, per active absence type')]
+#[OA\Schema(description: 'Quota usage of one user in one year, per active absence type. An absence spanning New Year counts as the setting crossYearQuota says: each year with its own days, or wholly in the year it starts or ends.')]
 final readonly class QuotaOverviewView
 {
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Api\View;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use OpenApi\Attributes as OA;
@@ -19,6 +20,8 @@ final readonly class SettingsView
         public bool $halfDaysEnabled,
         #[OA\Property(description: "Each user's overtime balance is carried over into the next year, from their balance start")]
         public bool $overtimeCarryOver,
+        #[OA\Property(description: "Which year's quota an absence spanning New Year is charged to: each year with its own days (per_day), the year it starts (start_year) or the year it ends (end_year)")]
+        public CrossYearQuota $crossYearQuota,
         #[OA\Property(description: 'Who may use the REST API')]
         public ExternalAccess $apiAccess,
         #[OA\Property(description: 'Who may use the MCP server for AI assistants')]
@@ -35,6 +38,7 @@ final readonly class SettingsView
             usersAreAllowedToChangeTimeEntries: $settings->isUsersAreAllowedToChangeTimeEntries(),
             halfDaysEnabled: $settings->isHalfDaysEnabled(),
             overtimeCarryOver: $settings->isOvertimeCarryOver(),
+            crossYearQuota: $settings->getCrossYearQuota(),
             apiAccess: $settings->getApiAccess(),
             mcpAccess: $settings->getMcpAccess(),
             logoUrl: $logoUrl,

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Repository\SettingsRepository;
@@ -34,6 +35,7 @@ final class SettingsControllerTest extends FunctionalTestCase
             'usersAreAllowedToChangeTimeEntries' => false,
             'halfDaysEnabled'                    => false,
             'overtimeCarryOver'                  => false,
+            'crossYearQuota'                     => CrossYearQuota::PerDay,
             'apiAccess'                          => ExternalAccess::Everyone,
             'mcpAccess'                          => ExternalAccess::Disabled,
         ]);
@@ -45,6 +47,7 @@ final class SettingsControllerTest extends FunctionalTestCase
             'settings[autoPauseAfterNineHours]' => '50',
             'settings[apiAccess]'               => ExternalAccess::Admins->value,
             'settings[mcpAccess]'               => ExternalAccess::Everyone->value,
+            'settings[crossYearQuota]'          => CrossYearQuota::StartYear->value,
         ]);
         $form['settings[usersAreAllowedToChangeTimeEntries]']->tick();
         $form['settings[halfDaysEnabled]']->tick();
@@ -58,6 +61,7 @@ final class SettingsControllerTest extends FunctionalTestCase
         self::assertTrue($settings->isUsersAreAllowedToChangeTimeEntries());
         self::assertTrue($settings->isHalfDaysEnabled());
         self::assertTrue($settings->isOvertimeCarryOver());
+        self::assertSame(CrossYearQuota::StartYear, $settings->getCrossYearQuota());
         self::assertSame(ExternalAccess::Admins, $settings->getApiAccess());
         self::assertSame(ExternalAccess::Everyone, $settings->getMcpAccess());
         self::assertNull($settings->getLogoFilename());

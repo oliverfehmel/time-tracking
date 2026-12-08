@@ -3,6 +3,7 @@
 namespace App\Tests\Translation;
 
 use App\Entity\AbsenceRequest;
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\EventListener\ApiExceptionListener;
 use DateTimeImmutable;
@@ -177,6 +178,9 @@ final class TranslationCompletenessTest extends TestCase
         foreach (ExternalAccess::cases() as $access) {
             $found[] = ['ExternalAccess::label()', $access->label(), 'messages'];
         }
+        foreach (CrossYearQuota::cases() as $charge) {
+            $found[] = ['CrossYearQuota::label()', $charge->label(), 'messages'];
+        }
         foreach (new ReflectionClass(AbsenceRequest::class)->getConstants() as $name => $status) {
             if (str_starts_with($name, 'STATUS_')) {
                 $found[] = ["templates: 'general.' ~ status", 'general.' . $status, 'messages'];
@@ -208,7 +212,7 @@ final class TranslationCompletenessTest extends TestCase
     {
         $prefix   = '([\'"])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*[._])\1';
         $loops    = array_unique(array_column(self::templateLoopKeys(), 2));
-        $expected = ['templates' => ['api_guide.endpoints.', 'api_guide.errors.status_', 'general.', 'month.', 'weekday.'], 'src' => ['api.problem.', 'settings.external_access.']];
+        $expected = ['templates' => ['api_guide.endpoints.', 'api_guide.errors.status_', 'general.', 'month.', 'weekday.'], 'src' => ['api.problem.', 'settings.cross_year_quota.', 'settings.external_access.']];
         $used     = ['templates' => [], 'src' => []];
 
         foreach (self::templates() as $code) {

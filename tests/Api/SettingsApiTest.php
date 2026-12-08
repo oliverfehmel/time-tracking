@@ -2,6 +2,7 @@
 
 namespace App\Tests\Api;
 
+use App\Entity\CrossYearQuota;
 use App\Entity\ExternalAccess;
 use App\Entity\Settings;
 use App\Form\SettingsType;
@@ -24,12 +25,14 @@ final class SettingsApiTest extends ApiTestCase
         self::assertSame('all', $body['data']['apiAccess']);
         self::assertSame('disabled', $body['data']['mcpAccess']);
         self::assertFalse($body['data']['overtimeCarryOver']);
+        self::assertSame('per_day', $body['data']['crossYearQuota']);
         self::assertNull($body['data']['logoUrl']);
 
-        $body = $this->api('PATCH', '/api/v1/settings', ['halfDaysEnabled' => true, 'mcpAccess' => 'admins', 'autoPauseAfterNineHours' => 45, 'overtimeCarryOver' => true]);
+        $body = $this->api('PATCH', '/api/v1/settings', ['halfDaysEnabled' => true, 'mcpAccess' => 'admins', 'autoPauseAfterNineHours' => 45, 'overtimeCarryOver' => true, 'crossYearQuota' => 'end_year']);
         $this->assertStatus(200);
         self::assertTrue($body['data']['halfDaysEnabled']);
         self::assertTrue($body['data']['overtimeCarryOver']);
+        self::assertSame('end_year', $body['data']['crossYearQuota']);
         self::assertSame('admins', $body['data']['mcpAccess']);
         self::assertSame(45, $body['data']['autoPauseAfterNineHours']);
         self::assertSame(30, $body['data']['autoPauseAfterSixHours'], 'unchanged');
@@ -38,6 +41,7 @@ final class SettingsApiTest extends ApiTestCase
         $stored = $this->em->getRepository(Settings::class)->findOneBy([]);
         self::assertTrue($stored->isHalfDaysEnabled());
         self::assertTrue($stored->isOvertimeCarryOver());
+        self::assertSame(CrossYearQuota::EndYear, $stored->getCrossYearQuota());
         self::assertSame(ExternalAccess::Admins, $stored->getMcpAccess());
     }
 
@@ -82,6 +86,10 @@ final class SettingsApiTest extends ApiTestCase
         $body = $this->api('PATCH', '/api/v1/settings', ['mcpAccess' => 'nobody']);
         $this->assertProblem(422, 'validation_failed');
         $this->assertViolation($body, 'mcpAccess');
+
+        $body = $this->api('PATCH', '/api/v1/settings', ['crossYearQuota' => 'both_years']);
+        $this->assertProblem(422, 'validation_failed');
+        $this->assertViolation($body, 'crossYearQuota');
     }
 
     public function testUploadLogo(): void
