@@ -18,10 +18,10 @@
         "ext-fileinfo": "*",
         "ext-gd": "*",
         "ext-iconv": "*",
-        "doctrine/doctrine-bundle": "^3.3.4",
+        "doctrine/doctrine-bundle": "^3.4.2",
         "doctrine/doctrine-migrations-bundle": "^4.0.1",
-        "doctrine/orm": "^3.7.6",
-        "nelmio/api-doc-bundle": "^5.13",
+        "doctrine/orm": "^3.8.0",
+        "nelmio/api-doc-bundle": "^5.14",
         "nyholm/psr7": "^1.8",
         "phpdocumentor/reflection-docblock": "^6.0.3",
         "symfony/asset": "*",
@@ -41,7 +41,7 @@
         "symfony/mime": "*",
         "symfony/monolog-bundle": "^4.1.0",
         "symfony/notifier": "*",
-        "symfony/polyfill-php86": "^1.43",
+        "symfony/polyfill-php86": "^1.44",
         "symfony/process": "*",
         "symfony/property-access": "*",
         "symfony/property-info": "*",
@@ -49,17 +49,17 @@
         "symfony/runtime": "*",
         "symfony/security-bundle": "*",
         "symfony/serializer": "*",
-        "symfony/stimulus-bundle": "^3.7.0",
+        "symfony/stimulus-bundle": "^3.9.0",
         "symfony/string": "*",
         "symfony/translation": "*",
         "symfony/twig-bundle": "*",
-        "symfony/ux-turbo": "^3.7.0",
+        "symfony/ux-turbo": "^3.9.1",
         "symfony/validator": "*",
         "symfony/web-link": "*",
         "symfony/yaml": "*",
         "symfonycasts/reset-password-bundle": "^1.26.1",
-        "twig/extra-bundle": "^3.29.0",
-        "twig/twig": "^3.30.0"
+        "twig/extra-bundle": "^3.32.0",
+        "twig/twig": "^3.32.1"
     },
     "config": {
         "allow-plugins": {
@@ -111,13 +111,13 @@
     "extra": {
         "symfony": {
             "allow-contrib": true,
-            "require": "8.1.*",
+            "require": "8.2.*",
             "docker": true
         }
     },
     "require-dev": {
-        "dama/doctrine-test-bundle": "^8.7",
-        "phpunit/phpunit": "^13.4.6",
+        "dama/doctrine-test-bundle": "^8.8",
+        "phpunit/phpunit": "^13.5.5",
         "symfony/browser-kit": "*",
         "symfony/css-selector": "*",
         "symfony/debug-bundle": "*",
