@@ -128,9 +128,10 @@ class TimeEntryType extends AbstractType
             return $submitted;
         }
 
-        // UTC has no gaps: a value it changes does not exist in any zone (24:00, 31 February)
+        // UTC has no gaps: a value it cannot parse (10:60) or changes (24:00, 31 February) does not exist in any zone
         $wallClock = $m[1] . 'T' . $m[2];
-        if (new DateTimeImmutable($wallClock, new DateTimeZone('UTC'))->format('Y-m-d\TH:i') !== $wallClock) {
+        $utc       = DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $wallClock, new DateTimeZone('UTC'));
+        if ($utc === false || $utc->format('Y-m-d\TH:i') !== $wallClock) {
             return $submitted;
         }
 

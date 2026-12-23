@@ -392,6 +392,11 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
 
     #[TestWith(['2030-03-31T24:00'])]
     #[TestWith(['2030-02-31T10:00'])]
+    #[TestWith(['2030-03-31T10:60'])]
+    #[TestWith(['2030-03-31T25:00'])]
+    #[TestWith(['2030-13-01T10:00'])]
+    #[TestWith(['2030-03-32T10:00'])]
+    #[TestWith(['2030-00-10T10:00'])]
     #[TestWith(['2030-03-31T10:00:60'])]
     #[TestWith(['2030-03-31T02:30:99'])]
     public function testATimeThatExistsOnNoDayIsAFieldError(string $end): void
