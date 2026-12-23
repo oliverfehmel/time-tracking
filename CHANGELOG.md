@@ -5,7 +5,11 @@
 ### Added
 - **Absences over New Year** (setting): Admins choose on the settings page which year's quota an absence is taken from that starts in one year and ends in the next — "per day" (default: each year with the days that fall into it), "counts in the old year" or "counts in the new year" (all its days in the year it starts or ends). It applies to all absence types with a quota and to every place that shows remaining days (absence page, dashboard, REST API, AI assistant), also to existing requests. The REST API (`GET`/`PATCH /api/v1/settings`, `crossYearQuota`) and the AI assistant (`admin_get_settings`, `admin_update_settings`) can read and change it.
 
+### Changed
+- **Dependencies updated to Symfony 8.2**: All Composer packages were raised to their latest releases the app can use (Symfony 8.2, Doctrine ORM 3.8 / DBAL 4.6, Twig 3.32, NelmioApiDocBundle 5.14, Symfony UX 3.9). Nothing changes for people hosting the app: PHP 8.4 is still enough and the update itself needs no migration.
+
 ### Fixed
+- **Security: dependencies**: The update closes the 94 security advisories published for the installed versions of Symfony, Twig and Symfony UX Turbo (1 critical, 27 high), e.g. CVE-2026-149647 (PSR-7 bridge, used by the AI assistant server), CVE-2026-149632 (remember-me cookies), CVE-2026-149603 (file uploads) and CVE-2026-133751 (`require_tls` of the mailer).
 - **Absences over New Year counted twice against the quota**: An absence from e.g. 30 December to 3 January was charged with all its days to both years' quotas, so the remaining days of both years were too low and new requests could be refused. It now counts once, as the new setting says (by default each year with its own days). A new request spanning New Year is checked against the quota of every year it counts in; the message says which year's quota is not enough. The list of requests still shows every absence that touches the year, with all its days.
 
 ## [1.5.0] - 2026-12-04
