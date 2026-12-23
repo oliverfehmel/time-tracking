@@ -100,21 +100,21 @@ final class LanguageTest extends McpTestCase
         $this->withLanguage($other);
         $this->actAs($requester);
         $id = $this->callTool('request_absence', ['type' => 'mcp-lang-mail', 'startDate' => '2030-03-04', 'endDate' => '2030-03-05'])['request']['id'];
-        $this->assertMailIn($default, 'email.absence_created.subject', ['user' => 'Ben Berg', 'start' => '04.03.2030', 'end' => '05.03.2030'], 'email.absence_created.title');
+        $this->assertLastMailIn(1, $default, 'email.absence_created.subject', ['user' => 'Ben Berg', 'start' => '04.03.2030', 'end' => '05.03.2030'], 'email.absence_created.title');
 
         $this->withBearer($adminToken);
         $this->initialize();
         $this->callTool('admin_approve_absence_request', ['id' => $id]);
-        $this->assertMailIn($default, 'email.absence_approved.subject', ['range' => '04.03.2030 - 05.03.2030'], 'email.absence_approved.title');
+        $this->assertLastMailIn(2, $default, 'email.absence_approved.subject', ['range' => '04.03.2030 - 05.03.2030'], 'email.absence_approved.title');
     }
 
     /**
      * @param array<string,string> $parameters
      */
-    private function assertMailIn(string $locale, string $subjectKey, array $parameters, string $titleKey): void
+    private function assertLastMailIn(int $count, string $locale, string $subjectKey, array $parameters, string $titleKey): void
     {
-        self::assertQueuedEmailCount(1);
-        $email = self::getMailerMessage();
+        self::assertQueuedEmailCount($count);
+        $email = self::getMailerMessage($count - 1);
         self::assertSame($this->trans($subjectKey, $locale, $parameters), $email->getSubject());
         self::assertSame($locale, $email->getLocale());
         self::assertStringContainsString($this->trans($titleKey, $locale), (string) $email->getHtmlBody());

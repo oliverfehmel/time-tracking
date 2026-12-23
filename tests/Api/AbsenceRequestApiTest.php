@@ -388,7 +388,6 @@ final class AbsenceRequestApiTest extends ApiTestCase
         $this->withToken($adminToken);
         $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/approve');
         $this->assertProblem(409, 'not_pending');
-        self::assertQueuedEmailCount(0); // per request: the kernel reboots before the next one
         $this->api('POST', '/api/v1/absence-requests/' . $cancelled->getId() . '/reject', ['reason' => 'Late']);
         $this->assertProblem(409, 'not_pending');
         self::assertQueuedEmailCount(0);

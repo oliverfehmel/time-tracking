@@ -16,17 +16,34 @@ abstract class FunctionalTestCase extends WebTestCase
 {
     use ClockSensitiveTrait;
     protected KernelBrowser $client;
-    protected EntityManagerInterface $em;
-    protected TestDataFactory $factory;
+
+    /**
+     * The entity manager of the current kernel. The client reboots the kernel before every request but the first, and
+     * that shuts the previous container down: an entity manager kept from it no longer matches its repositories. The
+     * new one starts empty for the test, so it reads what the request really stored, not the request's objects.
+     */
+    protected EntityManagerInterface $em {
+        get {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            if ($em !== $this->currentEm) {
+                $em->clear();
+                $this->currentEm = $em;
+            }
+
+            return $em;
+        }
+    }
+    protected TestDataFactory $factory {
+        get => new TestDataFactory($this->em);
+    }
+    private ?EntityManagerInterface $currentEm = null;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         // Stateless CSRF protection (form token id "submit") accepts same-origin requests.
-        $this->client  = static::createClient([], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
-        $this->em      = static::getContainer()->get(EntityManagerInterface::class);
-        $this->factory = new TestDataFactory($this->em);
+        $this->client = static::createClient([], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
     }
 
     protected function loginAs(User $user): void

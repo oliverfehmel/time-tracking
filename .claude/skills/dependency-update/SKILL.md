@@ -11,7 +11,7 @@ Precedent: PRs #2 and #3 (`chore/symfony-8.1-dependency-update`) — read their 
 
 ## Ground rules of this repo
 
-- Symfony packages use `*` as their own constraint and are pinned centrally via `extra.symfony.require` in `composer.json` (currently `8.1.*`). Never put version constraints on individual `symfony/*` packages.
+- Symfony packages use `*` as their own constraint and are pinned centrally via `extra.symfony.require` in `composer.json` (currently `8.2.*`). Never put version constraints on individual `symfony/*` packages.
 - `config.bump-after-update` is `false` on purpose — Composer must not rewrite constraints to `>=` ranges. Non-Symfony constraints are raised by hand to the new minimum (`^x.y.z`).
 - **PHP versions**: CI runs PHP **8.4**, local and production run 8.5. The lock file must be installable on 8.4: after updating, run `composer why-not php 8.4.99` (any 8.4 patch release; CI installs the latest one) — it must report "no installed package depending on php in versions not matching". If a package needs 8.5, keep the older version or discuss raising the requirement with the user.
 - JavaScript packages come from `importmap.php`, not npm.

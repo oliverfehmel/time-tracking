@@ -9,6 +9,12 @@ framework:
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 
+    # Keep rejected requests (denied access, bad request) in the production log, which starts at "error": Symfony logs
+    # them as "warning" since 8.2. 404 and 405 stay excluded in monolog.yaml
+    exceptions:
+        Symfony\Component\HttpKernel\Exception\HttpExceptionInterface:
+            log_level: error
+
     #esi: true
     #fragments: true
 
