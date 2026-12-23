@@ -14,8 +14,6 @@ framework:
     exceptions:
         Symfony\Component\HttpKernel\Exception\HttpExceptionInterface:
             log_level: error
-        Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface:
-            log_level: error
 
     #esi: true
     #fragments: true
