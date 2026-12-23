@@ -368,6 +368,46 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
         self::assertSame('2030-09-09 00:30 -03:00', $entry?->getStoppedAt()?->setTimezone($zone)->format('Y-m-d H:i P'));
     }
 
+    #[TestWith(['2030-03-31T02:30'])]
+    #[TestWith(['2030-03-31 02:30'])]
+    #[TestWith(['2030-03-31T02:30:00'])]
+    public function testNightShiftFromTheDayOfTheSwitchToSummerTimeEndsInTheHourItSkips(string $end): void
+    {
+        // Berlin skips 02:00–03:00 on Sunday, 31 March 2030: 02:30 exists on 1 April, when the night shift ends
+        $zone = new DateTimeZone('Europe/Berlin');
+        self::mockTime(new DateTimeImmutable('2030-04-02 12:00', $zone));
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/new/2030-03-31');
+        $form = $crawler->filter('form[name="time_entry"]')->form();
+        $form['time_entry[startTime]'] = '2030-03-31T22:00';
+        $form['time_entry[endTime]']   = $end;
+        $this->client->submit($form);
+
+        self::assertResponseRedirects('/time-tracking/day/2030-03-31');
+        $entry = $this->em->getRepository(TimeEntry::class)->findOneBy(['user' => $user]);
+        self::assertSame('2030-04-01 02:30 +02:00', $entry?->getStoppedAt()?->setTimezone($zone)->format('Y-m-d H:i P'));
+    }
+
+    #[TestWith(['2030-03-31T24:00'])]
+    #[TestWith(['2030-02-31T10:00'])]
+    public function testATimeThatExistsOnNoDayIsAFieldError(string $end): void
+    {
+        self::mockTime(new DateTimeImmutable('2030-04-02 12:00', new DateTimeZone('Europe/Berlin')));
+        $user = $this->factory->user();
+        $this->loginAs($user);
+
+        $crawler = $this->client->request('GET', '/time-tracking/entry/new/2030-03-31');
+        $form = $crawler->filter('form[name="time_entry"]')->form();
+        $form['time_entry[startTime]'] = '2030-03-31T09:00';
+        $form['time_entry[endTime]']   = $end;
+        $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertCount(0, $this->em->getRepository(TimeEntry::class)->findBy(['user' => $user]));
+    }
+
     public function testAStartInTheSkippedHourCannotEndBeforeItStarts(): void
     {
         // Santiago skips 00:00–01:00 on 8 September 2030: a typed 00:30 becomes 01:30, after the end at 01:15

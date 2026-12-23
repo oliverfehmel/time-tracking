@@ -5,6 +5,7 @@ namespace App\Form;
 use App\Entity\TimeEntry;
 use App\Service\LocalDay;
 use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
@@ -67,11 +68,19 @@ class TimeEntryType extends AbstractType
                 ],
             ]);
 
-        // The times as typed: the transformer moves a time in the gap of the switch to summer time by an hour (00:30
-        // where it starts at midnight), although it can be meant for the next day
+        // The times as typed: one in the gap of the switch to summer time (02:30, or 00:30 where it starts at midnight)
+        // can be meant for the next day. The transformer refuses such a time, so the fields get it moved past the gap
         $typed = [];
         $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use (&$typed) {
-            $typed = is_array($event->getData()) ? $event->getData() : [];
+            $data  = $event->getData();
+            $typed = is_array($data) ? $data : [];
+
+            foreach (['startTime', 'endTime'] as $field) {
+                if (is_string($typed[$field] ?? null)) {
+                    $data[$field] = self::movePastGap($typed[$field]);
+                }
+            }
+            $event->setData($data);
         });
 
         $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event) use ($dayStart, &$typed) {
@@ -107,6 +116,25 @@ class TimeEntryType extends AbstractType
                 $entry->setStoppedAt($end);
             }
         });
+    }
+
+    /**
+     * Moves a time that the switch to summer time skips forward by the length of the gap, as PHP does; any other value,
+     * also an invalid one, stays as it is.
+     */
+    private static function movePastGap(string $submitted): string
+    {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/', $submitted, $m) !== 1) {
+            return $submitted;
+        }
+
+        // UTC has no gaps: a value it changes does not exist in any zone (24:00, 31 February)
+        $wallClock = $m[1] . 'T' . $m[2];
+        if (new DateTimeImmutable($wallClock, new DateTimeZone('UTC'))->format('Y-m-d\TH:i') !== $wallClock) {
+            return $submitted;
+        }
+
+        return new DateTimeImmutable($wallClock)->format('Y-m-d\TH:i');
     }
 
     /**
