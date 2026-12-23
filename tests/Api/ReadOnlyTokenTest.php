@@ -35,7 +35,7 @@ final class ReadOnlyTokenTest extends ApiTestCase
             self::assertSame($route, $this->client->getRequest()->attributes->get('_route'), 'the request reached ' . $route);
             self::assertSame(403, $this->lastResponse()->getStatusCode(), $route);
             self::assertSame('read_only_token', $body['code'], $route);
-            // The kernel reboots before every request: mails must be checked per request
+            // Checked per request, so that a failure names the route
             self::assertQueuedEmailCount(0, message: $route);
         }
 
