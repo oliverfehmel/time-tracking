@@ -124,7 +124,7 @@ class TimeEntryType extends AbstractType
      */
     private static function movePastGap(string $submitted): string
     {
-        if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/', $submitted, $m) !== 1) {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::[0-5]\d)?$/', $submitted, $m) !== 1) {
             return $submitted;
         }
 

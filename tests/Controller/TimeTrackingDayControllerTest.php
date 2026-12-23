@@ -392,6 +392,8 @@ final class TimeTrackingDayControllerTest extends FunctionalTestCase
 
     #[TestWith(['2030-03-31T24:00'])]
     #[TestWith(['2030-02-31T10:00'])]
+    #[TestWith(['2030-03-31T10:00:60'])]
+    #[TestWith(['2030-03-31T02:30:99'])]
     public function testATimeThatExistsOnNoDayIsAFieldError(string $end): void
     {
         self::mockTime(new DateTimeImmutable('2030-04-02 12:00', new DateTimeZone('Europe/Berlin')));
